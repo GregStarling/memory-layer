@@ -432,8 +432,8 @@ node report.mjs           # --check only compares
 
 ## Resume here
 
-**State on 2026-12-23.** Everything above is built, tested and committed on branch
-`experience-compiler`. It has not been pushed or released.
+**State on 2026-12-23.** Everything above is built and tested, and released in 5.1.0 as
+experimental.
 
 **Open: the real-model benchmark.** `real-models.mjs` is written and has never run: on that day
 the Anthropic key was refused (401) and the OpenAI account had no credit (429). Nothing was
