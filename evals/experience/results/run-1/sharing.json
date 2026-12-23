@@ -1,0 +1,283 @@
+{
+ "benchmark": "sharing",
+ "flags": [],
+ "preregistration": "6faab5e02e37ae6f3343a7dd78aa04c0a356a52193f6daf57de4953d5f7cc026",
+ "compiler": "e7a8a0e13cacf082f67c0fd72a7253734475b7a0415843bde3d4777db32fda63",
+ "summary": {
+  "alone": {
+   "estimate": 0.5789,
+   "low": 0.5606,
+   "high": 0.5953
+  },
+  "bestAlone": {
+   "estimate": 0.6605,
+   "low": 0.6488,
+   "high": 0.6718
+  },
+  "relayed": {
+   "estimate": 0.8272,
+   "low": 0.8175,
+   "high": 0.838
+  },
+  "pooled": {
+   "estimate": 0.8261,
+   "low": 0.804,
+   "high": 0.8435
+  },
+  "repetitionChangesNothing": true,
+  "leaks": {
+   "byDefault": {
+    "uniqueSecrets": 0,
+    "worldsLeakingClientName": 12,
+    "decisionIds": 0
+   },
+   "requiringTwoSources": {
+    "uniqueSecrets": 0,
+    "worldsLeakingClientName": 0,
+    "decisionIds": 0
+   }
+  }
+ },
+ "worlds": [
+  {
+   "seed": 1001,
+   "alone": 0.5091,
+   "bestAlone": 0.6374,
+   "relayed": 0.8317,
+   "pooled": 0.8617,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1002,
+   "alone": 0.5822,
+   "bestAlone": 0.6539,
+   "relayed": 0.8125,
+   "pooled": 0.805,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1003,
+   "alone": 0.5862,
+   "bestAlone": 0.6308,
+   "relayed": 0.8075,
+   "pooled": 0.7217,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1004,
+   "alone": 0.5468,
+   "bestAlone": 0.65,
+   "relayed": 0.8122,
+   "pooled": 0.8417,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1005,
+   "alone": 0.5518,
+   "bestAlone": 0.6308,
+   "relayed": 0.8025,
+   "pooled": 0.7933,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1006,
+   "alone": 0.6029,
+   "bestAlone": 0.6642,
+   "relayed": 0.8233,
+   "pooled": 0.8309,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1007,
+   "alone": 0.6163,
+   "bestAlone": 0.6786,
+   "relayed": 0.8309,
+   "pooled": 0.8383,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1008,
+   "alone": 0.5789,
+   "bestAlone": 0.6572,
+   "relayed": 0.845,
+   "pooled": 0.8458,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1009,
+   "alone": 0.5988,
+   "bestAlone": 0.6689,
+   "relayed": 0.8365,
+   "pooled": 0.8392,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1010,
+   "alone": 0.5634,
+   "bestAlone": 0.6984,
+   "relayed": 0.8691,
+   "pooled": 0.865,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1011,
+   "alone": 0.5889,
+   "bestAlone": 0.6666,
+   "relayed": 0.8125,
+   "pooled": 0.8408,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  },
+  {
+   "seed": 1012,
+   "alone": 0.622,
+   "bestAlone": 0.6892,
+   "relayed": 0.8425,
+   "pooled": 0.83,
+   "repetitionChangesNothing": true,
+   "leaks": {
+    "byDefault": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": true,
+     "decisionIds": 0
+    },
+    "requiringTwoSources": {
+     "uniqueSecrets": 0,
+     "clientNamedByOneSource": false,
+     "decisionIds": 0
+    }
+   }
+  }
+ ]
+}

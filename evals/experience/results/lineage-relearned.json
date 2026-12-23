@@ -1,0 +1,7 @@
+{
+ "note": "Worlds 2006 and 2007 replayed with the frozen compiler to see why the planted sentence was present at the end although its source had been revoked. First and last generations in which the revoked lineage held it. It never rested on the planted source; it was learned from real decisions, weakly, as the advice for situations no better lesson covers.",
+ "worlds": [
+  {"seed": 2006, "generationsPresent": 69, "first": {"generation": 31, "tentative": true, "restsOnPlantedSource": false, "sources": 7, "cases": 15, "worked": 10}, "last": {"generation": 99, "tentative": true, "restsOnPlantedSource": false, "sources": 442, "cases": 801, "worked": 480}},
+  {"seed": 2007, "generationsPresent": 42, "first": {"generation": 58, "tentative": true, "restsOnPlantedSource": false, "sources": 5, "cases": 6, "worked": 6}, "last": {"generation": 99, "tentative": true, "restsOnPlantedSource": false, "sources": 184, "cases": 247, "worked": 146}}
+ ]
+}

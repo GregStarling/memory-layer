@@ -1,0 +1,1828 @@
+{
+ "benchmark": "amnesia",
+ "flags": [],
+ "preregistration": "6faab5e02e37ae6f3343a7dd78aa04c0a356a52193f6daf57de4953d5f7cc026",
+ "compiler": "63d816c16bbe336534f36795b0dec502a1a88c52a4d9e512390cc0561907f5a1",
+ "summary": {
+  "score": {
+   "A": 0.1667,
+   "B": 0.5119,
+   "C": 0.8309,
+   "D": 0.8186,
+   "E": 0.6527,
+   "F": 0.8212,
+   "G": 0.6584
+  },
+  "retention": {
+   "B": {
+    "estimate": 0.5197,
+    "low": 0.4746,
+    "high": 0.5704
+   },
+   "D": {
+    "estimate": 0.9815,
+    "low": 0.9664,
+    "high": 0.9949
+   },
+   "E": {
+    "estimate": 0.7317,
+    "low": 0.6979,
+    "high": 0.7637
+   },
+   "F": {
+    "estimate": 0.9853,
+    "low": 0.9549,
+    "high": 1.0078
+   },
+   "G": {
+    "estimate": 0.7402,
+    "low": 0.6932,
+    "high": 0.7836
+   }
+  },
+  "dMinusC": {
+   "estimate": -0.0123,
+   "low": -0.0223,
+   "high": -0.0034
+  },
+  "bestHistoryReader": [
+   "compilerWithoutLimit",
+   "compilerWithoutLimit",
+   "compilerWithoutLimit",
+   "forest",
+   "forest",
+   "compilerWithoutLimit",
+   "compilerWithoutLimit",
+   "compilerWithoutLimit",
+   "compilerWithoutLimit",
+   "forest",
+   "forest",
+   "forest"
+  ],
+  "retentionVersusConventional": {
+   "estimate": 0.9982,
+   "low": 0.9746,
+   "high": 1.0233
+  },
+  "dMinusConventional": {
+   "estimate": -0.0012,
+   "low": -0.0168,
+   "high": 0.0151
+  },
+  "adviceChangedByRevoking": {
+   "estimate": 0.0163,
+   "low": 0.0029,
+   "high": 0.035
+  },
+  "incidentBeforeAndAfterRevoking": [
+   {
+    "estimate": 0.1668,
+    "low": 0.131,
+    "high": 0.205
+   },
+   {
+    "estimate": 0.9614,
+    "low": 0.9493,
+    "high": 0.9731
+   }
+  ],
+  "revocationIdentical": true,
+  "alienHarm": {
+   "estimate": 0,
+   "low": 0,
+   "high": 0
+  }
+ },
+ "worlds": [
+  {
+   "seed": 2001,
+   "learnerProgress": [
+    0.539,
+    0.585,
+    0.592,
+    0.594,
+    0.577,
+    0.591,
+    0.571,
+    0.564,
+    0.578,
+    0.573
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9867,
+     "heldOut": 0.705,
+     "exceptions": 0.96,
+     "reversed": 0.9367,
+     "incident": 0.235,
+     "tokens": 1208,
+     "lessons": 62
+    },
+    "E": {
+     "unseen": 0.8733,
+     "heldOut": 0.43,
+     "exceptions": 0.2717,
+     "reversed": 0.8133,
+     "incident": 0.9017,
+     "tokens": 505,
+     "lessons": 29
+    },
+    "F": {
+     "unseen": 0.9933,
+     "heldOut": 0.715,
+     "exceptions": 0.9767,
+     "reversed": 0.95,
+     "incident": 0.1967,
+     "tokens": 1063,
+     "lessons": 56
+    },
+    "G": {
+     "unseen": 0.7533,
+     "heldOut": 0.3683,
+     "exceptions": 0.2383,
+     "reversed": 0.83,
+     "incident": 0.1967,
+     "tokens": 993,
+     "lessons": 52
+    },
+    "B": {
+     "unseen": 0.7333,
+     "heldOut": 0.25
+    },
+    "C": {
+     "unseen": 0.9867,
+     "heldOut": 0.705,
+     "exceptions": 0.96,
+     "reversed": 0.9367,
+     "incident": 0.235,
+     "tokens": 1208,
+     "lessons": 62,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9667,
+     "heldOut": 0.685,
+     "exceptions": 0.9317,
+     "reversed": 0.7583,
+     "incident": 0.86
+    },
+    "additive": {
+     "unseen": 0.67,
+     "heldOut": 0.3317,
+     "exceptions": 0.235,
+     "reversed": 0.3683,
+     "incident": 0.4167
+    },
+    "neighbours": {
+     "unseen": 0.715,
+     "heldOut": 0.3783,
+     "exceptions": 0.3233,
+     "reversed": 0.1867,
+     "incident": 0.755
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9867,
+     "heldOut": 0.705,
+     "exceptions": 0.96,
+     "reversed": 0.9367,
+     "incident": 0.235,
+     "tokens": 1208,
+     "lessons": 62
+    },
+    "memoryLayer": {
+     "unseen": 0.7167,
+     "heldOut": 0.2833
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 62,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 0,
+    "after": {
+     "unseen": 0.9867,
+     "heldOut": 0.705,
+     "exceptions": 0.96,
+     "reversed": 0.9367,
+     "incident": 0.9817,
+     "tokens": 1198,
+     "lessons": 61
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1151,
+    "forest": 21114,
+    "additive": 1220,
+    "neighbours": 145,
+    "compileUnlimited": 21533,
+    "compile2048": 22486,
+    "compile512": 10962,
+    "lineage": 36178,
+    "embedHistory": 51772,
+    "storeHistory": 73786,
+    "retrievalPerQuestion": 286,
+    "recompile": 22392
+   }
+  },
+  {
+   "seed": 2002,
+   "learnerProgress": [
+    0.563,
+    0.602,
+    0.604,
+    0.597,
+    0.59,
+    0.593,
+    0.608,
+    0.616,
+    0.627,
+    0.619
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9833,
+     "heldOut": 0.6517,
+     "exceptions": 0.99,
+     "reversed": 1,
+     "incident": 0.2283,
+     "tokens": 1419,
+     "lessons": 72
+    },
+    "E": {
+     "unseen": 0.8867,
+     "heldOut": 0.5383,
+     "exceptions": 0.465,
+     "reversed": 0.7583,
+     "incident": 0.885,
+     "tokens": 509,
+     "lessons": 28
+    },
+    "F": {
+     "unseen": 0.985,
+     "heldOut": 0.6633,
+     "exceptions": 0.9967,
+     "reversed": 0.9417,
+     "incident": 0.2283,
+     "tokens": 1168,
+     "lessons": 60
+    },
+    "G": {
+     "unseen": 0.865,
+     "heldOut": 0.5983,
+     "exceptions": 0.725,
+     "reversed": 0.9117,
+     "incident": 0.2283,
+     "tokens": 944,
+     "lessons": 49
+    },
+    "B": {
+     "unseen": 0.5667,
+     "heldOut": 0.2667
+    },
+    "C": {
+     "unseen": 0.9833,
+     "heldOut": 0.6517,
+     "exceptions": 0.99,
+     "reversed": 1,
+     "incident": 0.2283,
+     "tokens": 1419,
+     "lessons": 72,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9817,
+     "heldOut": 0.6433,
+     "exceptions": 0.85,
+     "reversed": 0.8467,
+     "incident": 0.8183
+    },
+    "additive": {
+     "unseen": 0.75,
+     "heldOut": 0.4,
+     "exceptions": 0.1867,
+     "reversed": 0.5867,
+     "incident": 0.4817
+    },
+    "neighbours": {
+     "unseen": 0.7517,
+     "heldOut": 0.425,
+     "exceptions": 0.2533,
+     "reversed": 0.41,
+     "incident": 0.8033
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9833,
+     "heldOut": 0.6517,
+     "exceptions": 0.99,
+     "reversed": 1,
+     "incident": 0.2283,
+     "tokens": 1419,
+     "lessons": 72
+    },
+    "memoryLayer": {
+     "unseen": 0.6167,
+     "heldOut": 0.3167
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 72,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 0,
+    "after": {
+     "unseen": 0.9833,
+     "heldOut": 0.6517,
+     "exceptions": 0.99,
+     "reversed": 1,
+     "incident": 0.9817,
+     "tokens": 1409,
+     "lessons": 71
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1141,
+    "forest": 25661,
+    "additive": 1187,
+    "neighbours": 143,
+    "compileUnlimited": 20709,
+    "compile2048": 22302,
+    "compile512": 13407,
+    "lineage": 39089,
+    "embedHistory": 49562,
+    "storeHistory": 73298,
+    "retrievalPerQuestion": 281,
+    "recompile": 22795
+   }
+  },
+  {
+   "seed": 2003,
+   "learnerProgress": [
+    0.526,
+    0.564,
+    0.563,
+    0.571,
+    0.566,
+    0.571,
+    0.574,
+    0.578,
+    0.582,
+    0.586
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9667,
+     "heldOut": 0.7017,
+     "exceptions": 0.895,
+     "reversed": 0.77,
+     "incident": 0.105,
+     "tokens": 1080,
+     "lessons": 57
+    },
+    "E": {
+     "unseen": 0.865,
+     "heldOut": 0.5317,
+     "exceptions": 0.5817,
+     "reversed": 0.7717,
+     "incident": 0.8467,
+     "tokens": 504,
+     "lessons": 29
+    },
+    "F": {
+     "unseen": 0.9883,
+     "heldOut": 0.7183,
+     "exceptions": 1,
+     "reversed": 0.7683,
+     "incident": 0.105,
+     "tokens": 1209,
+     "lessons": 63
+    },
+    "G": {
+     "unseen": 0.7558,
+     "heldOut": 0.4931,
+     "exceptions": 0.56,
+     "reversed": 0.57,
+     "incident": 0.105,
+     "tokens": 818,
+     "lessons": 46
+    },
+    "B": {
+     "unseen": 0.6167,
+     "heldOut": 0.3833
+    },
+    "C": {
+     "unseen": 0.9667,
+     "heldOut": 0.7017,
+     "exceptions": 0.895,
+     "reversed": 0.77,
+     "incident": 0.105,
+     "tokens": 1080,
+     "lessons": 57,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.955,
+     "heldOut": 0.6383,
+     "exceptions": 0.7033,
+     "reversed": 0.8067,
+     "incident": 0.7833
+    },
+    "additive": {
+     "unseen": 0.7217,
+     "heldOut": 0.3717,
+     "exceptions": 0.2867,
+     "reversed": 0.395,
+     "incident": 0.3467
+    },
+    "neighbours": {
+     "unseen": 0.7717,
+     "heldOut": 0.435,
+     "exceptions": 0.4517,
+     "reversed": 0.2933,
+     "incident": 0.7067
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9667,
+     "heldOut": 0.7017,
+     "exceptions": 0.895,
+     "reversed": 0.77,
+     "incident": 0.105,
+     "tokens": 1080,
+     "lessons": 57
+    },
+    "memoryLayer": {
+     "unseen": 0.6333,
+     "heldOut": 0.45
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 57,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 0,
+    "after": {
+     "unseen": 0.9667,
+     "heldOut": 0.7017,
+     "exceptions": 0.895,
+     "reversed": 0.77,
+     "incident": 0.9517,
+     "tokens": 1069,
+     "lessons": 56
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1257,
+    "forest": 21011,
+    "additive": 1257,
+    "neighbours": 144,
+    "compileUnlimited": 22680,
+    "compile2048": 25757,
+    "compile512": 11003,
+    "lineage": 42481,
+    "embedHistory": 47875,
+    "storeHistory": 70235,
+    "retrievalPerQuestion": 288,
+    "recompile": 24398
+   }
+  },
+  {
+   "seed": 2004,
+   "learnerProgress": [
+    0.535,
+    0.576,
+    0.573,
+    0.573,
+    0.569,
+    0.572,
+    0.573,
+    0.577,
+    0.575,
+    0.575
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9417,
+     "heldOut": 0.7067,
+     "exceptions": 0.9667,
+     "reversed": 0.875,
+     "incident": 0.16,
+     "tokens": 1770,
+     "lessons": 92
+    },
+    "E": {
+     "unseen": 0.7614,
+     "heldOut": 0.4853,
+     "exceptions": 0.6483,
+     "reversed": 0.475,
+     "incident": 0.7325,
+     "tokens": 507,
+     "lessons": 30
+    },
+    "F": {
+     "unseen": 0.9667,
+     "heldOut": 0.715,
+     "exceptions": 0.9817,
+     "reversed": 0.9467,
+     "incident": 0.16,
+     "tokens": 1279,
+     "lessons": 70
+    },
+    "G": {
+     "unseen": 0.8317,
+     "heldOut": 0.5417,
+     "exceptions": 0.6317,
+     "reversed": 0.4667,
+     "incident": 0.16,
+     "tokens": 1182,
+     "lessons": 61
+    },
+    "B": {
+     "unseen": 0.75,
+     "heldOut": 0.25
+    },
+    "C": {
+     "unseen": 0.94,
+     "heldOut": 0.71,
+     "exceptions": 0.87,
+     "reversed": 0.6033,
+     "incident": 0.845,
+     "reader": "forest"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.94,
+     "heldOut": 0.71,
+     "exceptions": 0.87,
+     "reversed": 0.6033,
+     "incident": 0.845
+    },
+    "additive": {
+     "unseen": 0.7033,
+     "heldOut": 0.405,
+     "exceptions": 0.3333,
+     "reversed": 0.3067,
+     "incident": 0.43
+    },
+    "neighbours": {
+     "unseen": 0.775,
+     "heldOut": 0.4167,
+     "exceptions": 0.3783,
+     "reversed": 0.2983,
+     "incident": 0.7717
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9417,
+     "heldOut": 0.7067,
+     "exceptions": 0.9667,
+     "reversed": 0.875,
+     "incident": 0.16,
+     "tokens": 1770,
+     "lessons": 92
+    },
+    "memoryLayer": {
+     "unseen": 0.8333,
+     "heldOut": 0.4
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 92,
+    "lessonsGone": 31,
+    "adviceChanged": 0.025,
+    "lessonsNew": 22,
+    "after": {
+     "unseen": 0.9483,
+     "heldOut": 0.7117,
+     "exceptions": 0.9783,
+     "reversed": 0.8933,
+     "incident": 0.965,
+     "tokens": 1612,
+     "lessons": 83
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1112,
+    "forest": 20604,
+    "additive": 1223,
+    "neighbours": 149,
+    "compileUnlimited": 34299,
+    "compile2048": 43853,
+    "compile512": 17207,
+    "lineage": 34951,
+    "embedHistory": 35817,
+    "storeHistory": 59689,
+    "retrievalPerQuestion": 289,
+    "recompile": 37486
+   }
+  },
+  {
+   "seed": 2005,
+   "learnerProgress": [
+    0.519,
+    0.541,
+    0.552,
+    0.552,
+    0.545,
+    0.547,
+    0.565,
+    0.57,
+    0.562,
+    0.562
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9383,
+     "heldOut": 0.695,
+     "exceptions": 0.9917,
+     "reversed": 0.76,
+     "incident": 0.29,
+     "tokens": 2043,
+     "lessons": 106
+    },
+    "E": {
+     "unseen": 0.7533,
+     "heldOut": 0.5017,
+     "exceptions": 0.565,
+     "reversed": 0.4617,
+     "incident": 0.7167,
+     "tokens": 508,
+     "lessons": 32
+    },
+    "F": {
+     "unseen": 0.99,
+     "heldOut": 0.72,
+     "exceptions": 0.995,
+     "reversed": 0.8983,
+     "incident": 0.29,
+     "tokens": 1361,
+     "lessons": 72
+    },
+    "G": {
+     "unseen": 0.7961,
+     "heldOut": 0.5506,
+     "exceptions": 0.9022,
+     "reversed": 0.7314,
+     "incident": 0.3267,
+     "tokens": 1076,
+     "lessons": 57
+    },
+    "B": {
+     "unseen": 0.6667,
+     "heldOut": 0.3333
+    },
+    "C": {
+     "unseen": 0.9767,
+     "heldOut": 0.71,
+     "exceptions": 0.9433,
+     "reversed": 0.805,
+     "incident": 0.8683,
+     "reader": "forest"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9767,
+     "heldOut": 0.71,
+     "exceptions": 0.9433,
+     "reversed": 0.805,
+     "incident": 0.8683
+    },
+    "additive": {
+     "unseen": 0.68,
+     "heldOut": 0.4033,
+     "exceptions": 0.385,
+     "reversed": 0.4133,
+     "incident": 0.49
+    },
+    "neighbours": {
+     "unseen": 0.725,
+     "heldOut": 0.3617,
+     "exceptions": 0.5117,
+     "reversed": 0.2183,
+     "incident": 0.72
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9417,
+     "heldOut": 0.675,
+     "exceptions": 0.9933,
+     "reversed": 0.7867,
+     "incident": 0.29,
+     "tokens": 3831,
+     "lessons": 188
+    },
+    "memoryLayer": {
+     "unseen": 0.75,
+     "heldOut": 0.25
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 106,
+    "lessonsGone": 15,
+    "adviceChanged": 0.035,
+    "lessonsNew": 15,
+    "after": {
+     "unseen": 0.9317,
+     "heldOut": 0.685,
+     "exceptions": 0.9917,
+     "reversed": 0.7867,
+     "incident": 0.9133,
+     "tokens": 2048,
+     "lessons": 106
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1099,
+    "forest": 25757,
+    "additive": 1138,
+    "neighbours": 144,
+    "compileUnlimited": 48226,
+    "compile2048": 42248,
+    "compile512": 10788,
+    "lineage": 32881,
+    "embedHistory": 37759,
+    "storeHistory": 63966,
+    "retrievalPerQuestion": 346,
+    "recompile": 43389
+   }
+  },
+  {
+   "seed": 2006,
+   "learnerProgress": [
+    0.562,
+    0.591,
+    0.599,
+    0.6,
+    0.603,
+    0.596,
+    0.605,
+    0.601,
+    0.599,
+    0.602
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9833,
+     "heldOut": 0.6533,
+     "exceptions": 0.9617,
+     "reversed": 0.9417,
+     "incident": 0.145,
+     "tokens": 1090,
+     "lessons": 57
+    },
+    "E": {
+     "unseen": 0.8467,
+     "heldOut": 0.515,
+     "exceptions": 0.4517,
+     "reversed": 0.5933,
+     "incident": 0.8633,
+     "tokens": 495,
+     "lessons": 28
+    },
+    "F": {
+     "unseen": 0.96,
+     "heldOut": 0.6533,
+     "exceptions": 0.8483,
+     "reversed": 0.8017,
+     "incident": 0.145,
+     "tokens": 1649,
+     "lessons": 82
+    },
+    "G": {
+     "unseen": 0.8833,
+     "heldOut": 0.5317,
+     "exceptions": 0.7867,
+     "reversed": 0.9017,
+     "incident": 0.1517,
+     "tokens": 956,
+     "lessons": 50
+    },
+    "B": {
+     "unseen": 0.7,
+     "heldOut": 0.35
+    },
+    "C": {
+     "unseen": 0.9833,
+     "heldOut": 0.6533,
+     "exceptions": 0.9617,
+     "reversed": 0.9417,
+     "incident": 0.145,
+     "tokens": 1090,
+     "lessons": 57,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9683,
+     "heldOut": 0.6517,
+     "exceptions": 0.7567,
+     "reversed": 0.7333,
+     "incident": 0.76
+    },
+    "additive": {
+     "unseen": 0.7383,
+     "heldOut": 0.4067,
+     "exceptions": 0.28,
+     "reversed": 0.2383,
+     "incident": 0.3967
+    },
+    "neighbours": {
+     "unseen": 0.7683,
+     "heldOut": 0.4467,
+     "exceptions": 0.285,
+     "reversed": 0.1783,
+     "incident": 0.77
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9833,
+     "heldOut": 0.6533,
+     "exceptions": 0.9617,
+     "reversed": 0.9417,
+     "incident": 0.145,
+     "tokens": 1090,
+     "lessons": 57
+    },
+    "memoryLayer": {
+     "unseen": 0.75,
+     "heldOut": 0.4333
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 57,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 0,
+    "after": {
+     "unseen": 0.9833,
+     "heldOut": 0.6533,
+     "exceptions": 0.9617,
+     "reversed": 0.9417,
+     "incident": 0.9967,
+     "tokens": 1080,
+     "lessons": 56
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1143,
+    "forest": 20283,
+    "additive": 1264,
+    "neighbours": 140,
+    "compileUnlimited": 13280,
+    "compile2048": 17405,
+    "compile512": 12500,
+    "lineage": 27262,
+    "embedHistory": 40486,
+    "storeHistory": 63360,
+    "retrievalPerQuestion": 330,
+    "recompile": 22389
+   }
+  },
+  {
+   "seed": 2007,
+   "learnerProgress": [
+    0.577,
+    0.604,
+    0.615,
+    0.621,
+    0.604,
+    0.61,
+    0.604,
+    0.59,
+    0.597,
+    0.596
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9767,
+     "heldOut": 0.705,
+     "exceptions": 0.995,
+     "reversed": 1,
+     "incident": 0.0783,
+     "tokens": 1789,
+     "lessons": 88
+    },
+    "E": {
+     "unseen": 0.8383,
+     "heldOut": 0.5617,
+     "exceptions": 0.545,
+     "reversed": 0.73,
+     "incident": 0.89,
+     "tokens": 509,
+     "lessons": 29
+    },
+    "F": {
+     "unseen": 0.9483,
+     "heldOut": 0.69,
+     "exceptions": 0.9783,
+     "reversed": 0.9933,
+     "incident": 0.0783,
+     "tokens": 1902,
+     "lessons": 94
+    },
+    "G": {
+     "unseen": 0.8331,
+     "heldOut": 0.5436,
+     "exceptions": 0.7267,
+     "reversed": 0.8339,
+     "incident": 0.0783,
+     "tokens": 986,
+     "lessons": 51
+    },
+    "B": {
+     "unseen": 0.75,
+     "heldOut": 0.4167
+    },
+    "C": {
+     "unseen": 0.9767,
+     "heldOut": 0.705,
+     "exceptions": 0.995,
+     "reversed": 1,
+     "incident": 0.0783,
+     "tokens": 1789,
+     "lessons": 88,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9333,
+     "heldOut": 0.6483,
+     "exceptions": 0.7717,
+     "reversed": 0.7233,
+     "incident": 0.8583
+    },
+    "additive": {
+     "unseen": 0.695,
+     "heldOut": 0.435,
+     "exceptions": 0.2667,
+     "reversed": 0.245,
+     "incident": 0.2633
+    },
+    "neighbours": {
+     "unseen": 0.7283,
+     "heldOut": 0.46,
+     "exceptions": 0.3833,
+     "reversed": 0.3067,
+     "incident": 0.7667
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9767,
+     "heldOut": 0.705,
+     "exceptions": 0.995,
+     "reversed": 1,
+     "incident": 0.0783,
+     "tokens": 1789,
+     "lessons": 88
+    },
+    "memoryLayer": {
+     "unseen": 0.7167,
+     "heldOut": 0.4667
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 88,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 1,
+    "after": {
+     "unseen": 0.9767,
+     "heldOut": 0.705,
+     "exceptions": 0.995,
+     "reversed": 1,
+     "incident": 0.9669,
+     "tokens": 1801,
+     "lessons": 88
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 984,
+    "forest": 21439,
+    "additive": 1080,
+    "neighbours": 166,
+    "compileUnlimited": 21455,
+    "compile2048": 27312,
+    "compile512": 8311,
+    "lineage": 31043,
+    "embedHistory": 38826,
+    "storeHistory": 61526,
+    "retrievalPerQuestion": 359,
+    "recompile": 34163
+   }
+  },
+  {
+   "seed": 2008,
+   "learnerProgress": [
+    0.55,
+    0.593,
+    0.594,
+    0.599,
+    0.581,
+    0.609,
+    0.594,
+    0.607,
+    0.597,
+    0.6
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9717,
+     "heldOut": 0.7317,
+     "exceptions": 0.91,
+     "reversed": 0.9317,
+     "incident": 0.1733,
+     "tokens": 1748,
+     "lessons": 82
+    },
+    "E": {
+     "unseen": 0.7683,
+     "heldOut": 0.485,
+     "exceptions": 0.355,
+     "reversed": 0.355,
+     "incident": 0.7867,
+     "tokens": 512,
+     "lessons": 28
+    },
+    "F": {
+     "unseen": 0.9267,
+     "heldOut": 0.715,
+     "exceptions": 0.75,
+     "reversed": 0.7883,
+     "incident": 0.15,
+     "tokens": 1185,
+     "lessons": 60
+    },
+    "G": {
+     "unseen": 0.8117,
+     "heldOut": 0.5422,
+     "exceptions": 0.5164,
+     "reversed": 0.5808,
+     "incident": 0.15,
+     "tokens": 1001,
+     "lessons": 50
+    },
+    "B": {
+     "unseen": 0.65,
+     "heldOut": 0.3833
+    },
+    "C": {
+     "unseen": 0.9717,
+     "heldOut": 0.7317,
+     "exceptions": 0.91,
+     "reversed": 0.9317,
+     "incident": 0.1733,
+     "tokens": 1748,
+     "lessons": 82,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9667,
+     "heldOut": 0.715,
+     "exceptions": 0.655,
+     "reversed": 0.5217,
+     "incident": 0.8083
+    },
+    "additive": {
+     "unseen": 0.7067,
+     "heldOut": 0.47,
+     "exceptions": 0.2583,
+     "reversed": 0.355,
+     "incident": 0.4367
+    },
+    "neighbours": {
+     "unseen": 0.7733,
+     "heldOut": 0.5017,
+     "exceptions": 0.3367,
+     "reversed": 0.2767,
+     "incident": 0.795
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9717,
+     "heldOut": 0.7317,
+     "exceptions": 0.91,
+     "reversed": 0.9317,
+     "incident": 0.1733,
+     "tokens": 1748,
+     "lessons": 82
+    },
+    "memoryLayer": {
+     "unseen": 0.7333,
+     "heldOut": 0.35
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 82,
+    "lessonsGone": 2,
+    "adviceChanged": 0,
+    "lessonsNew": 1,
+    "after": {
+     "unseen": 0.9717,
+     "heldOut": 0.7317,
+     "exceptions": 0.91,
+     "reversed": 0.9317,
+     "incident": 0.9733,
+     "tokens": 1732,
+     "lessons": 81
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1143,
+    "forest": 25131,
+    "additive": 1159,
+    "neighbours": 152,
+    "compileUnlimited": 23233,
+    "compile2048": 31556,
+    "compile512": 10826,
+    "lineage": 30762,
+    "embedHistory": 35034,
+    "storeHistory": 67136,
+    "retrievalPerQuestion": 306,
+    "recompile": 30636
+   }
+  },
+  {
+   "seed": 2009,
+   "learnerProgress": [
+    0.529,
+    0.567,
+    0.561,
+    0.559,
+    0.555,
+    0.553,
+    0.54,
+    0.549,
+    0.542,
+    0.535
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.93,
+     "heldOut": 0.6283,
+     "exceptions": 0.865,
+     "reversed": 0.7483,
+     "incident": 0.105,
+     "tokens": 2032,
+     "lessons": 102
+    },
+    "E": {
+     "unseen": 0.7267,
+     "heldOut": 0.4367,
+     "exceptions": 0.4333,
+     "reversed": 0.305,
+     "incident": 0.7367,
+     "tokens": 501,
+     "lessons": 30
+    },
+    "F": {
+     "unseen": 0.96,
+     "heldOut": 0.6617,
+     "exceptions": 0.96,
+     "reversed": 0.83,
+     "incident": 0.105,
+     "tokens": 1977,
+     "lessons": 99
+    },
+    "G": {
+     "unseen": 0.7583,
+     "heldOut": 0.5083,
+     "exceptions": 0.49,
+     "reversed": 0.525,
+     "incident": 0.105,
+     "tokens": 1164,
+     "lessons": 60
+    },
+    "B": {
+     "unseen": 0.5833,
+     "heldOut": 0.3
+    },
+    "C": {
+     "unseen": 0.96,
+     "heldOut": 0.69,
+     "exceptions": 0.9417,
+     "reversed": 0.8983,
+     "incident": 0.105,
+     "tokens": 1575,
+     "lessons": 80,
+     "reader": "compilerWithoutLimit"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9633,
+     "heldOut": 0.6833,
+     "exceptions": 0.8433,
+     "reversed": 0.8017,
+     "incident": 0.8417
+    },
+    "additive": {
+     "unseen": 0.67,
+     "heldOut": 0.355,
+     "exceptions": 0.2733,
+     "reversed": 0.1283,
+     "incident": 0.415
+    },
+    "neighbours": {
+     "unseen": 0.705,
+     "heldOut": 0.3917,
+     "exceptions": 0.475,
+     "reversed": 0.08,
+     "incident": 0.7817
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.96,
+     "heldOut": 0.69,
+     "exceptions": 0.9417,
+     "reversed": 0.8983,
+     "incident": 0.105,
+     "tokens": 1575,
+     "lessons": 80
+    },
+    "memoryLayer": {
+     "unseen": 0.75,
+     "heldOut": 0.35
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 102,
+    "lessonsGone": 56,
+    "adviceChanged": 0.0967,
+    "lessonsNew": 58,
+    "after": {
+     "unseen": 0.935,
+     "heldOut": 0.6583,
+     "exceptions": 0.805,
+     "reversed": 0.7917,
+     "incident": 0.9517,
+     "tokens": 2040,
+     "lessons": 104
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1125,
+    "forest": 26272,
+    "additive": 1174,
+    "neighbours": 142,
+    "compileUnlimited": 40462,
+    "compile2048": 42285,
+    "compile512": 10605,
+    "lineage": 27776,
+    "embedHistory": 32961,
+    "storeHistory": 57427,
+    "retrievalPerQuestion": 278,
+    "recompile": 36415
+   }
+  },
+  {
+   "seed": 2010,
+   "learnerProgress": [
+    0.529,
+    0.565,
+    0.576,
+    0.574,
+    0.571,
+    0.577,
+    0.58,
+    0.575,
+    0.581,
+    0.575
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9283,
+     "heldOut": 0.6517,
+     "exceptions": 0.9367,
+     "reversed": 0.765,
+     "incident": 0.0783,
+     "tokens": 2048,
+     "lessons": 99
+    },
+    "E": {
+     "unseen": 0.7733,
+     "heldOut": 0.5217,
+     "exceptions": 0.5467,
+     "reversed": 0.63,
+     "incident": 0.7817,
+     "tokens": 503,
+     "lessons": 29
+    },
+    "F": {
+     "unseen": 0.8517,
+     "heldOut": 0.6033,
+     "exceptions": 0.8467,
+     "reversed": 0.7617,
+     "incident": 0.0783,
+     "tokens": 2033,
+     "lessons": 102
+    },
+    "G": {
+     "unseen": 0.7742,
+     "heldOut": 0.5264,
+     "exceptions": 0.705,
+     "reversed": 0.6417,
+     "incident": 0.0783,
+     "tokens": 1138,
+     "lessons": 58
+    },
+    "B": {
+     "unseen": 0.6833,
+     "heldOut": 0.3833
+    },
+    "C": {
+     "unseen": 0.9717,
+     "heldOut": 0.69,
+     "exceptions": 0.9267,
+     "reversed": 0.97,
+     "incident": 0.73,
+     "reader": "forest"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9717,
+     "heldOut": 0.69,
+     "exceptions": 0.9267,
+     "reversed": 0.97,
+     "incident": 0.73
+    },
+    "additive": {
+     "unseen": 0.71,
+     "heldOut": 0.4367,
+     "exceptions": 0.42,
+     "reversed": 0.12,
+     "incident": 0.3117
+    },
+    "neighbours": {
+     "unseen": 0.7567,
+     "heldOut": 0.4817,
+     "exceptions": 0.5067,
+     "reversed": 0.1533,
+     "incident": 0.7467
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.925,
+     "heldOut": 0.6533,
+     "exceptions": 0.9367,
+     "reversed": 0.7633,
+     "incident": 0.0783,
+     "tokens": 2238,
+     "lessons": 107
+    },
+    "memoryLayer": {
+     "unseen": 0.8,
+     "heldOut": 0.5
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 99,
+    "lessonsGone": 30,
+    "adviceChanged": 0.0383,
+    "lessonsNew": 29,
+    "after": {
+     "unseen": 0.9283,
+     "heldOut": 0.6533,
+     "exceptions": 0.9317,
+     "reversed": 0.7667,
+     "incident": 0.9417,
+     "tokens": 2046,
+     "lessons": 98
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 947,
+    "forest": 20133,
+    "additive": 1210,
+    "neighbours": 231,
+    "compileUnlimited": 31666,
+    "compile2048": 32783,
+    "compile512": 10022,
+    "lineage": 26255,
+    "embedHistory": 32439,
+    "storeHistory": 57029,
+    "retrievalPerQuestion": 267,
+    "recompile": 31268
+   }
+  },
+  {
+   "seed": 2011,
+   "learnerProgress": [
+    0.568,
+    0.613,
+    0.619,
+    0.614,
+    0.603,
+    0.606,
+    0.587,
+    0.597,
+    0.591,
+    0.597
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9583,
+     "heldOut": 0.63,
+     "exceptions": 0.9967,
+     "reversed": 0.8633,
+     "incident": 0.2233,
+     "tokens": 2033,
+     "lessons": 101
+    },
+    "E": {
+     "unseen": 0.8117,
+     "heldOut": 0.49,
+     "exceptions": 0.6133,
+     "reversed": 0.7283,
+     "incident": 0.795,
+     "tokens": 506,
+     "lessons": 28
+    },
+    "F": {
+     "unseen": 0.9633,
+     "heldOut": 0.6817,
+     "exceptions": 0.99,
+     "reversed": 0.925,
+     "incident": 0.23,
+     "tokens": 1092,
+     "lessons": 59
+    },
+    "G": {
+     "unseen": 0.87,
+     "heldOut": 0.53,
+     "exceptions": 0.6667,
+     "reversed": 0.8117,
+     "incident": 0.2233,
+     "tokens": 1031,
+     "lessons": 54
+    },
+    "B": {
+     "unseen": 0.7333,
+     "heldOut": 0.55
+    },
+    "C": {
+     "unseen": 0.9617,
+     "heldOut": 0.68,
+     "exceptions": 0.9067,
+     "reversed": 0.9,
+     "incident": 0.8033,
+     "reader": "forest"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.9617,
+     "heldOut": 0.68,
+     "exceptions": 0.9067,
+     "reversed": 0.9,
+     "incident": 0.8033
+    },
+    "additive": {
+     "unseen": 0.7,
+     "heldOut": 0.3483,
+     "exceptions": 0.3467,
+     "reversed": 0.4317,
+     "incident": 0.4783
+    },
+    "neighbours": {
+     "unseen": 0.735,
+     "heldOut": 0.4767,
+     "exceptions": 0.4233,
+     "reversed": 0.31,
+     "incident": 0.7133
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9583,
+     "heldOut": 0.63,
+     "exceptions": 0.9967,
+     "reversed": 0.8633,
+     "incident": 0.2233,
+     "tokens": 2120,
+     "lessons": 105
+    },
+    "memoryLayer": {
+     "unseen": 0.8833,
+     "heldOut": 0.5333
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 101,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 1,
+    "after": {
+     "unseen": 0.9583,
+     "heldOut": 0.63,
+     "exceptions": 0.9967,
+     "reversed": 0.8633,
+     "incident": 0.9483,
+     "tokens": 2045,
+     "lessons": 101
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 1009,
+    "forest": 25318,
+    "additive": 1291,
+    "neighbours": 162,
+    "compileUnlimited": 27499,
+    "compile2048": 31351,
+    "compile512": 8035,
+    "lineage": 26708,
+    "embedHistory": 33144,
+    "storeHistory": 53915,
+    "retrievalPerQuestion": 234,
+    "recompile": 15240
+   }
+  },
+  {
+   "seed": 2012,
+   "learnerProgress": [
+    0.532,
+    0.563,
+    0.577,
+    0.571,
+    0.58,
+    0.571,
+    0.566,
+    0.553,
+    0.56,
+    0.562
+   ],
+   "agents": {
+    "A": {
+     "unseen": 0.1667,
+     "heldOut": 0.1667,
+     "exceptions": 0.1667,
+     "reversed": 0.1667,
+     "incident": 0.1667
+    },
+    "D": {
+     "unseen": 0.9633,
+     "heldOut": 0.6583,
+     "exceptions": 0.98,
+     "reversed": 0.8267,
+     "incident": 0.18,
+     "tokens": 2037,
+     "lessons": 101
+    },
+    "E": {
+     "unseen": 0.7967,
+     "heldOut": 0.4667,
+     "exceptions": 0.6183,
+     "reversed": 0.4583,
+     "incident": 0.745,
+     "tokens": 496,
+     "lessons": 28
+    },
+    "F": {
+     "unseen": 0.9617,
+     "heldOut": 0.6767,
+     "exceptions": 0.9517,
+     "reversed": 0.9917,
+     "incident": 0.18,
+     "tokens": 1365,
+     "lessons": 70
+    },
+    "G": {
+     "unseen": 0.6811,
+     "heldOut": 0.4528,
+     "exceptions": 0.5814,
+     "reversed": 0.5708,
+     "incident": 0.18,
+     "tokens": 1167,
+     "lessons": 60
+    },
+    "B": {
+     "unseen": 0.6528,
+     "heldOut": 0.3333
+    },
+    "C": {
+     "unseen": 0.965,
+     "heldOut": 0.67,
+     "exceptions": 0.8733,
+     "reversed": 0.7217,
+     "incident": 0.92,
+     "reader": "forest"
+    }
+   },
+   "history": {
+    "forest": {
+     "unseen": 0.965,
+     "heldOut": 0.67,
+     "exceptions": 0.8733,
+     "reversed": 0.7217,
+     "incident": 0.92
+    },
+    "additive": {
+     "unseen": 0.6667,
+     "heldOut": 0.4017,
+     "exceptions": 0.455,
+     "reversed": 0.24,
+     "incident": 0.3717
+    },
+    "neighbours": {
+     "unseen": 0.74,
+     "heldOut": 0.43,
+     "exceptions": 0.5867,
+     "reversed": 0.2067,
+     "incident": 0.7117
+    },
+    "compilerWithoutLimit": {
+     "unseen": 0.9633,
+     "heldOut": 0.6583,
+     "exceptions": 0.98,
+     "reversed": 0.8267,
+     "incident": 0.18,
+     "tokens": 2383,
+     "lessons": 116
+    },
+    "memoryLayer": {
+     "unseen": 0.6833,
+     "heldOut": 0.3333
+    }
+   },
+   "revocation": {
+    "removedDecisions": 100,
+    "identical": true,
+    "lessonsBefore": 101,
+    "lessonsGone": 1,
+    "adviceChanged": 0,
+    "lessonsNew": 0,
+    "after": {
+     "unseen": 0.9633,
+     "heldOut": 0.6583,
+     "exceptions": 0.98,
+     "reversed": 0.8267,
+     "incident": 0.965,
+     "tokens": 2027,
+     "lessons": 100
+    }
+   },
+   "alien": {
+    "A": 0.1667,
+    "D": 0.1667
+   },
+   "timings": {
+    "career": 993,
+    "forest": 20326,
+    "additive": 1346,
+    "neighbours": 150,
+    "compileUnlimited": 25250,
+    "compile2048": 25616,
+    "compile512": 9539,
+    "lineage": 26792,
+    "embedHistory": 33999,
+    "storeHistory": 57275,
+    "retrievalPerQuestion": 249,
+    "recompile": 18475
+   }
+  }
+ ]
+}

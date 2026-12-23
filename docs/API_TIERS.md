@@ -96,6 +96,21 @@ Two option fields historically selected memory fidelity, and they overlapped.
 originating `qualityTier` (or `null`), and every policy field annotated with its
 provenance: `default` < `preset` < `qualityMode` < `user`.
 
+## Outside the barrel: `ai-memory-layer/experience`
+
+Experimental, imported from its own path and not exported from `src/index.ts`. It stands
+apart from the memory manager: it takes decisions, not turns or facts. See
+[EXPERIENCE_COMPILER.md](EXPERIENCE_COMPILER.md).
+
+| Symbol | Purpose |
+| --- | --- |
+| `createExperienceLedger` / `parseExperienceLedger` | Hold lived decisions; merge logs and revoke sources. |
+| `compileExperience` | Turn decisions into an artifact and its provenance. |
+| `readExperience` | Decide from an artifact's text alone. |
+| `revokeInherited` | Remove a source from lessons when the decisions are out of reach. |
+| `dreamOfConflicts` / `findSuspectedLimits` | Questions worth settling in real life. Never evidence. |
+| `selectEssential` | Which decisions to keep when most must be forgotten. |
+
 ## Taxonomy map
 
 The library uses three vocabularies. **Knowledge classes are canonical.** The

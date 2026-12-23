@@ -255,6 +255,17 @@ const playbook = await memory.createPlaybook({
 });
 ```
 
+## Handing Experience to Another Agent
+
+*Experimental.* If an agent makes the same kind of decision many times, `npx memory-layer experience` compiles its log of decisions and outcomes into at most 2,048 tokens of lessons. A new agent can follow them with an empty memory, every lesson can be traced to its evidence, and a bad source can be revoked afterwards.
+
+```text
+day=friday service=billing -> wait
+service=billing -> deploy
+```
+
+It needs decisions described by named facts, not free text, and it does not read what is stored in the memory manager. See [docs/EXPERIENCE_COMPILER.md](docs/EXPERIENCE_COMPILER.md) for how to use it, what was measured and where it fails.
+
 ## Knowledge Intelligence
 
 Beyond storage and retrieval, memory-layer actively analyzes, improves, and curates the knowledge it holds.

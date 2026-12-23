@@ -4,6 +4,10 @@ All notable changes to `memory-layer` are documented here.
 
 ## Unreleased
 
+### Added
+
+- Experience Compiler (experimental): turns a log of decisions and outcomes into at most 2,048 tokens of lessons that another agent can use with no other memory. Each lesson keeps its evidence beside it, and a source can be revoked later. Available as `ai-memory-layer/experience` and `npx memory-layer experience`. It works on plain files and changes nothing in the existing API. What was measured, including what failed, is in [docs/EXPERIENCE_COMPILER.md](docs/EXPERIENCE_COMPILER.md).
+
 ### Fixed
 
 - Full-text search on SQLite no longer slows down with the square of a scope's size. Searching a scope of 4,000 turns took about 400 ms and now takes about 3 ms; knowledge and playbook searches had the same fault. Results and their order are unchanged.

@@ -69,6 +69,10 @@
       "import": "./dist/server/mcp-server.js",
       "types": "./dist/server/mcp-server.d.ts"
     },
+    "./experience": {
+      "import": "./dist/experience.js",
+      "types": "./dist/experience.d.ts"
+    },
     "./integrations/langchain": {
       "import": "./dist/integrations/langchain.js",
       "types": "./dist/integrations/langchain.d.ts"
@@ -108,6 +112,8 @@
     "eval:memory-quality:delta:enforce": "npm run build && node scripts/report-memory-quality-delta.mjs --enforce",
     "eval:platform-quality": "npm run build && node evals/platform-quality/index.mjs",
     "eval:platform-quality:enforce": "npm run build && node evals/platform-quality/index.mjs --enforce",
+    "experience:demo": "npm run build && node evals/experience/demo.mjs",
+    "eval:experience": "npm run build && node evals/experience/amnesia.mjs && node evals/experience/lineage.mjs && node evals/experience/sharing.mjs && node evals/experience/memory-value.mjs && node evals/experience/newcomer.mjs",
     "generate:python-client": "npm run build && node scripts/generate-python-client.mjs",
     "release:notes": "node scripts/extract-changelog-release.mjs",
     "python:check": "cd clients/python && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/python -m build && .venv/bin/ruff check . && .venv/bin/pytest",
