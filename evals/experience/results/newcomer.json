@@ -1,0 +1,1825 @@
+{
+ "benchmark": "newcomer",
+ "flags": [],
+ "preregistration": "6faab5e02e37ae6f3343a7dd78aa04c0a356a52193f6daf57de4953d5f7cc026",
+ "compiler": "63d816c16bbe336534f36795b0dec502a1a88c52a4d9e512390cc0561907f5a1",
+ "summary": {
+  "changedShare": 0.0542,
+  "all": {
+   "heir": {
+    "0": 0.9114,
+    "250": 0.9114,
+    "500": 0.9142,
+    "1000": 0.9193,
+    "2000": 0.9242,
+    "4000": 0.9357
+   },
+   "orphan": {
+    "0": 0.1667,
+    "250": 0.317,
+    "500": 0.4854,
+    "1000": 0.6209,
+    "2000": 0.761,
+    "4000": 0.8473
+   }
+  },
+  "changed": {
+   "heir": {
+    "0": 0.0166,
+    "250": 0.0166,
+    "500": 0.0543,
+    "1000": 0.1263,
+    "2000": 0.1915,
+    "4000": 0.4187
+   },
+   "orphan": {
+    "0": 0.1667,
+    "250": 0.1814,
+    "500": 0.3016,
+    "1000": 0.3271,
+    "2000": 0.5595,
+    "4000": 0.7
+   }
+  },
+  "mistakesPer100": {
+   "heir": {
+    "estimate": 15.9875,
+    "low": 14.6521,
+    "high": 17.3313
+   },
+   "orphan": {
+    "estimate": 49.3792,
+    "low": 48.6313,
+    "high": 50.0208
+   }
+  },
+  "repeatsPer100": {
+   "heir": {
+    "estimate": 10.9896,
+    "low": 10.1021,
+    "high": 11.8375
+   },
+   "orphan": {
+    "estimate": 45.5938,
+    "low": 44.8292,
+    "high": 46.3604
+   }
+  },
+  "calibration": {
+   "unseen": {
+    "error": {
+     "estimate": 0.0126,
+     "low": 0.0087,
+     "high": 0.0164
+    },
+    "byKind": {
+     "firm": {
+      "share": 0.9826,
+      "right": 0.9623
+     },
+     "hunch": {
+      "share": 0.0174,
+      "right": 0.872
+     },
+     "silent": {
+      "share": 0,
+      "right": null
+     }
+    }
+   },
+   "heldOut": {
+    "error": {
+     "estimate": 0.236,
+     "low": 0.2195,
+     "high": 0.253
+    },
+    "byKind": {
+     "firm": {
+      "share": 0.9842,
+      "right": 0.6773
+     },
+     "hunch": {
+      "share": 0.0158,
+      "right": 0.6314
+     },
+     "silent": {
+      "share": 0,
+      "right": null
+     }
+    }
+   }
+  }
+ },
+ "worlds": [
+  {
+   "seed": 2001,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0612,
+   "agents": {
+    "heir": {
+     "all": [
+      0.921,
+      0.921,
+      0.9535,
+      0.9515,
+      0.9595,
+      0.9633
+     ],
+     "changed": [
+      0,
+      0,
+      0.4531,
+      0.5918,
+      0.7224,
+      0.7837
+     ],
+     "mistakesPer100": 15.925,
+     "repeatsPer100": 9.95
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.2929,
+      0.47,
+      0.7475,
+      0.8588,
+      0.8862
+     ],
+     "changed": [
+      0.1667,
+      0.2673,
+      0.532,
+      0.8571,
+      0.8857,
+      0.8816
+     ],
+     "mistakesPer100": 48.675,
+     "repeatsPer100": 45.75
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0081,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0117,
+       "claimed": 0.6567,
+       "observed": 0.8
+      },
+      {
+       "from": 0.7,
+       "share": 0.0083,
+       "claimed": 0.766,
+       "observed": 0.584
+      },
+      {
+       "from": 0.8,
+       "share": 0.1767,
+       "claimed": 0.876,
+       "observed": 0.8962
+      },
+      {
+       "from": 0.9,
+       "share": 0.8033,
+       "claimed": 0.9182,
+       "observed": 0.9165
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.985,
+       "right": 0.9898
+      },
+      "hunch": {
+       "share": 0.015,
+       "right": 0.7778
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2266,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0283,
+       "claimed": 0.6567,
+       "observed": 0.5741
+      },
+      {
+       "from": 0.7,
+       "share": 0.015,
+       "claimed": 0.7653,
+       "observed": 0.5467
+      },
+      {
+       "from": 0.8,
+       "share": 0.3,
+       "claimed": 0.8753,
+       "observed": 0.6633
+      },
+      {
+       "from": 0.9,
+       "share": 0.6567,
+       "claimed": 0.923,
+       "observed": 0.6834
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9917,
+       "right": 0.7059
+      },
+      "hunch": {
+       "share": 0.0083,
+       "right": 0.6
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2002,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0405,
+   "agents": {
+    "heir": {
+     "all": [
+      0.9525,
+      0.9525,
+      0.9525,
+      0.9525,
+      0.9525,
+      0.9563
+     ],
+     "changed": [
+      0.0062,
+      0.0062,
+      0.0062,
+      0.0062,
+      0.0062,
+      0.0988
+     ],
+     "mistakesPer100": 12.975,
+     "repeatsPer100": 9.025
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.3174,
+      0.5644,
+      0.7512,
+      0.8137,
+      0.9052
+     ],
+     "changed": [
+      0.1667,
+      0.0782,
+      0.1975,
+      0.321,
+      0.5123,
+      0.6975
+     ],
+     "mistakesPer100": 46.825,
+     "repeatsPer100": 43.325
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0054,
+     "buckets": [
+      {
+       "from": 0.7,
+       "share": 0.01,
+       "claimed": 0.7604,
+       "observed": 0.92
+      },
+      {
+       "from": 0.8,
+       "share": 0.3633,
+       "claimed": 0.8854,
+       "observed": 0.8892
+      },
+      {
+       "from": 0.9,
+       "share": 0.6267,
+       "claimed": 0.9193,
+       "observed": 0.9155
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9683,
+       "right": 0.9828
+      },
+      "hunch": {
+       "share": 0.0317,
+       "right": 1
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2739,
+     "buckets": [
+      {
+       "from": 0.7,
+       "share": 0.0067,
+       "claimed": 0.7493,
+       "observed": 0.29
+      },
+      {
+       "from": 0.8,
+       "share": 0.575,
+       "claimed": 0.887,
+       "observed": 0.5767
+      },
+      {
+       "from": 0.9,
+       "share": 0.4183,
+       "claimed": 0.9233,
+       "observed": 0.7025
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9383,
+       "right": 0.6412
+      },
+      "hunch": {
+       "share": 0.0617,
+       "right": 0.8108
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2003,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0587,
+   "agents": {
+    "heir": {
+     "all": [
+      0.9028,
+      0.9028,
+      0.9028,
+      0.9107,
+      0.9107,
+      0.926
+     ],
+     "changed": [
+      0,
+      0,
+      0,
+      0.1362,
+      0.1362,
+      0.417
+     ],
+     "mistakesPer100": 17.7,
+     "repeatsPer100": 12.2
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.2863,
+      0.4963,
+      0.5906,
+      0.778,
+      0.8668
+     ],
+     "changed": [
+      0.1667,
+      0.2071,
+      0.1454,
+      0.1078,
+      0.4468,
+      0.5957
+     ],
+     "mistakesPer100": 49.975,
+     "repeatsPer100": 44.925
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0092,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0467,
+       "claimed": 0.6801,
+       "observed": 0.68
+      },
+      {
+       "from": 0.7,
+       "share": 0.075,
+       "claimed": 0.7805,
+       "observed": 0.8267
+      },
+      {
+       "from": 0.8,
+       "share": 0.175,
+       "claimed": 0.8775,
+       "observed": 0.888
+      },
+      {
+       "from": 0.9,
+       "share": 0.7033,
+       "claimed": 0.9195,
+       "observed": 0.914
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.99,
+       "right": 0.968
+      },
+      "hunch": {
+       "share": 0.01,
+       "right": 0.8333
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2049,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0317,
+       "claimed": 0.6806,
+       "observed": 0.6547
+      },
+      {
+       "from": 0.7,
+       "share": 0.155,
+       "claimed": 0.7849,
+       "observed": 0.64
+      },
+      {
+       "from": 0.8,
+       "share": 0.3867,
+       "claimed": 0.8777,
+       "observed": 0.634
+      },
+      {
+       "from": 0.9,
+       "share": 0.4267,
+       "claimed": 0.918,
+       "observed": 0.7133
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 1,
+       "right": 0.7017
+      },
+      "hunch": {
+       "share": 0,
+       "right": null
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2004,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.1067,
+   "agents": {
+    "heir": {
+     "all": [
+      0.842,
+      0.842,
+      0.842,
+      0.8905,
+      0.8905,
+      0.8942
+     ],
+     "changed": [
+      0.0141,
+      0.0141,
+      0.0141,
+      0.4824,
+      0.4824,
+      0.5222
+     ],
+     "mistakesPer100": 21.075,
+     "repeatsPer100": 12.275
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.274,
+      0.4398,
+      0.6399,
+      0.7211,
+      0.8998
+     ],
+     "changed": [
+      0.1667,
+      0.0667,
+      0.2744,
+      0.5644,
+      0.6764,
+      0.9485
+     ],
+     "mistakesPer100": 49.925,
+     "repeatsPer100": 44.125
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0185,
+     "buckets": [
+      {
+       "from": 0,
+       "share": 0.0033,
+       "claimed": 0.4911,
+       "observed": 0.92
+      },
+      {
+       "from": 0.5,
+       "share": 0.0333,
+       "claimed": 0.5981,
+       "observed": 0.542
+      },
+      {
+       "from": 0.7,
+       "share": 0.025,
+       "claimed": 0.7617,
+       "observed": 0.696
+      },
+      {
+       "from": 0.8,
+       "share": 0.3017,
+       "claimed": 0.8558,
+       "observed": 0.8225
+      },
+      {
+       "from": 0.9,
+       "share": 0.6367,
+       "claimed": 0.9233,
+       "observed": 0.9178
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9817,
+       "right": 0.944
+      },
+      "hunch": {
+       "share": 0.0183,
+       "right": 0.8182
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.1964,
+     "buckets": [
+      {
+       "from": 0,
+       "share": 0.005,
+       "claimed": 0.4911,
+       "observed": 0.08
+      },
+      {
+       "from": 0.5,
+       "share": 0.0433,
+       "claimed": 0.6062,
+       "observed": 0.3385
+      },
+      {
+       "from": 0.7,
+       "share": 0.0717,
+       "claimed": 0.7568,
+       "observed": 0.6074
+      },
+      {
+       "from": 0.8,
+       "share": 0.395,
+       "claimed": 0.8546,
+       "observed": 0.6861
+      },
+      {
+       "from": 0.9,
+       "share": 0.485,
+       "claimed": 0.9267,
+       "observed": 0.7093
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9733,
+       "right": 0.7055
+      },
+      "hunch": {
+       "share": 0.0267,
+       "right": 0.75
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2005,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.06,
+   "agents": {
+    "heir": {
+     "all": [
+      0.885,
+      0.885,
+      0.885,
+      0.885,
+      0.901,
+      0.9277
+     ],
+     "changed": [
+      0.0083,
+      0.0083,
+      0.0083,
+      0.0083,
+      0.275,
+      0.7208
+     ],
+     "mistakesPer100": 17.1,
+     "repeatsPer100": 11.325
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.3514,
+      0.4652,
+      0.55,
+      0.7985,
+      0.864
+     ],
+     "changed": [
+      0.1667,
+      0.3188,
+      0.4833,
+      0.2472,
+      0.7458,
+      0.7792
+     ],
+     "mistakesPer100": 50.3,
+     "repeatsPer100": 45.625
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0185,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.015,
+       "claimed": 0.6198,
+       "observed": 0.7333
+      },
+      {
+       "from": 0.7,
+       "share": 0.0583,
+       "claimed": 0.7568,
+       "observed": 0.632
+      },
+      {
+       "from": 0.8,
+       "share": 0.3067,
+       "claimed": 0.8471,
+       "observed": 0.8241
+      },
+      {
+       "from": 0.9,
+       "share": 0.62,
+       "claimed": 0.9194,
+       "observed": 0.9155
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9933,
+       "right": 0.9396
+      },
+      "hunch": {
+       "share": 0.0067,
+       "right": 0.75
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2156,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0233,
+       "claimed": 0.619,
+       "observed": 0.8
+      },
+      {
+       "from": 0.7,
+       "share": 0.0533,
+       "claimed": 0.7518,
+       "observed": 0.6575
+      },
+      {
+       "from": 0.8,
+       "share": 0.4017,
+       "claimed": 0.8409,
+       "observed": 0.561
+      },
+      {
+       "from": 0.9,
+       "share": 0.5217,
+       "claimed": 0.9176,
+       "observed": 0.7375
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 1,
+       "right": 0.695
+      },
+      "hunch": {
+       "share": 0,
+       "right": null
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2006,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0583,
+   "agents": {
+    "heir": {
+     "all": [
+      0.9297,
+      0.9297,
+      0.9297,
+      0.9367,
+      0.9573,
+      0.9665
+     ],
+     "changed": [
+      0,
+      0,
+      0,
+      0.1202,
+      0.4721,
+      0.6309
+     ],
+     "mistakesPer100": 14.525,
+     "repeatsPer100": 8.7
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.2455,
+      0.636,
+      0.732,
+      0.8247,
+      0.8552
+     ],
+     "changed": [
+      0.1667,
+      0.3226,
+      0.7554,
+      0.6009,
+      0.8498,
+      0.7768
+     ],
+     "mistakesPer100": 47.725,
+     "repeatsPer100": 44.225
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0062,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0017,
+       "claimed": 0.6875,
+       "observed": 0.08
+      },
+      {
+       "from": 0.7,
+       "share": 0.0217,
+       "claimed": 0.7975,
+       "observed": 0.7908
+      },
+      {
+       "from": 0.8,
+       "share": 0.1883,
+       "claimed": 0.8856,
+       "observed": 0.8903
+      },
+      {
+       "from": 0.9,
+       "share": 0.7883,
+       "claimed": 0.9199,
+       "observed": 0.9147
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 1,
+       "right": 0.9833
+      },
+      "hunch": {
+       "share": 0,
+       "right": null
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2809,
+     "buckets": [
+      {
+       "from": 0.7,
+       "share": 0.0167,
+       "claimed": 0.7887,
+       "observed": 0.668
+      },
+      {
+       "from": 0.8,
+       "share": 0.3183,
+       "claimed": 0.8854,
+       "observed": 0.599
+      },
+      {
+       "from": 0.9,
+       "share": 0.665,
+       "claimed": 0.9244,
+       "observed": 0.6421
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 1,
+       "right": 0.6533
+      },
+      "hunch": {
+       "share": 0,
+       "right": null
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2007,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0423,
+   "agents": {
+    "heir": {
+     "all": [
+      0.9395,
+      0.9395,
+      0.9395,
+      0.9395,
+      0.9427,
+      0.9528
+     ],
+     "changed": [
+      0.0118,
+      0.0118,
+      0.0118,
+      0.0118,
+      0.0454,
+      0.3333
+     ],
+     "mistakesPer100": 12.7,
+     "repeatsPer100": 8.625
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.3852,
+      0.471,
+      0.6213,
+      0.7827,
+      0.835
+     ],
+     "changed": [
+      0.1667,
+      0.2633,
+      0.3629,
+      0.1884,
+      0.6568,
+      0.6923
+     ],
+     "mistakesPer100": 48.075,
+     "repeatsPer100": 44.6
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0137,
+     "buckets": [
+      {
+       "from": 0,
+       "share": 0.0067,
+       "claimed": 0.3889,
+       "observed": 0.08
+      },
+      {
+       "from": 0.5,
+       "share": 0.0133,
+       "claimed": 0.5913,
+       "observed": 0.815
+      },
+      {
+       "from": 0.7,
+       "share": 0.01,
+       "claimed": 0.7559,
+       "observed": 0.78
+      },
+      {
+       "from": 0.8,
+       "share": 0.1283,
+       "claimed": 0.8723,
+       "observed": 0.8982
+      },
+      {
+       "from": 0.9,
+       "share": 0.8417,
+       "claimed": 0.9161,
+       "observed": 0.91
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9733,
+       "right": 0.988
+      },
+      "hunch": {
+       "share": 0.0267,
+       "right": 0.5625
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2241,
+     "buckets": [
+      {
+       "from": 0,
+       "share": 0.0067,
+       "claimed": 0.2833,
+       "observed": 0.29
+      },
+      {
+       "from": 0.5,
+       "share": 0.02,
+       "claimed": 0.6119,
+       "observed": 0.43
+      },
+      {
+       "from": 0.7,
+       "share": 0.0033,
+       "claimed": 0.7961,
+       "observed": 0.92
+      },
+      {
+       "from": 0.8,
+       "share": 0.2233,
+       "claimed": 0.869,
+       "observed": 0.6567
+      },
+      {
+       "from": 0.9,
+       "share": 0.7467,
+       "claimed": 0.9167,
+       "observed": 0.6856
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9933,
+       "right": 0.7081
+      },
+      "hunch": {
+       "share": 0.0067,
+       "right": 0.25
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2008,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0182,
+   "agents": {
+    "heir": {
+     "all": [
+      0.9563,
+      0.9563,
+      0.9563,
+      0.9563,
+      0.9563,
+      0.9563
+     ],
+     "changed": [
+      0.0274,
+      0.0274,
+      0.0274,
+      0.0274,
+      0.0274,
+      0.0274
+     ],
+     "mistakesPer100": 12.8,
+     "repeatsPer100": 11.05
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.2932,
+      0.5155,
+      0.5496,
+      0.726,
+      0.8255
+     ],
+     "changed": [
+      0.1667,
+      0.1073,
+      0.153,
+      0.2032,
+      0.2192,
+      0.3973
+     ],
+     "mistakesPer100": 49.175,
+     "repeatsPer100": 47.55
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0029,
+     "buckets": [
+      {
+       "from": 0.7,
+       "share": 0.0567,
+       "claimed": 0.7619,
+       "observed": 0.7224
+      },
+      {
+       "from": 0.8,
+       "share": 0.235,
+       "claimed": 0.8732,
+       "observed": 0.8723
+      },
+      {
+       "from": 0.9,
+       "share": 0.7083,
+       "claimed": 0.9174,
+       "observed": 0.918
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.995,
+       "right": 0.9715
+      },
+      "hunch": {
+       "share": 0.005,
+       "right": 1
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.1892,
+     "buckets": [
+      {
+       "from": 0.7,
+       "share": 0.1083,
+       "claimed": 0.7641,
+       "observed": 0.5711
+      },
+      {
+       "from": 0.8,
+       "share": 0.3233,
+       "claimed": 0.8688,
+       "observed": 0.6862
+      },
+      {
+       "from": 0.9,
+       "share": 0.5683,
+       "claimed": 0.9152,
+       "observed": 0.7229
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 1,
+       "right": 0.7317
+      },
+      "hunch": {
+       "share": 0,
+       "right": null
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2009,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0445,
+   "agents": {
+    "heir": {
+     "all": [
+      0.8998,
+      0.8998,
+      0.8998,
+      0.8998,
+      0.9032,
+      0.9055
+     ],
+     "changed": [
+      0.0506,
+      0.0506,
+      0.0506,
+      0.0506,
+      0.0506,
+      0.1573
+     ],
+     "mistakesPer100": 17.65,
+     "repeatsPer100": 13.375
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.3518,
+      0.4158,
+      0.5255,
+      0.6291,
+      0.7887
+     ],
+     "changed": [
+      0.1667,
+      0.1096,
+      0.1273,
+      0.2603,
+      0.1461,
+      0.6124
+     ],
+     "mistakesPer100": 50.8,
+     "repeatsPer100": 47.375
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0197,
+     "buckets": [
+      {
+       "from": 0,
+       "share": 0.0033,
+       "claimed": 0.4211,
+       "observed": 0.08
+      },
+      {
+       "from": 0.5,
+       "share": 0.0533,
+       "claimed": 0.6543,
+       "observed": 0.4475
+      },
+      {
+       "from": 0.7,
+       "share": 0.0267,
+       "claimed": 0.7831,
+       "observed": 0.6575
+      },
+      {
+       "from": 0.8,
+       "share": 0.3367,
+       "claimed": 0.8616,
+       "observed": 0.8535
+      },
+      {
+       "from": 0.9,
+       "share": 0.58,
+       "claimed": 0.9202,
+       "observed": 0.9176
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9433,
+       "right": 0.9311
+      },
+      "hunch": {
+       "share": 0.0567,
+       "right": 0.9118
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2582,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0817,
+       "claimed": 0.6694,
+       "observed": 0.3543
+      },
+      {
+       "from": 0.7,
+       "share": 0.04,
+       "claimed": 0.7821,
+       "observed": 0.71
+      },
+      {
+       "from": 0.8,
+       "share": 0.5167,
+       "claimed": 0.8643,
+       "observed": 0.6165
+      },
+      {
+       "from": 0.9,
+       "share": 0.3617,
+       "claimed": 0.9219,
+       "observed": 0.6413
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.94,
+       "right": 0.6365
+      },
+      "hunch": {
+       "share": 0.06,
+       "right": 0.5
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2010,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0505,
+   "agents": {
+    "heir": {
+     "all": [
+      0.8948,
+      0.8948,
+      0.8948,
+      0.8948,
+      0.899,
+      0.9265
+     ],
+     "changed": [
+      0.0495,
+      0.0495,
+      0.0495,
+      0.0495,
+      0.0495,
+      0.5743
+     ],
+     "mistakesPer100": 17.4,
+     "repeatsPer100": 12.875
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.4164,
+      0.4885,
+      0.5638,
+      0.6956,
+      0.8454
+     ],
+     "changed": [
+      0.1667,
+      0.2219,
+      0.1617,
+      0.2137,
+      0.4777,
+      0.6172
+     ],
+     "mistakesPer100": 50.35,
+     "repeatsPer100": 46.6
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.026,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.09,
+       "claimed": 0.672,
+       "observed": 0.6244
+      },
+      {
+       "from": 0.7,
+       "share": 0.04,
+       "claimed": 0.7615,
+       "observed": 0.85
+      },
+      {
+       "from": 0.8,
+       "share": 0.19,
+       "claimed": 0.8621,
+       "observed": 0.7947
+      },
+      {
+       "from": 0.9,
+       "share": 0.68,
+       "claimed": 0.9176,
+       "observed": 0.9097
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9917,
+       "right": 0.9277
+      },
+      "hunch": {
+       "share": 0.0083,
+       "right": 1
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2407,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.105,
+       "claimed": 0.6875,
+       "observed": 0.48
+      },
+      {
+       "from": 0.7,
+       "share": 0.03,
+       "claimed": 0.7655,
+       "observed": 0.7333
+      },
+      {
+       "from": 0.8,
+       "share": 0.4417,
+       "claimed": 0.8693,
+       "observed": 0.6315
+      },
+      {
+       "from": 0.9,
+       "share": 0.4233,
+       "claimed": 0.9188,
+       "observed": 0.6521
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9967,
+       "right": 0.6505
+      },
+      "hunch": {
+       "share": 0.0033,
+       "right": 1
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2011,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0615,
+   "agents": {
+    "heir": {
+     "all": [
+      0.897,
+      0.8972,
+      0.8972,
+      0.8975,
+      0.9012,
+      0.915
+     ],
+     "changed": [
+      0.0203,
+      0.0203,
+      0.0203,
+      0.0203,
+      0.0203,
+      0.3089
+     ],
+     "mistakesPer100": 16.575,
+     "repeatsPer100": 11.2
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.3308,
+      0.4447,
+      0.612,
+      0.771,
+      0.8315
+     ],
+     "changed": [
+      0.1667,
+      0.1348,
+      0.1152,
+      0.2669,
+      0.6951,
+      0.8618
+     ],
+     "mistakesPer100": 50.2,
+     "repeatsPer100": 45.275
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0137,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0067,
+       "claimed": 0.6923,
+       "observed": 0.92
+      },
+      {
+       "from": 0.7,
+       "share": 0.03,
+       "claimed": 0.7766,
+       "observed": 0.6867
+      },
+      {
+       "from": 0.8,
+       "share": 0.3683,
+       "claimed": 0.8695,
+       "observed": 0.8516
+      },
+      {
+       "from": 0.9,
+       "share": 0.595,
+       "claimed": 0.9202,
+       "observed": 0.9153
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.985,
+       "right": 0.9577
+      },
+      "hunch": {
+       "share": 0.015,
+       "right": 1
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2742,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.015,
+       "claimed": 0.686,
+       "observed": 0.4533
+      },
+      {
+       "from": 0.7,
+       "share": 0.045,
+       "claimed": 0.7872,
+       "observed": 0.5156
+      },
+      {
+       "from": 0.8,
+       "share": 0.485,
+       "claimed": 0.8596,
+       "observed": 0.5938
+      },
+      {
+       "from": 0.9,
+       "share": 0.455,
+       "claimed": 0.9248,
+       "observed": 0.64
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9783,
+       "right": 0.6337
+      },
+      "hunch": {
+       "share": 0.0217,
+       "right": 0.4615
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 2012,
+   "checkpoints": [
+    0,
+    250,
+    500,
+    1000,
+    2000,
+    4000
+   ],
+   "changedShare": 0.0478,
+   "agents": {
+    "heir": {
+     "all": [
+      0.9167,
+      0.9167,
+      0.9167,
+      0.9167,
+      0.9167,
+      0.9387
+     ],
+     "changed": [
+      0.0105,
+      0.0105,
+      0.0105,
+      0.0105,
+      0.0105,
+      0.4503
+     ],
+     "mistakesPer100": 15.425,
+     "repeatsPer100": 11.275
+    },
+    "orphan": {
+     "all": [
+      0.1667,
+      0.2586,
+      0.4172,
+      0.567,
+      0.7324,
+      0.764
+     ],
+     "changed": [
+      0.1667,
+      0.0794,
+      0.3106,
+      0.0942,
+      0.4023,
+      0.5393
+     ],
+     "mistakesPer100": 50.525,
+     "repeatsPer100": 47.75
+    }
+   },
+   "calibration": {
+    "unseen": {
+     "error": 0.0096,
+     "buckets": [
+      {
+       "from": 0,
+       "share": 0.0033,
+       "claimed": 0.4189,
+       "observed": 0.5
+      },
+      {
+       "from": 0.5,
+       "share": 0.0033,
+       "claimed": 0.6333,
+       "observed": 0.5
+      },
+      {
+       "from": 0.7,
+       "share": 0.07,
+       "claimed": 0.7865,
+       "observed": 0.72
+      },
+      {
+       "from": 0.8,
+       "share": 0.1433,
+       "claimed": 0.8702,
+       "observed": 0.8516
+      },
+      {
+       "from": 0.9,
+       "share": 0.78,
+       "claimed": 0.9166,
+       "observed": 0.9146
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.985,
+       "right": 0.9628
+      },
+      "hunch": {
+       "share": 0.015,
+       "right": 1
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    },
+    "heldOut": {
+     "error": 0.2478,
+     "buckets": [
+      {
+       "from": 0.5,
+       "share": 0.0083,
+       "claimed": 0.5579,
+       "observed": 0.584
+      },
+      {
+       "from": 0.7,
+       "share": 0.1933,
+       "claimed": 0.7899,
+       "observed": 0.5072
+      },
+      {
+       "from": 0.8,
+       "share": 0.2017,
+       "claimed": 0.8702,
+       "observed": 0.6145
+      },
+      {
+       "from": 0.9,
+       "share": 0.5967,
+       "claimed": 0.9176,
+       "observed": 0.6807
+      }
+     ],
+     "byKind": {
+      "firm": {
+       "share": 0.9983,
+       "right": 0.6594
+      },
+      "hunch": {
+       "share": 0.0017,
+       "right": 0
+      },
+      "silent": {
+       "share": 0,
+       "right": null
+      }
+     }
+    }
+   }
+  }
+ ]
+}

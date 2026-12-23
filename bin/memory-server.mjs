@@ -2,6 +2,22 @@
 
 const args = process.argv.slice(2);
 
+// Self-contained: works on plain files, so it needs no database or server.
+if (args[0] === 'experience') {
+  const { runExperienceCommand } = await import('../dist/cli/experience.js');
+  let [stream, text, code] = [process.stdout, '', 0];
+  try {
+    text = runExperienceCommand(args.slice(1));
+  } catch (error) {
+    [stream, text, code] = [process.stderr, error.message, 1];
+  }
+  // A reader such as `head` may stop early. That is no error.
+  stream.on('error', (error) => process.exit(error.code === 'EPIPE' ? code : 1));
+  // Exit only once a slow reader has taken everything.
+  await new Promise((done) => stream.write(`${text}\n`, done));
+  process.exit(code);
+}
+
 function getArg(name) {
   const index = args.indexOf(`--${name}`);
   if (index === -1) return undefined;
@@ -15,6 +31,8 @@ memory-layer - Drop-in memory server for AI systems
 Usage:
   memory-layer serve [options]
   memory-layer inspect <knowledge|audits|monitor|compactions|reverification|changes> [options]
+  memory-layer experience <record|compile|decide|explain|dream|sources|revoke|merge|trim> [options]
+                       Turn past decisions into lessons for another agent (experience --help)
 
 Options:
   --db <path>          Database path (default: ':memory:')
@@ -76,7 +94,7 @@ Examples:
 
 const command = args[0];
 if (command && command !== 'serve' && command !== 'inspect') {
-  console.error(`Unknown command: ${command}. Use 'serve', 'inspect', or --help.`);
+  console.error(`Unknown command: ${command}. Use 'serve', 'inspect', 'experience', or --help.`);
   process.exit(1);
 }
 
