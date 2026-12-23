@@ -46,3 +46,8 @@ include = ["memory_layer_client*"]
 
 [tool.setuptools.package-data]
 memory_layer_client = ["py.typed"]
+
+[tool.ruff.lint]
+# Named here because ruff's own defaults change between releases, which broke CI
+# on unchanged code. These are the defaults the client was written against.
+select = ["E4", "E7", "E9", "F"]
