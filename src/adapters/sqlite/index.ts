@@ -179,6 +179,26 @@ function scopeWhereForLevelWithPrefix(
     .replaceAll('scope_id', `${prefix}.scope_id`);
 }
 
+/**
+ * Keeps a full-text search inside its scope. Join the content table with CROSS
+ * JOIN, which makes SQLite read the full-text table first. Left to choose, it can
+ * start at the scope index and repeat the whole MATCH for every row in the scope.
+ *
+ * For a single scope, the index tells which rows belong to it before any is
+ * loaded, so a small scope in a large database stays fast. Wider levels can cover
+ * most of the table, where listing their rows first costs more than it saves.
+ */
+function searchScopeWhere(
+  table: 'turns' | 'knowledge_memory' | 'playbooks',
+  scope: Parameters<typeof normalizeScope>[0],
+  level: ScopeLevel = 'scope',
+  alias: string = table,
+): string {
+  return level === 'scope'
+    ? `+${table}_fts.rowid IN (SELECT id FROM ${table} WHERE ${SCOPE_WHERE})`
+    : scopeWhereForLevelWithPrefix(scope, level, alias);
+}
+
 function scopeParamsForLevel(scope: Parameters<typeof normalizeScope>[0], level: ScopeLevel): string[] {
   const normalized = normalizeScope(scope);
   if (level === 'tenant') return [normalized.tenant_id];
@@ -1335,9 +1355,9 @@ function createAdapterFromDatabase(
         const rows = db.prepare(
           `SELECT turns.*, bm25(turns_fts) AS raw_rank
            FROM turns_fts
-           JOIN turns ON turns_fts.rowid = turns.id
+           CROSS JOIN turns ON turns_fts.rowid = turns.id
            WHERE turns_fts MATCH ?
-             AND ${SCOPE_WHERE}
+             AND ${searchScopeWhere('turns', scope)}
              AND (? = 0 OR turns.archived_at IS NULL)
            ORDER BY bm25(turns_fts), turns.id ASC
            LIMIT ?`,
@@ -1894,9 +1914,9 @@ function createAdapterFromDatabase(
           const rows = db.prepare(
             `SELECT knowledge_memory.*, bm25(knowledge_memory_fts) AS raw_rank
              FROM knowledge_memory_fts
-             JOIN knowledge_memory ON knowledge_memory_fts.rowid = knowledge_memory.id
+             CROSS JOIN knowledge_memory ON knowledge_memory_fts.rowid = knowledge_memory.id
              WHERE knowledge_memory_fts MATCH ?
-               AND ${SCOPE_WHERE}
+               AND ${searchScopeWhere('knowledge_memory', scope)}
                AND (? = 0 OR (knowledge_memory.superseded_by_id IS NULL AND knowledge_memory.retired_at IS NULL))${filter.clause}
              ORDER BY bm25(knowledge_memory_fts), knowledge_memory.id ASC
              LIMIT ?`,
@@ -1972,9 +1992,9 @@ function createAdapterFromDatabase(
           const rows = db.prepare(
             `SELECT knowledge_memory.*, bm25(knowledge_memory_fts) AS raw_rank
              FROM knowledge_memory_fts
-             JOIN knowledge_memory ON knowledge_memory_fts.rowid = knowledge_memory.id
+             CROSS JOIN knowledge_memory ON knowledge_memory_fts.rowid = knowledge_memory.id
              WHERE knowledge_memory_fts MATCH ?
-               AND ${scopeWhereForLevel(scope, level)}
+               AND ${searchScopeWhere('knowledge_memory', scope, level)}
                AND (? = 0 OR (knowledge_memory.superseded_by_id IS NULL AND knowledge_memory.retired_at IS NULL))${filter.clause}
                AND ${visibility.clause}
              ORDER BY bm25(knowledge_memory_fts), knowledge_memory.id ASC
@@ -3401,9 +3421,9 @@ function createAdapterFromDatabase(
           .prepare(
             `SELECT p.*, bm25(playbooks_fts) AS raw_rank
              FROM playbooks_fts
-             JOIN playbooks p ON playbooks_fts.rowid = p.id
+             CROSS JOIN playbooks p ON playbooks_fts.rowid = p.id
              WHERE playbooks_fts MATCH ?
-               AND ${SCOPE_WHERE} ${statusFilter}
+               AND ${searchScopeWhere('playbooks', scope)} ${statusFilter}
              ORDER BY bm25(playbooks_fts), p.id ASC
              LIMIT ?`,
           )
@@ -3433,9 +3453,9 @@ function createAdapterFromDatabase(
           .prepare(
             `SELECT p.*, bm25(playbooks_fts) AS raw_rank
              FROM playbooks_fts
-             JOIN playbooks p ON playbooks_fts.rowid = p.id
+             CROSS JOIN playbooks p ON playbooks_fts.rowid = p.id
              WHERE playbooks_fts MATCH ?
-               AND ${scopeWhereForLevelWithPrefix(scope, level, 'p')} ${statusFilter}
+               AND ${searchScopeWhere('playbooks', scope, level, 'p')} ${statusFilter}
                AND ${visibility.clause}
              ORDER BY bm25(playbooks_fts), p.id ASC
              LIMIT ?`,

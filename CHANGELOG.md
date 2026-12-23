@@ -2,6 +2,12 @@
 
 All notable changes to `memory-layer` are documented here.
 
+## Unreleased
+
+### Fixed
+
+- Full-text search on SQLite no longer slows down with the square of a scope's size. Searching a scope of 4,000 turns took about 400 ms and now takes about 3 ms; knowledge and playbook searches had the same fault. Results and their order are unchanged.
+
 ## 5.0.0 - 2026-07-15
 
 Architecture consolidation. The public behavior of every existing API is preserved this major — all flat `MemoryManager` methods remain as deprecated delegating shims — but the default MCP surface and two error/status details change (below).
