@@ -2,7 +2,7 @@
 
 All notable changes to `memory-layer` are documented here.
 
-## Unreleased
+## 5.1.0 - 2026-12-23
 
 ### Added
 
