@@ -359,9 +359,23 @@ interface Try {
 
 const proposedBy = new Map<string, number>();
 
+// A tenant-wide ruling binds even in a scope with no local row for the replacement.
+const blockedElsewhere: Case & { tries: Try[] } = {
+  life: {
+    turns: [{ who: 1, at: -2 }, { who: 6, at: -2 }, { who: 3, at: -1 }, { who: 7, at: 2 }, { who: 2, at: 7 }],
+    steps: [
+      { op: 'say', turn: 4, piece: 3, claim: 0, scope: 0, stance: 'asserted', role: 'for' },
+      { op: 'rule', act: 'reject', claim: 0, scope: 0, who: 2, reach: 'tenant' },
+    ],
+  },
+  reach: 'workspace',
+  tries: [{ who: 1, from: 2, scope: 2, ceiling: 'workspace', reach: 'scope', act: 'words', claim: 2, other: 0, piece: 1 }],
+};
+
 /** Whoever proposes, and from wherever: until it is confirmed everything stands and is listed as before. */
 const harmless = (driver: Driver, { correct }: Programs = programs): Property<Case & { tries: Try[] }> => ({
   name: 'a proposal changes nothing',
+  examples: [blockedElsewhere],
   runs: driver === MEMORY ? driver.runs / 2 : driver.runs / 3,
   generate: (rng) => ({
     ...genCase(rng),
@@ -388,6 +402,7 @@ const harmless = (driver: Driver, { correct }: Programs = programs): Property<Ca
         const more = { home: home(world, scope), kind: act === 'changed' ? 'changed' : 'wrong', to: act === 'gone' ? undefined : world.row(other).fact } as const;
         const caller = callerOf(world, VOICES[who], from, ceiling);
         const { status } = await runLater(world, () => correct(caller, wrong(world, target, reach, more)));
+        if (life === blockedElsewhere.life) expect(status).toBe('proposed');
         if (status !== 'proposed') continue;
         proposedBy.set(VOICES[who].voice, (proposedBy.get(VOICES[who].voice) ?? 0) + 1);
         for (const node of world.nodes()) {

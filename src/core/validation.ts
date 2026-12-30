@@ -1,6 +1,5 @@
 import {
   normalizeScope,
-  type MemoryScope,
   type NormalizedMemoryScope,
 } from '../contracts/identity.js';
 import type { ActorRef } from '../contracts/coordination.js';
@@ -42,50 +41,45 @@ export function nowSeconds(): number {
 
 const MAX_VALIDITY_EPOCH_SECONDS = 7258118400; // 2200-01-01T00:00:00Z
 
+const invalid = (name: string, rule: string) =>
+  new ValidationError(`Memory validation: '${name}' must ${rule}`);
+
 export function assertNonEmpty(value: string, name: string): void {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new ValidationError(`Memory validation: '${name}' must not be empty`);
+    throw invalid(name, 'not be empty');
   }
 }
 
 export function assertEnum<T>(value: T, allowed: readonly T[], name: string): void {
   if (!allowed.includes(value)) {
-    throw new ValidationError(
-      `Memory validation: '${name}' must be one of [${allowed.join(', ')}], got '${value}'`,
-    );
+    throw invalid(name, `be one of [${allowed.join(', ')}], got '${value}'`);
   }
 }
 
 export function assertStringArray(value: string[], name: string): void {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
-    throw new ValidationError(`Memory validation: '${name}' must be an array of strings`);
+    throw invalid(name, 'be an array of strings');
   }
 }
 
 export function assertMaxEntries(value: string[], name: string, max: number): void {
   if (value.length > max) {
-    throw new ValidationError(
-      `Memory validation: '${name}' must have at most ${max} entries, got ${value.length}`,
-    );
+    throw invalid(name, `have at most ${max} entries, got ${value.length}`);
   }
 }
 
 export function assertNumberRange(value: number, name: string, min: number, max: number): void {
   if (!Number.isFinite(value) || value < min || value > max) {
-    throw new ValidationError(
-      `Memory validation: '${name}' must be between ${min} and ${max}, got '${value}'`,
-    );
+    throw invalid(name, `be between ${min} and ${max}, got '${value}'`);
   }
 }
 
 function assertEpochSeconds(value: number, name: string): void {
-  if (!Number.isFinite(value) || Number.isNaN(value)) {
-    throw new ValidationError(`Memory validation: '${name}' must be a finite epoch-seconds number`);
+  if (!Number.isFinite(value)) {
+    throw invalid(name, 'be a finite epoch-seconds number');
   }
   if (value < 0 || value > MAX_VALIDITY_EPOCH_SECONDS) {
-    throw new ValidationError(
-      `Memory validation: '${name}' must be between 0 and ${MAX_VALIDITY_EPOCH_SECONDS}`,
-    );
+    throw invalid(name, `be between 0 and ${MAX_VALIDITY_EPOCH_SECONDS}`);
   }
 }
 
@@ -97,9 +91,7 @@ export function assertTurnRange(startId: number, endId: number): void {
   }
 }
 
-export function assertScope(scope: MemoryScope): NormalizedMemoryScope {
-  return normalizeScope(scope);
-}
+export const assertScope = normalizeScope;
 
 function oneOf<T>(allowed: readonly T[], name: string) {
   return (value: T): void => assertEnum(value, allowed, name);
@@ -160,12 +152,21 @@ export function assertActorRef(actor: ActorRef, name = 'actor'): void {
   assertNonEmpty(actor.actor_id, `${name}.actor_id`);
 }
 
-export function validateNewTurn(input: NewTurn): NormalizedMemoryScope {
+export function validateNewTurn(
+  input: NewTurn,
+): NormalizedMemoryScope {
   const scope = assertScope(input);
   assertNonEmpty(input.session_id, 'session_id');
   assertNonEmpty(input.actor, 'actor');
   assertNonEmpty(input.content, 'content');
   assertTurnRole(input.role);
+  const tokens = input.token_estimate;
+  if (
+    tokens !== undefined &&
+    (!Number.isInteger(tokens) || tokens < 0 || tokens >= 2 ** 31)
+  ) {
+    throw invalid('token_estimate', 'be a nonnegative 32-bit integer');
+  }
   if (input.priority !== undefined) {
     assertNumberRange(input.priority, 'priority', 0, 2);
   }
@@ -275,7 +276,7 @@ export function validateNewCompactionLog(input: NewCompactionLog): NormalizedMem
 
 export function validateTimeRange(range: TimeRange): void {
   if (range.start_at !== undefined && range.end_at !== undefined && range.end_at < range.start_at) {
-    throw new ValidationError("Memory validation: 'end_at' must be >= 'start_at'");
+    throw invalid('end_at', "be >= 'start_at'");
   }
 }
 

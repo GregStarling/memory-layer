@@ -12,6 +12,8 @@ Back up your data and read the [upgrade guide](docs/UPGRADING.md). SQLite upgrad
 
 ### Fixed
 
+- Keep a correction as a proposal when a higher authority has rejected its replacement in another scope.
+- Reject invalid turn token estimates before writing a turn or recording an event.
 - Reject malformed scope names before database encoding can merge distinct tenant identities.
 - Apply the work text redaction policy to playbooks, revisions, edits, handoffs and their event records.
 - Preserve compatible facts about multiple members of the same family or group.

@@ -639,6 +639,7 @@ describe.each(STORES)('storage contract: $name', ({ name, get, enabled, runs }) 
   };
   law('E-L14 XC9 R9 P-L9', 'an odd value is stored as it is or refused with a typed error', {
     runs: runs * 2, generate: genOdd, shrink: () => [], test: byContract,
+    examples: [NaN, Infinity, -Infinity].map((value) => ({ insert: 'insertTurn' as const, field: 'token_estimate', value })),
   }, enabled);
   const exactNumber = (claim: string, example: Odd): void =>
     law('E-L14 XC9 R9 P-L9', claim, {

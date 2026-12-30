@@ -295,6 +295,18 @@ interface Case {
 /** Lives in the process memory of the engine, where one is a matter of a millisecond. */
 const agrees = (runs: number, given: Programs = programs): Property<Case> => ({
   name: 'the answers agree with brute force',
+  // Exercise a private source of a shared claim before a wrong attribution can mask a disclosure.
+  examples: [{
+    life: {
+      turns: [{ who: 4, at: -4 }, { who: 4, at: 6 }, { who: 1, at: -1 }],
+      steps: [
+        { op: 'say', turn: 0, piece: 0, claim: 3, scope: 0, stance: 'quoted', role: 'for' },
+        { op: 'teach', who: 0, claim: 3, scope: 0, ago: 0, role: 'for', visibility: 'workspace' },
+        { op: 'say', turn: 0, piece: 0, claim: 0, scope: 0, stance: 'asserted', role: 'for', reader: 0 },
+      ],
+    },
+    pick: 400,
+  }],
   runs,
   generate: (rng: Rng) => ({ life: genLife(rng, 25), pick: rng.int(1_000) }),
   *shrink({ life, pick }) {

@@ -87,7 +87,7 @@ const mayRule = (
  * program answers for it that the principal may read what is corrected.
  */
 export function* correct(caller: Caller, input: Correction): Program<Corrected> {
-  const { principal } = caller;
+  const { principal: by } = caller;
   const { ref, home, kind, to, reason, reach, occasion } = input;
   const ofWords = isWords(ref.kind);
   yield* catchUp(home, ref.kind === 'fact' ? [ref.id, ...input.alike] : input.alike, caller.now);
@@ -100,19 +100,23 @@ export function* correct(caller: Caller, input: Correction): Program<Corrected> 
     throw new ValidationError('Belief: a correction has to say something else than the claim');
   }
   const act = ofWords ? 'withdraw' : kind === 'wrong' ? 'reject' : 'close';
-  let ruling = yield* madeBefore(principal, { act, target: ref, reach }, claim, to);
+  let ruling = yield* madeBefore(by, { act, target: ref, reach }, claim, to);
   if (!ruling) {
     const instead = to === undefined ? undefined : yield* replacementFor(draft, input, to);
     const binding = instead ? (yield* heldFor(draft, instead)).binding : [];
     const proposed =
       !mayRule(caller, home, reach) ||
-      binding.some(outranks(principal)) ||
+      binding.some(outranks(by)) ||
       (claim !== undefined &&
-        (yield* isOthers(graph, principal, { ...aboutNode(claim, home), reach })));
-    ruling = yield* decide(draft, principal, { act, target: ref, reason, reach, proposed });
+        (yield* isOthers(graph, by, { ...aboutNode(claim, home), reach })));
+    ruling = yield* decide(draft, by, { act, target: ref, reason, reach, proposed });
     if (instead) {
       const put = ruling.act === 'propose' ? suggest : sayAs;
-      ruling.replacement = yield* put(draft, principal, instead, occasion);
+      ruling.replacement = yield* put(draft, by, instead, occasion);
+      // A wider ruling can first appear on the new claim. Discard this draft.
+      // A proposal uses suggest, which always returns a node, so this runs at most once.
+      if (ruling.replacement === null && !caller.mayOnlyPropose)
+        return yield* correct({ ...caller, mayOnlyPropose: true }, input);
     }
     left = yield* followUp(draft, caller, ruling);
   }
@@ -138,37 +142,40 @@ export function* catchUp(home: MemoryScope, facts: number[], now?: number): Prog
 /** The same ruling or proposal, if it was made before and nothing has changed since. */
 function* madeBefore(
   by: Principal,
-  { act, target, reach }: Required<Pick<RulingInput, 'act' | 'target' | 'reach'>>,
+  { act, target: ref, reach }: Required<Pick<RulingInput, 'act' | 'target' | 'reach'>>,
   claim: BeliefNode | undefined,
   to: string | undefined,
 ): Program<BeliefRuling | undefined> {
-  const rulings = yield* ask({ op: 'rulings', keys: [refKey(target)] });
-  const inPlace = isWords(target.kind) || !believed(claim!.standing);
-  const isMade = (ruling: BeliefRuling) =>
-    ruling.act === act && inPlace && rank(ruling.by_voice) >= rank(by.voice);
-  const isProposed = (ruling: BeliefRuling) =>
-    ruling.proposes === act && ruling.by_principal === by.id && isOpen(ruling, rulings);
+  const rulings = yield* ask({ op: 'rulings', keys: [refKey(ref)] });
+  const inPlace = isWords(ref.kind) || !believed(claim!.standing);
+  const isMade = (row: BeliefRuling) =>
+    row.act === act && inPlace && rank(row.by_voice) >= rank(by.voice);
+  const isProposed = (row: BeliefRuling) =>
+    row.proposes === act && row.by_principal === by.id && isOpen(row, rulings);
   const same = rulings.filter(
-    (ruling) =>
-      (isMade(ruling) || isProposed(ruling)) &&
-      (!isWords(target.kind) ||
-        (ruling.start_offset === (target.start ?? null) &&
-          ruling.end_offset === (target.end ?? null))) &&
-      REACHES.indexOf(ruling.reach) >= REACHES.indexOf(reach) &&
-      inForce(ruling, rulings),
+    (row) =>
+      (isMade(row) || isProposed(row)) &&
+      (!isWords(ref.kind) ||
+        (row.start_offset === (ref.start ?? null) &&
+          row.end_offset === (ref.end ?? null))) &&
+      REACHES.indexOf(row.reach) >= REACHES.indexOf(reach) &&
+      inForce(row, rulings),
   );
-  const instead = yield* ask({
-    op: 'nodes',
-    ids: same.flatMap(({ replacement }) => replacement ?? []),
-  });
-  return same.find((ruling) => {
-    if (to === undefined) return ruling.replacement === null;
-    const node = instead.find(({ node_id }) => node_id === ruling.replacement);
+  const instead = yield* replacements(same);
+  return same.find((row) => {
+    if (to === undefined) return row.replacement === null;
+    const node = instead.get(row.replacement ?? 0);
     return (
       node?.claim_key === normalizeFactText(to) &&
-      (ruling.act === 'propose' || believed(node.standing))
+      (row.act === 'propose' || believed(node.standing))
     );
   });
+}
+
+function* replacements(rows: BeliefRuling[]) {
+  const ids = rows.flatMap(({ replacement }) => replacement ?? []);
+  const nodes = yield* ask({ op: 'nodes', ids });
+  return new Map(nodes.map((node) => [node.node_id, node]));
 }
 
 const isOpen = (ruling: BeliefRuling, all: BeliefRuling[]): boolean =>
@@ -227,21 +234,20 @@ export const assertion = (by: Principal, occasion: string | null) => ({
 
 const outranks = (by: Principal) => (rule: BeliefRuling) => rank(rule.by_voice) > rank(by.voice);
 
-/** Says a claim as the principal, and gives its node. */
+/** Gives the asserted node, or null if a higher voice blocks it and the draft must be discarded. */
 function* sayAs(
   draft: Draft,
   by: Principal,
   claim: NewKnowledgeMemory,
   occasion: string | null,
-): Program<number> {
+): Program<number | null> {
   const statement = assertion(by, occasion);
   const said = yield* say(draft, { principal: by, statement, claim, role: 'for' });
   const rows = said!.links.map((link) => link.claim);
   // Do this before committing either side. Undoing a ruling may itself reject
   // the old replacement, so this check belongs only to a new assertion.
   const binding = yield* draft.graph.review(rows);
-  if (binding.every((rules) => rules.some(outranks(by))))
-    throw new ConflictError('Belief: the replacement was ruled out by a higher voice');
+  if (binding.every((rules) => rules.some(outranks(by)))) return null;
   return (rows.filter((node) => reaches(node, claim)).at(-1) ?? rows.at(-1)!).node_id;
 }
 
@@ -540,12 +546,10 @@ export function* confirm(caller: Caller, id: number, reason: string): Program<Co
     const [node] = yield* ask({ op: 'nodes', ids: [proposal.replacement] });
     const [row] = yield* ask({ op: 'facts', ids: [node.ref_id] });
     // The proposed row may have been rejected since. Then the claim has a new one.
-    ruling.replacement = yield* sayAs(
-      draft,
-      principal,
-      factLike(draft.scope, row.fact, row, row.valid_from),
-      null,
-    );
+    const claim = factLike(draft.scope, row.fact, row, row.valid_from);
+    ruling.replacement = yield* sayAs(draft, principal, claim, null);
+    if (ruling.replacement === null)
+      throw new ConflictError('Belief: the replacement was ruled out by a higher voice');
   }
   const left = yield* followUp(draft, caller, ruling);
   return yield* finish(draft, caller, ruling, left);
@@ -563,8 +567,7 @@ export function* proposals(
   for (let more = true; more && items.length <= limit; ) {
     const waiting = yield* ask({ op: 'proposals', before, limit: limit + 1 });
     const nodes = yield* ask({ op: 'find', by: 'ref', keys: [...new Set(waiting.map(keyOf))] });
-    const ids = waiting.flatMap(({ replacement }) => replacement ?? []);
-    const instead = new Map((yield* ask({ op: 'nodes', ids })).map((node) => [node.node_id, node]));
+    const instead = yield* replacements(waiting);
     for (const ruling of waiting) {
       const node = instead.get(ruling.replacement ?? 0);
       if (mayRead(caller, ruling, nodes))
