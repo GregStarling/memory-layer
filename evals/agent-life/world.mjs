@@ -7,6 +7,7 @@
  * The user is the authority. A fact is whatever the user last said about it.
  * Other agents repeat things, also wrong things, and never outrank the user.
  */
+import { groupBy } from './group-by.mjs';
 import { createRandom } from '../experience/worlds.mjs';
 import {
   ATTRIBUTES, PEERS, PEOPLE, PROJECTS, PROJECT_ATTRIBUTES, TEAMS, USER_ATTRIBUTES, WORDINGS,
@@ -307,7 +308,7 @@ export function createLife(seed, sizeName = 'standard', chatterKind = 'ordinary'
     });
   });
   questions.sort((a, b) => a.session - b.session || a.slotIndex - b.slotIndex);
-  const bySession = Map.groupBy(questions, (q) => q.session);
+  const bySession = groupBy(questions, (q) => q.session);
   for (const session of sessions) session.questions = bySession.get(session.index) ?? [];
 
   return {

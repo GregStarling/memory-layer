@@ -2,6 +2,7 @@
  * Checks on the evaluation itself: `node --test evals/agent-life/selftest.mjs`.
  * If one of these fails, no number from run.mjs means anything.
  */
+import { groupBy } from './group-by.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -121,7 +122,7 @@ test('a question in other words shares only the name with any statement of the f
 
 test('every question is asked in both wordings at the same moment', () => {
   const { questions } = createLife(3, 'quick');
-  for (const pair of Map.groupBy(questions, (q) => `${q.slot}@${q.session}`).values()) {
+  for (const pair of groupBy(questions, (q) => `${q.slot}@${q.session}`).values()) {
     assert.deepEqual(pair.map((q) => q.wording).sort(), [...WORDINGS].sort());
     assert.equal(new Set(pair.map((q) => q.truth)).size, 1);
   }
@@ -138,7 +139,7 @@ test('"90 days later" is 90 days later, or the next working day', () => {
     }
     // Every correction with room for it has the question, once per wording.
     const lastDay = (q) => q.daysSince;
-    for (const list of Map.groupBy(questions.filter((q) => q.wrong !== null && q.scored), (q) => `${q.slot} ${q.wording}`).values()) {
+    for (const list of groupBy(questions.filter((q) => q.wrong !== null && q.scored), (q) => `${q.slot} ${q.wording}`).values()) {
       const latest = Math.max(...list.map(lastDay));
       for (const days of DAY_MARKS) if (latest > days + 3) assert.equal(list.filter((q) => q.dayMark === days).length, 1);
     }

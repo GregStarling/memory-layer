@@ -11,6 +11,7 @@
  *          --systems a,b  --correction conversation|learn_fact|<module>
  *          --chatter ordinary|plain  --parts lives,ladder,scale,parse  --size quick|standard
  */
+import { groupBy } from './group-by.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -364,7 +365,7 @@ function reportOn(pick, system, view, viewLabel) {
 
 function byAmount(scale) {
   const tiers = MEMORIES.map((_, i) => {
-    const rows = [...Map.groupBy(scale, ([t]) => t.seed).values()].map((list) => list[i][1]);
+    const rows = [...groupBy(scale, ([t]) => t.seed).values()].map((list) => list[i][1]);
     return { rows, turns: Math.round(rows.reduce((a, r) => a + r.turns, 0) / rows.length), accuracy: over(rows.map((r) => r.accuracy), { rate: true }), accuracySameWords: over(rows.map((r) => r.accuracySameWords), { rate: true }), wrong: over(rows.map((r) => r.wrong), { rate: true }) };
   });
   const steps = tiers.slice(1).map((tier, i) => {

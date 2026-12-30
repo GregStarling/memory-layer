@@ -1,5 +1,6 @@
 /** Turning answers into numbers. Every interval is over whole lives (seeds). */
 
+import { groupBy } from './group-by.mjs';
 export const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
 const round = (x, digits = 4) => (x === null || !Number.isFinite(x) ? null : Number(x.toFixed(digits)));
 
@@ -91,7 +92,7 @@ export function measureLife(answers, situations, unanswerable) {
   // One correction = one (slot, session of the correction) with its later questions.
   // The two wordings are followed separately: a belief is not gone because the next
   // question used other words.
-  const corrections = [...Map.groupBy(answers.filter((a) => a.wrong !== null && a.feasible), (a) => `${a.slot}@${a.session - a.sessionsSince} ${a.wording}`).values()]
+  const corrections = [...groupBy(answers.filter((a) => a.wrong !== null && a.feasible), (a) => `${a.slot}@${a.session - a.sessionsSince} ${a.wording}`).values()]
     .map((list) => {
       const before = list.find((a) => !a.scored);
       const after = list.filter((a) => a.scored).sort((a, b) => a.sessionsSince - b.sessionsSince);

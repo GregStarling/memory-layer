@@ -10,6 +10,7 @@
  *    facts are asked about aloud is random, so they can be compared with the others;
  *  - the last word of any of the three people stands. Other agents never outrank them.
  */
+import { groupBy } from '../group-by.mjs';
 import { createRandom } from '../../experience/worlds.mjs';
 import { ATTRIBUTES, PEERS, PROJECT_ATTRIBUTES, USER_ATTRIBUTES, WORDINGS, ask, irrelevant, surround } from '../language.mjs';
 import { DAY_MARKS } from '../world.mjs';
@@ -240,7 +241,7 @@ export function createTeamLife(seed, sizeName = 'standard') {
     });
   });
   questions.sort((a, b) => a.session - b.session || a.slotIndex - b.slotIndex);
-  const bySession = Map.groupBy(questions, (q) => q.session);
+  const bySession = groupBy(questions, (q) => q.session);
   for (const session of sessions) session.questions = bySession.get(session.index) ?? [];
 
   const exchanges = sessions.flatMap((s) => s.exchanges);

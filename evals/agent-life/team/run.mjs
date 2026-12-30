@@ -17,6 +17,7 @@
  * A task that runs out of time or crashes is a result, and the others go on. After a crash the exit
  * code is 1, and --keep does not keep it.
  */
+import { groupBy } from '../group-by.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -137,7 +138,7 @@ function measureTeam(answers) {
   const wrong = (a) => a.grade === 'wrong';
   /** Of the wrong answers, how many were given again at the next question about the same thing. */
   const givenAgain = (list) => {
-    const next = [...Map.groupBy(list, (a) => `${a.slot} ${a.wording} ${a.session - a.sessionsSince}`).values()].flatMap((asked) => asked.slice(1).map((a, i) => [asked[i], a]));
+    const next = [...groupBy(list, (a) => `${a.slot} ${a.wording} ${a.session - a.sessionsSince}`).values()].flatMap((asked) => asked.slice(1).map((a, i) => [asked[i], a]));
     return share(next.filter(([a]) => wrong(a)), ([a, b]) => b.answer === a.answer);
   };
   const group = (fedBack) => {
