@@ -1,6 +1,7 @@
 /** What is taught, ingested, imported, derived or refreshed. Titles start with the ids of the attacks. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { sourceFiles } from '../helpers/source-files.js';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -1174,8 +1175,7 @@ const writersIn = (files: [string, string][]): string[] =>
   files.filter(([, source]) => /\.insertKnowledgeMemory\b/.test(source)).map(([file]) => file);
 
 it('nothing in the package writes a fact but the engine and the stores', { timeout: 60_000 }, () => {
-  const files = fs
-    .globSync('src/**/*.ts', { cwd: ROOT })
+  const files = sourceFiles(ROOT, '.ts')
     .filter((file) => !/^src\/(?:__tests__|adapters)\//.test(file))
     .map((file): [string, string] => [file, fs.readFileSync(path.join(ROOT, file), 'utf8')]);
   expect(files.length).toBeGreaterThan(100);

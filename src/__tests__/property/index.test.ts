@@ -1,6 +1,7 @@
 /** docs/laws.json, docs/LAWS.md and the check that law-index.ts makes of them after a run. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { sourceFiles } from '../helpers/source-files.js';
 
 import { describe, expect, it } from 'vitest';
 
@@ -170,8 +171,8 @@ describe('the gates', () => {
   // It reads every suite, which takes a while on a busy machine.
   const gate = 'E-L15 C-L13 P-L16: every suite that waits for a database server is one the job with one runs';
   it(gate, { timeout: 60_000 }, () => {
-    const suites = fs
-      .globSync('src/__tests__/**/*.test.ts', { cwd: ROOT })
+    const suites = sourceFiles(ROOT, '.test.ts')
+      .filter((file) => file.startsWith('src/__tests__/'))
       .map((file): [string, string] => [file, fs.readFileSync(path.join(ROOT, file), 'utf8')]);
     const listed = postgresConfig.test!.include!;
     expect(unlisted(listed, suites)).toEqual([]);

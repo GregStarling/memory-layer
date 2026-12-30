@@ -95,6 +95,15 @@
         },
         {
           "file": "src/__tests__/property/laws.test.ts",
+          "test": "E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch",
+          "in": [
+            "storage contract: 'memory'",
+            "storage contract: 'postgres'",
+            "storage contract: 'sqlite'"
+          ]
+        },
+        {
+          "file": "src/__tests__/property/laws.test.ts",
           "test": "E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind",
           "in": [
             "storage contract: 'memory'",
@@ -1006,6 +1015,15 @@
         },
         {
           "file": "src/__tests__/property/laws.test.ts",
+          "test": "E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch",
+          "in": [
+            "storage contract: 'memory'",
+            "storage contract: 'postgres'",
+            "storage contract: 'sqlite'"
+          ]
+        },
+        {
+          "file": "src/__tests__/property/laws.test.ts",
           "test": "E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind",
           "in": [
             "storage contract: 'memory'",
@@ -1569,6 +1587,15 @@
             "a life on memory",
             "a life on postgres",
             "a life on sqlite"
+          ]
+        },
+        {
+          "file": "src/__tests__/property/laws.test.ts",
+          "test": "E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch",
+          "in": [
+            "storage contract: 'memory'",
+            "storage contract: 'postgres'",
+            "storage contract: 'sqlite'"
           ]
         },
         {
@@ -2349,6 +2376,15 @@
             "a life on memory",
             "a life on postgres",
             "a life on sqlite"
+          ]
+        },
+        {
+          "file": "src/__tests__/property/laws.test.ts",
+          "test": "E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch",
+          "in": [
+            "storage contract: 'memory'",
+            "storage contract: 'postgres'",
+            "storage contract: 'sqlite'"
           ]
         },
         {
@@ -3273,6 +3309,15 @@
             "a life on memory",
             "a life on postgres",
             "a life on sqlite"
+          ]
+        },
+        {
+          "file": "src/__tests__/property/laws.test.ts",
+          "test": "E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch",
+          "in": [
+            "storage contract: 'memory'",
+            "storage contract: 'postgres'",
+            "storage contract: 'sqlite'"
           ]
         },
         {

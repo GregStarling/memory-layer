@@ -39,6 +39,7 @@ Every logical operation leaves either all of its effects (rows, events, derived 
 Held by:
 
 - `history.test.ts`: R2 E-L3 C-L1 P-L4 XC10: over a life, a correction whose write fails is made whole or not at all (in a life on memory; a life on postgres; a life on sqlite)
+- `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: processExchange stores both turns or neither (in manager on 'memory'; manager on 'sqlite')
 - `laws.test.ts`: R2 XC1 E-L3: a revocation that cannot rewrite every file rewrites none
@@ -444,6 +445,7 @@ Every multi-row operation is all-or-nothing, and concurrent calls end in a state
 Held by:
 
 - `history.test.ts`: R2 E-L3 C-L1 P-L4 XC10: over a life, a correction whose write fails is made whole or not at all (in a life on memory; a life on postgres; a life on sqlite)
+- `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: processExchange stores both turns or neither (in manager on 'memory'; manager on 'sqlite')
 - `laws.test.ts`: R2 XC1 E-L3: a revocation that cannot rewrite every file rewrites none
@@ -713,6 +715,7 @@ Atomic: a logical operation, with its events, happens entirely or not at all, on
 Held by:
 
 - `history.test.ts`: R2 E-L3 C-L1 P-L4 XC10: over a life, a correction whose write fails is made whole or not at all (in a life on memory; a life on postgres; a life on sqlite)
+- `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: processExchange stores both turns or neither (in manager on 'memory'; manager on 'sqlite')
 
@@ -1048,6 +1051,7 @@ If any step of a mutation, migration or import fails or the process dies, the st
 Held by:
 
 - `history.test.ts`: R2 E-L3 C-L1 P-L4 XC10: over a life, a correction whose write fails is made whole or not at all (in a life on memory; a life on postgres; a life on sqlite)
+- `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: processExchange stores both turns or neither (in manager on 'memory'; manager on 'sqlite')
 
@@ -1506,6 +1510,7 @@ An operation that fails or crashes partway leaves the previous state intact; a m
 Held by:
 
 - `history.test.ts`: R2 E-L3 C-L1 P-L4 XC10: over a life, a correction whose write fails is made whole or not at all (in a life on memory; a life on postgres; a life on sqlite)
+- `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: a missing or foreign summary leaves no part of a fact batch (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: an operation that fails leaves nothing behind (in storage contract: 'memory'; storage contract: 'postgres'; storage contract: 'sqlite')
 - `laws.test.ts`: E-L3 C-L1 R2 P-L4 XC10: processExchange stores both turns or neither (in manager on 'memory'; manager on 'sqlite')
 - `laws.test.ts`: XC9 XC10 E-L14: a batch with one bad decision is refused and changes nothing

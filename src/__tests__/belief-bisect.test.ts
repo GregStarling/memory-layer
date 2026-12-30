@@ -481,30 +481,32 @@ describe('a log of 1,000,000 events', () => {
     beliefsOn: () => ({}),
   } as unknown as BisectContext;
 
-  it('takes at most 21 probes, wherever the change is', async () => {
-    const places = [
-      1,
-      2,
-      LAST / 2,
-      LAST - 1,
-      LAST,
-      ...Array.from({ length: 1_000 }, () => 1 + Math.floor(Math.random() * LAST)),
-    ];
-    for (const place of places) {
-      const found = await bisect(ctx, {
-        good: { event: '0' },
-        bad: { event: String(LAST) },
-        test: (view) => Number(view.cut) >= place,
-      });
-      expect(found).toMatchObject({
-        event: String(place),
-        time: place,
-        turnedBy: 'event',
-        before: false,
-        after: true,
-        onlyFlip: 'unknown',
-      });
-      expect(found.probes, String(place)).toBeLessThanOrEqual(21);
-    }
+  // Keep the boundary cases and all 1,000 random positions. A slow coverage
+  // worker gets a separate deadline for each group of independent probes.
+  const groups = [
+    [1, 2, LAST / 2, LAST - 1, LAST],
+    ...Array.from({ length: 10 }, () =>
+      Array.from({ length: 100 }, () => 1 + Math.floor(Math.random() * LAST)),
+    ),
+  ];
+  describe.each(groups.map((places, group) => ({ places, group })))('group $group', ({ places }) => {
+    it('takes at most 21 probes, wherever the change is', async () => {
+      for (const place of places) {
+        const found = await bisect(ctx, {
+          good: { event: '0' },
+          bad: { event: String(LAST) },
+          test: (view) => Number(view.cut) >= place,
+        });
+        expect(found).toMatchObject({
+          event: String(place),
+          time: place,
+          turnedBy: 'event',
+          before: false,
+          after: true,
+          onlyFlip: 'unknown',
+        });
+        expect(found.probes, String(place)).toBeLessThanOrEqual(21);
+      }
+    });
   });
 });

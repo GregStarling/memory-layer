@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { sourceFiles } from '../helpers/source-files.js';
 
 import type { Reporter, TestModule, Vitest } from 'vitest/node';
 
@@ -141,10 +142,8 @@ export const naming = (id: string, sources: ReadonlyArray<[string, string]>): st
 
 /** Every test file and what is in it, but the tests of the index, which name cases at will. */
 export const testSources = (): Array<[string, string]> =>
-  fs
-    .globSync('src/**/*.test.ts', { cwd: ROOT })
+  sourceFiles(ROOT, '.test.ts')
     .filter((file) => !file.endsWith('property/index.test.ts'))
-    .sort()
     .map((file) => [file, fs.readFileSync(path.join(ROOT, file), 'utf8')]);
 
 /**
