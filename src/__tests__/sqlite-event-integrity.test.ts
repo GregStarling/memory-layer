@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSQLiteAdapterWithEmbeddings } from '../adapters/sqlite/index.js';
-import { foldTemporalState, normalizeReplayedTemporalState } from '../core/temporal.js';
+import { foldTemporalState, normalizeReplayedTemporalState } from './helpers/fold.js';
 import type { ActorRef } from '../contracts/coordination.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import type { NewKnowledgeMemory } from '../contracts/types.js';
@@ -25,26 +25,26 @@ function newKnowledge(fact: string, s: MemoryScope): NewKnowledgeMemory {
 }
 
 /**
- * Fault-inject a throw the next time the memory_event_log INSERT is prepared,
- * on the shared better-sqlite3 prototype. All event emission funnels through
+ * Fault-inject a throw the next time the memory_event_log INSERT runs, on the
+ * shared prototype of better-sqlite3 statements. All event emission funnels through
  * `INSERT INTO memory_event_log`, so this simulates an event-insert failure
  * mid-primitive. Returns a restore function.
  */
 function injectEventInsertFailure(): () => void {
-  const proto = Database.prototype as unknown as {
-    prepare: (this: Database.Database, sql: string) => Database.Statement;
-  };
-  const originalPrepare = proto.prepare;
+  const probe = new Database(':memory:');
+  const proto = Object.getPrototypeOf(probe.prepare('SELECT 1')) as Database.Statement;
+  probe.close();
+  const { run } = proto;
   let fired = false;
-  proto.prepare = function patchedPrepare(this: Database.Database, sql: string) {
-    if (!fired && /INSERT INTO memory_event_log/.test(sql)) {
+  proto.run = function (this: Database.Statement, ...params: unknown[]) {
+    if (!fired && /INSERT INTO memory_event_log/.test(this.source)) {
       fired = true;
       throw new Error('injected event-insert failure');
     }
-    return originalPrepare.call(this, sql);
+    return run.apply(this, params);
   };
   return () => {
-    proto.prepare = originalPrepare;
+    proto.run = run;
   };
 }
 

@@ -1,6 +1,6 @@
 import pytest
 
-from memory_layer_client import AsyncMemoryClient, MemoryScope
+from memory_layer_client import AsyncMemoryClient, MemoryScope, Ref
 
 
 def _scope() -> MemoryScope:
@@ -110,3 +110,20 @@ async def test_async_client_supports_coordination_endpoints(httpx_mock) -> None:
 
     assert handoffs.handoffs == []
     assert events[0].event_type == "handoff.created"
+
+
+@pytest.mark.asyncio
+async def test_async_client_asks_about_beliefs(httpx_mock) -> None:
+    moment = {"event": "7", "time": 100}
+    interval = {"standing": "trusted", "from": moment, "to": None, "because": None, "exact": True}
+    httpx_mock.add_response(
+        method="GET",
+        url="http://test/v1/beliefs/fact/1/when",
+        json={"intervals": [interval]},
+    )
+
+    client = AsyncMemoryClient("http://test")
+    intervals = await client.when(Ref("fact", 1))
+    await client.aclose()
+
+    assert intervals[0].start.event == "7"

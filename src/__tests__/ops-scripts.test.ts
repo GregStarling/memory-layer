@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 
+import { check } from './property/kit.js';
+import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
 import { createSQLiteSchema } from '../adapters/sqlite/schema.js';
+import { createMemoryManager } from '../core/manager.js';
+import { createExtractiveSummarizer } from '../summarizers/extractive.js';
 
 // The ops scripts are plain .mjs modules; import them by URL so we exercise the
 // real code paths the CLI uses.
@@ -452,6 +456,138 @@ describe('finding 5 — import rejects SQL identifier injection via JSON keys', 
     ).toThrow(/does not exist/i);
     const n = target.prepare('SELECT COUNT(*) AS n FROM knowledge_memory').get() as { n: number };
     expect(n.n).toBe(0);
+    target.close();
+  });
+});
+
+describe('why facts are believed comes along', () => {
+  const here = { tenant_id: 'A', system_id: 'sys', scope_id: 'scope' };
+  const caller = { reason: 'checked' };
+
+  async function lived(file: string): Promise<void> {
+    const store = createSQLiteAdapter(file);
+    const manager = createMemoryManager({ adapter: store, scope: here, sessionId: 's', summarizer: createExtractiveSummarizer() });
+    const wrong = await manager.learnFact('Beacon runs on MySQL.', 'reference');
+    await manager.learnFact('Beacon deploys on Friday.', 'reference');
+    await manager.belief.correct({ kind: 'fact', id: wrong.id }, { kind: 'wrong', to: 'Beacon runs on Postgres.', ...caller });
+    const next = { ...here, scope_id: 'next' };
+    const other = createMemoryManager({ adapter: store, scope: next, sessionId: 's', summarizer: createExtractiveSummarizer() });
+    await other.learnFact('Harbor is quiet.', 'reference');
+    store.close();
+  }
+
+  const open = (file: string) => {
+    const adapter = createSQLiteAdapter(file);
+    const manager = createMemoryManager({ adapter, scope: here, sessionId: 't', summarizer: createExtractiveSummarizer() });
+    const held = () => adapter.getActiveKnowledgeMemory(here).map((row) => `${row.knowledge_state}: ${row.fact}`).sort();
+    return { adapter, manager, held };
+  };
+
+  it.each([false, true])('so a restored copy keeps out what was corrected (--remap-ids: %s)', async (remapIds) => {
+    const source = join(dir, 'source.sqlite');
+    await lived(source);
+    const from = new Database(source);
+    const payload = JSON.parse(JSON.stringify(exportMemory(from, { scope: here, allTenants: false })));
+    from.close();
+    expect(JSON.stringify(payload.belief_node)).not.toContain('harbor');
+
+    const file = join(dir, 'target.sqlite');
+    if (remapIds) await lived(file);
+    const target = new Database(file);
+    if (!remapIds) createSQLiteSchema(target);
+    importMemory(target, payload, { tenant: 'A', allTenants: false, remapIds });
+    target.close();
+
+    const { adapter, manager, held } = open(file);
+    const before = held();
+    expect(before.filter((row) => row.includes('MySQL'))).toEqual([]);
+    const words = { id: 'bot', voice: 'model' } as const;
+    const again = await manager.learnFact('Beacon runs on MySQL.', 'reference', 'high', undefined, { principal: words });
+    expect(again.retired_at).not.toBeNull();
+    expect(held()).toEqual(before);
+    const [postgres] = adapter.getActiveKnowledgeMemory(here).filter((row) => row.fact.includes('Postgres'));
+    const { voices } = await manager.belief.why({ kind: 'fact', id: postgres!.id });
+    expect(voices).toBe(1);
+    // A ruling of today comes after all that was brought along.
+    await manager.belief.correct({ kind: 'fact', id: postgres!.id }, { kind: 'wrong', ...caller });
+    expect(held().filter((row) => row.includes('Postgres'))).toEqual([]);
+    adapter.close();
+  });
+
+  it('a stale merge cannot resurrect a corrected or forgotten fact', () =>
+    check({
+      name: 'a conflicting backup rolls back in full',
+      runs: 12,
+      generate: (rng) => ({
+        id: rng.int(1_000_000),
+        replace: rng.chance(0.5),
+        reach: rng.pick(['scope', 'workspace', 'tenant'] as const),
+        allTenants: rng.chance(0.5),
+      }),
+      test: async ({ id, replace, reach, allTenants }) => {
+        const file = join(dir, `replay-${id}-${Math.random()}.sqlite`);
+        const { manager, adapter, held } = open(file);
+        const db = new Database(file);
+        try {
+          const row = await manager.learnFact('The owner of Group' + id + ' is Team1.', 'reference');
+          const payload = exportMemory(db, { scope: here, allTenants });
+          const ref = { kind: 'fact' as const, id: row.id };
+          const options = { ...caller, reach };
+          if (replace) {
+            await manager.belief.correct(ref, {
+              kind: 'wrong', to: 'The owner of Group' + id + ' is Team2.', ...options,
+            });
+          } else await manager.belief.forget(ref, options);
+          const state = () => exportMemory(db, { scope: here, allTenants: true });
+          const before = state();
+          const merge = () => importMemory(db, payload, { tenant: 'A', allTenants, remapIds: true });
+          expect(merge).toThrow(/conflict.*ruling/i);
+          expect(state()).toEqual(before);
+          await manager.runMaintenance();
+          expect(held().some((text) => text.includes('Team1'))).toBe(false);
+          expect((await manager.belief.verify()).wrong).toEqual([]);
+        } finally {
+          db.close();
+          await manager.close();
+        }
+      },
+    }),
+  );
+
+  it('and never the secret that the source signs its exports with', async () => {
+    const source = join(dir, 'source.sqlite');
+    await lived(source);
+    const from = new Database(source);
+    const secret = from.prepare('SELECT hex(secret) FROM store_secret').pluck().get() as string;
+    const payload = exportMemory(from, { scope: {}, allTenants: true });
+    from.close();
+    expect(payload).not.toHaveProperty('store_secret');
+    const bytes = JSON.stringify([...Buffer.from(secret, 'hex')]).slice(1, -1);
+    for (const form of [secret, secret.toLowerCase(), bytes]) expect(JSON.stringify(payload)).not.toContain(form);
+    const target = freshDb();
+    expect(() => importMemory(target, { store_secret: [{ id: 1, secret }] }, { tenant: 'A' })).toThrow('unknown table');
+    target.close();
+  });
+
+  it('and a database from before there were any is exported as it is', () => {
+    const old = freshDb();
+    old.pragma('foreign_keys = OFF');
+    for (const table of ['belief_input', 'belief_support', 'belief_ruling', 'belief_node']) old.exec(`DROP TABLE ${table}`);
+    const payload = exportMemory(old, { scope: here, allTenants: false });
+    expect(payload).toHaveProperty('knowledge_memory');
+    expect(payload).not.toHaveProperty('belief_node');
+    old.close();
+  });
+
+  it('refuses a ruling from another tenant', async () => {
+    const source = join(dir, 'source.sqlite');
+    await lived(source);
+    const from = new Database(source);
+    const payload = exportMemory(from, { scope: here, allTenants: false });
+    from.close();
+    payload.belief_ruling[0].home_scope = JSON.stringify({ ...here, tenant_id: 'B' });
+    const target = freshDb();
+    expect(() => importMemory(target, payload, { tenant: 'A', allTenants: false, remapIds: false })).toThrow(/tenant "B"/);
     target.close();
   });
 });

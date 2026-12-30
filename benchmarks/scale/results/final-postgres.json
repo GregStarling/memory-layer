@@ -1,0 +1,216 @@
+{
+  "commit": "4bfbcf3",
+  "startedAt": "2026-12-29T12:47:51Z",
+  "machine": {
+    "loadAtStart": [
+      1.79833984375,
+      2.4697265625,
+      2.7666015625
+    ]
+  },
+  "server": {
+    "fsync": "off",
+    "full_page_writes": "off",
+    "server_version": "16.13 (Homebrew)",
+    "synchronous_commit": "off"
+  },
+  "queries": {
+    "size": 100000,
+    "indexing": 33664,
+    "getContext": {
+      "p50": 139.6,
+      "p95": 154.8,
+      "max": 163.9
+    },
+    "search": {
+      "p50": 17.1,
+      "p95": 80,
+      "max": 95.1
+    },
+    "searchTurns": {
+      "p50": 1.5,
+      "p95": 1.9,
+      "max": 7.1
+    },
+    "commonWords": {
+      "p50": 7.2,
+      "p95": 123,
+      "max": 136.8
+    },
+    "differencesFromSQLite": 0,
+    "withOtherForms": 2
+  },
+  "vectors": {
+    "vectors": 100000,
+    "recallAt8": 1,
+    "smallTenantGets": 10,
+    "search": {
+      "p50": 3.5,
+      "p95": 7.2,
+      "max": 16.6
+    }
+  },
+  "dependents": {
+    "commit": "4bfbcf3",
+    "startedAt": "2026-12-29T13:02:43Z",
+    "machine": {
+      "loadAtStart": [
+        1.98095703125,
+        2.66357421875,
+        2.90673828125
+      ]
+    },
+    "size": 100000,
+    "dependents": 3000,
+    "dataDigest": "d0428527bf41e55c",
+    "correct_dependents": {
+      "p50": 1925,
+      "p95": 1931.1,
+      "max": 1931.1,
+      "n": 5
+    },
+    "samples": [
+      {
+        "sample": 1,
+        "load": 3.0947265625,
+        "ms": 1896.737375000026,
+        "counts": {
+          "changed": 3001,
+          "withdrawn": 0,
+          "hidden": 3001,
+          "labelled": 0,
+          "survived": 0,
+          "restored": 0,
+          "alsoSaid": 0,
+          "review": 0,
+          "lookalikes": 0,
+          "sameOrigin": 0,
+          "leftTheStore": 0,
+          "notReproducible": 1
+        },
+        "status": "applied"
+      },
+      {
+        "sample": 2,
+        "load": 3.70361328125,
+        "ms": 1925.0150419999845,
+        "counts": {
+          "changed": 3001,
+          "withdrawn": 0,
+          "hidden": 3001,
+          "labelled": 0,
+          "survived": 0,
+          "restored": 0,
+          "alsoSaid": 0,
+          "review": 0,
+          "lookalikes": 0,
+          "sameOrigin": 0,
+          "leftTheStore": 0,
+          "notReproducible": 1
+        },
+        "status": "applied"
+      },
+      {
+        "sample": 3,
+        "load": 4.1552734375,
+        "ms": 1928.9268750000047,
+        "counts": {
+          "changed": 3001,
+          "withdrawn": 0,
+          "hidden": 3001,
+          "labelled": 0,
+          "survived": 0,
+          "restored": 0,
+          "alsoSaid": 0,
+          "review": 0,
+          "lookalikes": 0,
+          "sameOrigin": 0,
+          "leftTheStore": 0,
+          "notReproducible": 1
+        },
+        "status": "applied"
+      },
+      {
+        "sample": 4,
+        "load": 3.2763671875,
+        "ms": 1922.4884999999776,
+        "counts": {
+          "changed": 3001,
+          "withdrawn": 0,
+          "hidden": 3001,
+          "labelled": 0,
+          "survived": 0,
+          "restored": 0,
+          "alsoSaid": 0,
+          "review": 0,
+          "lookalikes": 0,
+          "sameOrigin": 0,
+          "leftTheStore": 0,
+          "notReproducible": 1
+        },
+        "status": "applied"
+      },
+      {
+        "sample": 5,
+        "load": 3.4580078125,
+        "ms": 1931.0652919999557,
+        "counts": {
+          "changed": 3001,
+          "withdrawn": 0,
+          "hidden": 3001,
+          "labelled": 0,
+          "survived": 0,
+          "restored": 0,
+          "alsoSaid": 0,
+          "review": 0,
+          "lookalikes": 0,
+          "sameOrigin": 0,
+          "leftTheStore": 0,
+          "notReproducible": 1
+        },
+        "status": "applied"
+      }
+    ]
+  },
+  "sizes": {
+    "100000": {
+      "ops": {
+        "getContext": {
+          "p50": 139.6,
+          "p95": 154.8,
+          "max": 163.9,
+          "status": "ok",
+          "n": 200
+        },
+        "search": {
+          "p50": 17.1,
+          "p95": 80,
+          "max": 95.1,
+          "status": "ok",
+          "n": 200
+        },
+        "searchTurns": {
+          "p50": 1.5,
+          "p95": 1.9,
+          "max": 7.1,
+          "status": "ok",
+          "n": 200
+        },
+        "commonWords": {
+          "p50": 7.2,
+          "p95": 123,
+          "max": 136.8,
+          "status": "ok",
+          "n": 50
+        },
+        "correct_dependents": {
+          "status": "ok",
+          "p50": 1925,
+          "p95": 1931.1,
+          "max": 1931.1,
+          "n": 5
+        }
+      }
+    }
+  }
+}

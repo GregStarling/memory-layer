@@ -19,9 +19,17 @@ import {
   renderExperience,
   renderLesson,
 } from './artifact.js';
-import { FIRM_CASES, leastSuccess, noEvidence, total, vouchers, weigh, withoutLessons } from './evidence.js';
+import {
+  FIRM_CASES,
+  leastSuccess,
+  noEvidence,
+  total,
+  vouchers,
+  weigh,
+  withoutLessons,
+} from './evidence.js';
 import { revokeInherited } from './inherit.js';
-import { assertSameDecision, digestDecisions } from './ledger.js';
+import { assertSameDecision, canonicalJSON, digestDecisions } from './ledger.js';
 
 export interface CompileOptions {
   /** Hard ceiling for the artifact text. Default 2,048. */
@@ -43,7 +51,8 @@ export interface CompileOptions {
   maxLiterals?: number;
   /**
    * Leave out every lesson that did not work for at least this many sources, and
-   * with it any word only fewer sources used. Default 1.
+   * with it any word only fewer sources used. Above 1, a decision told under two
+   * source names counts once and vouches for neither. Default 1.
    */
   minSources?: number;
   /** Share of the history after which an outcome counts half as much. Default 0.5. */
@@ -109,6 +118,38 @@ interface Encoded {
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * A decision told under two source names counts once, as evidence, and vouches
+ * for neither, since nothing says which of them lived it. So a log copied whole
+ * or in part under another name never makes two sources of one.
+ */
+export function countRetellingsOnce(decisions: readonly LivedDecision[]): {
+  decisions: LivedDecision[];
+  retold: Set<LivedDecision>;
+} {
+  const tellings = new Map<string, LivedDecision[]>();
+  for (const decision of decisions) {
+    // Situation, action, outcome and time: what a copy cannot change and stay a copy.
+    const content = canonicalJSON({ ...decision, id: '', source: '', correction: undefined });
+    const told = tellings.get(content);
+    if (told) told.push(decision);
+    else tellings.set(content, [decision]);
+  }
+  const retold = new Set<LivedDecision>();
+  const dropped = new Set<LivedDecision>();
+  for (const told of tellings.values()) {
+    if (told.every(({ source }) => source === told[0].source)) continue;
+    // The one kept says what should have been done, if any of them does.
+    const [{ source }] = [...told].sort(
+      (a, b) =>
+        Number(a.correction === undefined) - Number(b.correction === undefined) ||
+        compareText(a.source, b.source),
+    );
+    for (const decision of told) (decision.source === source ? retold : dropped).add(decision);
+  }
+  return { decisions: decisions.filter((decision) => !dropped.has(decision)), retold };
+}
+
 /** A source revoked here stays revoked when an ancestor passes its lessons on again. */
 function withoutRevoked(
   inherit: NonNullable<CompileOptions['inherit']>,
@@ -120,7 +161,8 @@ function withoutRevoked(
     provenance: inherit.provenance,
   };
   for (const { source, reason, at } of revocations) {
-    if (!compiled.provenance.lessons.some(({ evidence }) => Object.hasOwn(evidence, source))) continue;
+    if (!compiled.provenance.lessons.some(({ evidence }) => Object.hasOwn(evidence, source)))
+      continue;
     ({ compiled } = revokeInherited(compiled, source, reason, { at }));
   }
   return { text: compiled.artifact.text, provenance: compiled.provenance };
@@ -137,7 +179,9 @@ function encode(
   const support = new Map<string, { condition: Condition; count: number; sources: Set<string> }>();
   const actionNames = new Set<string>(inherited.map((lesson) => lesson.action));
   const required = new Map(
-    inherited.flatMap((lesson) => lesson.when).map((c) => [JSON.stringify([c.attribute, c.value]), c]),
+    inherited
+      .flatMap((lesson) => lesson.when)
+      .map((c) => [JSON.stringify([c.attribute, c.value]), c]),
   );
   let earliest = Infinity;
   let latest = -Infinity;
@@ -155,23 +199,41 @@ function encode(
         entry.count += 1;
         if (entry.sources.size < limits.minSources) entry.sources.add(decision.source);
       } else {
-        support.set(key, { condition: { attribute, value }, count: 1, sources: new Set([decision.source]) });
+        support.set(key, {
+          condition: { attribute, value },
+          count: 1,
+          sources: new Set([decision.source]),
+        });
       }
     }
   }
   const actions = [...actionNames].sort(compareText);
   let limit = limits.maxLiterals;
-  while (limit > 1 && conjunctionCount(limit) * actions.length * (actions.length + 1) > MAX_TABLE_CELLS) limit -= 1;
+  while (
+    limit > 1 &&
+    conjunctionCount(limit) * actions.length * (actions.length + 1) > MAX_TABLE_CELLS
+  )
+    limit -= 1;
   const byName = (a: Condition, b: Condition): number =>
     compareText(a.attribute, b.attribute) || compareText(a.value, b.value);
   const lived = [...support.entries()]
-    .filter(([key, { count, sources }]) => required.has(key) || (count >= limits.minCount && sources.size >= limits.minSources))
+    .filter(
+      ([key, { count, sources }]) =>
+        required.has(key) || (count >= limits.minCount && sources.size >= limits.minSources),
+    )
     // What is inherited comes first, so that it can be refined here.
-    .sort(([a, x], [b, y]) =>
-      Number(required.has(b)) - Number(required.has(a)) || y.count - x.count || byName(x.condition, y.condition))
+    .sort(
+      ([a, x], [b, y]) =>
+        Number(required.has(b)) - Number(required.has(a)) ||
+        y.count - x.count ||
+        byName(x.condition, y.condition),
+    )
     .slice(0, limit);
   for (const [key] of lived) required.delete(key);
-  const literals = [...lived.map(([, { condition }]) => condition).sort(byName), ...[...required.values()].sort(byName)];
+  const literals = [
+    ...lived.map(([, { condition }]) => condition).sort(byName),
+    ...[...required.values()].sort(byName),
+  ];
   const searchable = lived.length;
 
   const literalIds = new Map(literals.map((l, id) => [JSON.stringify([l.attribute, l.value]), id]));
@@ -202,7 +264,10 @@ function encode(
     const age = span > 0 ? (decision.at / 2 - earliest / 2) / span : 1;
     const epoch = Math.min(EPOCHS - 1, Math.floor(age * EPOCHS));
     const add = (action: string, outcome: number, counts: 0 | 1): void => {
-      rows.set(ids.filter((id) => id < searchable), trial * width);
+      rows.set(
+        ids.filter((id) => id < searchable),
+        trial * width,
+      );
       for (const id of ids) has[trial * literals.length + id] = 1;
       trials.decision[trial] = index;
       trials.action[trial] = actionIds.get(action)!;
@@ -243,7 +308,10 @@ function createConjunctionIndex(encoded: Encoded) {
     for (let j = 0; j < k; j += 1) {
       members.set([j, k], (pairBase + (k * (k - 1)) / 2 + j) * 3);
       for (let i = 0; i < j; i += 1) {
-        members.set([i, j, k], (tripleBase + (k * (k - 1) * (k - 2)) / 6 + (j * (j - 1)) / 2 + i) * 3);
+        members.set(
+          [i, j, k],
+          (tripleBase + (k * (k - 1) * (k - 2)) / 6 + (j * (j - 1)) / 2 + i) * 3,
+        );
       }
     }
   }
@@ -286,7 +354,11 @@ function createConjunctionIndex(encoded: Encoded) {
 }
 
 /** First epoch from which outcomes agree with the most recent ones. */
-function stableSince(attempts: ArrayLike<number>, successes: ArrayLike<number>, base: number): number {
+function stableSince(
+  attempts: ArrayLike<number>,
+  successes: ArrayLike<number>,
+  base: number,
+): number {
   let n = 0;
   let s = 0;
   let from = 0;
@@ -335,7 +407,10 @@ interface Worth {
 export function lessonId(lesson: Pick<Lesson, 'when' | 'action'>): string {
   const when = lesson.when.map(({ attribute, value }) => [attribute, value]);
   when.sort(([a, x], [b, y]) => compareText(a, b) || compareText(x, y));
-  return createHash('sha256').update(JSON.stringify([when, lesson.action])).digest('hex').slice(0, 16);
+  return createHash('sha256')
+    .update(JSON.stringify([when, lesson.action]))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 /**
@@ -376,13 +451,17 @@ export function compileExperience(
     if (known) assertSameDecision(known, decision);
     else byId.set(decision.id, decision);
   }
-  const decisions = [...byId.values()].sort((a, b) => a.at - b.at || compareText(a.id, b.id));
-  const evidenceDigest = digestDecisions(decisions);
+  const all = [...byId.values()].sort((a, b) => a.at - b.at || compareText(a.id, b.id));
+  const evidenceDigest = digestDecisions(all);
+  const { decisions, retold } =
+    minSources > 1
+      ? countRetellingsOnce(all)
+      : { decisions: all, retold: new Set<LivedDecision>() };
   const elder = options.inherit && withoutRevoked(options.inherit, options.revocations ?? []);
   const inherited = elder ? readExperience(elder.text).lessons : [];
   const passedOn = new Map(elder?.provenance?.lessons.map((entry) => [entry.id, entry]));
   /** Sources this agent has decisions from. */
-  const lived = new Set(decisions.map(({ source }) => source));
+  const lived = new Set(all.map(({ source }) => source));
   let full = false;
   /** An inherited lesson did not fit. */
   let crowdedOut = false;
@@ -398,17 +477,27 @@ export function compileExperience(
       full = true;
     }
     return {
-      artifact: { text, tokens: text ? countTokens(text) : 0, budget, lessonCount: lessons.length, full: full || crowdedOut },
+      artifact: {
+        text,
+        tokens: text ? countTokens(text) : 0,
+        budget,
+        lessonCount: lessons.length,
+        full: full || crowdedOut,
+      },
       provenance: {
         artifactDigest: createHash('sha256').update(text).digest('hex'),
         evidenceDigest,
         lessons,
         minSources,
         guess,
-        revocations: [...new Map(
-          [...(elder?.provenance?.revocations ?? []).filter(({ source }) => !lived.has(source)), ...(options.revocations ?? [])]
-            .map((entry) => [entry.source, entry]),
-        ).values()],
+        revocations: [
+          ...new Map(
+            [
+              ...(elder?.provenance?.revocations ?? []).filter(({ source }) => !lived.has(source)),
+              ...(options.revocations ?? []),
+            ].map((entry) => [entry.source, entry]),
+          ).values(),
+        ],
       },
     };
   };
@@ -423,7 +512,8 @@ export function compileExperience(
   const { trials, actions, has, size } = encoded;
   // An agent that only ever tried one action still learned whether it works. An heir
   // may have seen fewer actions than the agent it learned from.
-  const guess = options.guessValue ?? Math.min(1 / Math.max(2, actions.length), elder?.provenance?.guess ?? 1);
+  const guess =
+    options.guessValue ?? Math.min(1 / Math.max(2, actions.length), elder?.provenance?.guess ?? 1);
   if (actions.length === 0) return finish([]);
   const width = encoded.literals.length;
   const kinds = actions.length;
@@ -467,7 +557,7 @@ export function compileExperience(
   if (minSources > 1) {
     const bySource = new Map<string, number[]>();
     for (let trial = 0; trial < size; trial += 1) {
-      if (trials.outcome[trial] < 0.5) continue;
+      if (trials.outcome[trial] < 0.5 || retold.has(decisions[trials.decision[trial]])) continue;
       const { source } = decisions[trials.decision[trial]];
       const own = bySource.get(source) ?? [];
       bySource.set(source, own);
@@ -505,7 +595,8 @@ export function compileExperience(
   const credit = new Float64Array(size);
   const trialsWith: number[][] = encoded.literals.map(() => []);
   for (let trial = 0; trial < size; trial += 1) {
-    for (let literal = 0; literal < width; literal += 1) if (has[trial * width + literal]) trialsWith[literal].push(trial);
+    for (let literal = 0; literal < width; literal += 1)
+      if (has[trial * width + literal]) trialsWith[literal].push(trial);
   }
 
   const matches = (trial: number, literals: readonly number[]): boolean => {
@@ -519,7 +610,8 @@ export function compileExperience(
   let used = 0;
   const headerTokens = countTokens(ARTIFACT_HEADER);
 
-  const adviceOf = (position: number): number => (position === SILENT ? kinds : chosen[position].action);
+  const adviceOf = (position: number): number =>
+    position === SILENT ? kinds : chosen[position].action;
 
   /** Move a trial's worth from under one advice to under another. */
   const readvise = (trial: number, previous: number, next: number): void => {
@@ -574,7 +666,8 @@ export function compileExperience(
     prospectAction[conjunction] = SILENT;
     const base = conjunction * advices * kinds;
     for (let action = 0; action < kinds; action += 1) {
-      if (usable[conjunction * kinds + action] < bar.trials || !vouched(conjunction, action)) continue;
+      if (usable[conjunction * kinds + action] < bar.trials || !vouched(conjunction, action))
+        continue;
       let gain = table[base + kinds * kinds + action];
       for (let advice = 0; advice < kinds; advice += 1) {
         if (advice === action) continue;
@@ -670,7 +763,12 @@ export function compileExperience(
   };
 
   const measure = (): Worth[] => {
-    const result = chosen.map((draft): Worth => ({ gain: draft.credit, variance: 0, governs: 0, changes: 0 }));
+    const result = chosen.map((draft): Worth => ({
+      gain: draft.credit,
+      variance: 0,
+      governs: 0,
+      changes: 0,
+    }));
     for (let trial = 0; trial < size; trial += 1) {
       const first = governor[trial];
       if (first === SILENT) continue;
@@ -692,7 +790,8 @@ export function compileExperience(
   };
 
   const firstMatch = (trial: number, lessons: readonly DraftLesson[]): number => {
-    for (let at = lessons.length - 1; at >= 0; at -= 1) if (matches(trial, lessons[at].literals)) return at;
+    for (let at = lessons.length - 1; at >= 0; at -= 1)
+      if (matches(trial, lessons[at].literals)) return at;
     return SILENT;
   };
   const trialsMatching = (literals: readonly number[]): number[] => {
@@ -703,7 +802,8 @@ export function compileExperience(
 
   const governedBy = (positions: ReadonlySet<number>): number[] => {
     const found: number[] = [];
-    for (let trial = 0; trial < size; trial += 1) if (positions.has(governor[trial])) found.push(trial);
+    for (let trial = 0; trial < size; trial += 1)
+      if (positions.has(governor[trial])) found.push(trial);
     return found;
   };
 
@@ -747,11 +847,16 @@ export function compileExperience(
    * was in English, "spam" and "English" explain them equally well. Say the one
    * that reaches least beyond what was lived.
    */
-  const narrowest = (draft: DraftLesson, placement: Placement): { draft: DraftLesson; placement: Placement } => {
+  const narrowest = (
+    draft: DraftLesson,
+    placement: Placement,
+  ): { draft: DraftLesson; placement: Placement } => {
     let shared: number[] | null = null;
     for (const trial of trialsMatching(draft.literals)) {
       if (governor[trial] >= placement.position || !worked(trial, draft.action)) continue;
-      shared = (shared ?? Array.from({ length: encoded.searchable }, (_, id) => id)).filter((literal) => matches(trial, [literal]));
+      shared = (shared ?? Array.from({ length: encoded.searchable }, (_, id) => id)).filter(
+        (literal) => matches(trial, [literal]),
+      );
       if (shared.length <= draft.literals.length) break;
     }
     let best = { draft, placement };
@@ -759,14 +864,19 @@ export function compileExperience(
     const consider = (literals: number[], from: number): void => {
       if (literals.length > 0) {
         const conjunction = index.idOf(literals);
-        if (seen[conjunction] < seen[best.draft.conjunction] && usable[conjunction * kinds + draft.action] >= bar.trials) {
+        if (
+          seen[conjunction] < seen[best.draft.conjunction] &&
+          usable[conjunction * kinds + draft.action] >= bar.trials
+        ) {
           const other = draftOf(conjunction, draft.action);
           const found = used + other.tokens <= budget ? place(literals, draft.action) : null;
-          if (found && found.gain >= placement.gain - 1e-9) best = { draft: other, placement: found };
+          if (found && found.gain >= placement.gain - 1e-9)
+            best = { draft: other, placement: found };
         }
       }
       if (literals.length === draft.literals.length) return;
-      for (let at = from; at < shared!.length; at += 1) consider([...literals, shared![at]], at + 1);
+      for (let at = from; at < shared!.length; at += 1)
+        consider([...literals, shared![at]], at + 1);
     };
     consider([], 0);
     return best;
@@ -806,7 +916,8 @@ export function compileExperience(
           blocked = { draft, score, gain: placement.gain };
         }
       }
-      if (blocked && blocked.score > (fitting?.score ?? 0) && makeRoom(blocked.draft, blocked.gain)) continue;
+      if (blocked && blocked.score > (fitting?.score ?? 0) && makeRoom(blocked.draft, blocked.gain))
+        continue;
       if (!fitting) {
         if (blocked && !bar.hunch) full = true;
         return;
@@ -825,7 +936,9 @@ export function compileExperience(
   /** Give up the least valuable lessons when a better one needs their tokens. */
   const makeRoom = (wanted: DraftLesson, gain: number): boolean => {
     const values = measure();
-    const order = values.map((_, at) => at).sort((a, b) => values[a].gain / chosen[a].tokens - values[b].gain / chosen[b].tokens);
+    const order = values
+      .map((_, at) => at)
+      .sort((a, b) => values[a].gain / chosen[a].tokens - values[b].gain / chosen[b].tokens);
     const out = new Set<number>();
     let freed = 0;
     let lost = 0;
@@ -840,7 +953,10 @@ export function compileExperience(
     const before = chosen;
     const affected = governedBy(out);
     const credits = affected.map((trial) => credit[trial]);
-    adopt(chosen.filter((_, at) => !out.has(at)), affected);
+    adopt(
+      chosen.filter((_, at) => !out.has(at)),
+      affected,
+    );
     const placement = place(wanted.literals, wanted.action);
     if (!placement || placement.gain <= lost) {
       adopt(before, affected);
@@ -861,12 +977,26 @@ export function compileExperience(
   /** What was lived about each lesson's advice, here and before, once per source. */
   const records = (): Array<Map<string, SourceTally>> => {
     const heard = chosen.map(countedFor);
-    const found = chosen.map((draft) => new Map(
-      Object.entries(passedOnEvidence(draft)).map(([source, tally]) => [source, { ...tally, decisions: [...tally.decisions] }]),
-    ));
+    const found = chosen.map(
+      (draft) =>
+        new Map(
+          Object.entries(passedOnEvidence(draft)).map(([source, tally]) => [
+            source,
+            { ...tally, decisions: [...tally.decisions] },
+          ]),
+        ),
+    );
     for (let trial = 0; trial < size; trial += 1) {
       const at = governor[trial];
-      if (at === SILENT || retired[trial] || trials.action[trial] !== chosen[at].action || heard[at].has(idOf(trial))) continue;
+      if (
+        at === SILENT ||
+        retired[trial] ||
+        trials.action[trial] !== chosen[at].action ||
+        heard[at].has(idOf(trial))
+      )
+        continue;
+      // Revoking from the lessons alone counts sources in these tallies, so a retold success is nobody's.
+      if (trials.outcome[trial] >= 0.5 && retold.has(decisions[trials.decision[trial]])) continue;
       const tally = found[at].get(sourceOf(trial)) ?? { ...noEvidence(), decisions: [] };
       found[at].set(sourceOf(trial), tally);
       count(tally, trial);
@@ -877,7 +1007,9 @@ export function compileExperience(
 
   /** Whether a line above answers every situation this one could. */
   const unreachable = (draft: DraftLesson, at: number): boolean =>
-    chosen.some((above, i) => i > at && above.literals.every((literal) => draft.literals.includes(literal)));
+    chosen.some(
+      (above, i) => i > at && above.literals.every((literal) => draft.literals.includes(literal)),
+    );
 
   /** Drop lines whose absence would cost nothing. */
   const prune = (): boolean => {
@@ -950,7 +1082,8 @@ export function compileExperience(
             const before = adviceOf(governor[trial]);
             const at = firstMatch(trial, candidate);
             const after = at === SILENT ? kinds : candidate[at].action;
-            change += (Number(after === taken) - Number(before === taken)) * worth[trial] - credit[trial];
+            change +=
+              (Number(after === taken) - Number(before === taken)) * worth[trial] - credit[trial];
           }
           if (change > bestChange) [best, bestChange] = [candidate, change];
         }
@@ -989,7 +1122,9 @@ export function compileExperience(
   };
 
   const inheritedDrafts = (): DraftLesson[] => {
-    const ids = new Map(encoded.literals.map((l, id) => [JSON.stringify([l.attribute, l.value]), id]));
+    const ids = new Map(
+      encoded.literals.map((l, id) => [JSON.stringify([l.attribute, l.value]), id]),
+    );
     const kept: DraftLesson[] = [];
     let tokens = headerTokens;
     crowdedOut = false;
@@ -998,8 +1133,11 @@ export function compileExperience(
       const record = Object.values(passedOn.get(lessonId(lesson))?.evidence ?? {});
       if (discredited(record)) continue;
       const literals = lesson.when.map((c) => ids.get(JSON.stringify([c.attribute, c.value]))!);
-      const elsewhere = record.filter((tally) =>
-        weigh([tally]).cases > tally.decisions.length || !tally.decisions.every((id) => byId.has(id)));
+      const elsewhere = record.filter(
+        (tally) =>
+          weigh([tally]).cases > tally.decisions.length ||
+          !tally.decisions.every((id) => byId.has(id)),
+      );
       // This log holds everything behind the lesson, so it can speak for itself.
       if (record.length > 0 && elsewhere.length === 0) continue;
       const { cases, right } = weigh(elsewhere, MOST_PER_SOURCE);
@@ -1012,7 +1150,9 @@ export function compileExperience(
       tokens += cost;
       kept.push({
         conjunction:
-          literals.length <= 3 && literals.every((literal) => literal < encoded.searchable) ? index.idOf(literals) : -1 - kept.length,
+          literals.length <= 3 && literals.every((literal) => literal < encoded.searchable)
+            ? index.idOf(literals)
+            : -1 - kept.length,
         literals,
         action: actions.indexOf(lesson.action),
         tentative: lesson.tentative,
@@ -1029,7 +1169,11 @@ export function compileExperience(
   for (let round = 0; ; round += 1) {
     chosen = inheritedDrafts();
     reset();
-    setBar({ trials: hunches ? minTrials : Math.max(minTrials, FIRM_CASES), caution, hunch: false });
+    setBar({
+      trials: hunches ? minTrials : Math.max(minTrials, FIRM_CASES),
+      caution,
+      hunch: false,
+    });
     for (let pass = 0; pass < PRUNE_ROUNDS; pass += 1) {
       grow();
       const pruned = prune();
@@ -1039,7 +1183,11 @@ export function compileExperience(
   }
 
   if (hunches) {
-    setBar({ trials: Math.ceil(minTrials / 2), caution: Math.min(caution, HUNCH_CAUTION), hunch: true });
+    setBar({
+      trials: Math.ceil(minTrials / 2),
+      caution: Math.min(caution, HUNCH_CAUTION),
+      hunch: true,
+    });
     grow();
     prune();
   }
@@ -1083,12 +1231,19 @@ export function compileExperience(
     if (draft.tentative) {
       // Firm only if what was lived here would have established it from nothing.
       if (cases >= FIRM_CASES && gain - caution * Math.sqrt(variance) > 1) draft.tentative = false;
-    } else if (cases >= minTrials && right <= cases * leastSuccess(Object.values(passedOnEvidence(draft)), guess)) markWeak(draft);
+    } else if (
+      cases >= minTrials &&
+      right <= cases * leastSuccess(Object.values(passedOnEvidence(draft)), guess)
+    )
+      markWeak(draft);
   });
 
   if (!hunches && chosen.some(({ tentative }) => tentative)) {
     const weak = new Set(chosen.flatMap(({ tentative }, at) => (tentative ? [at] : [])));
-    adopt(chosen.filter(({ tentative }) => !tentative), governedBy(weak));
+    adopt(
+      chosen.filter(({ tentative }) => !tentative),
+      governedBy(weak),
+    );
     while (prune());
   }
 
@@ -1104,7 +1259,9 @@ export function compileExperience(
   const compatible = (a: Lesson, b: Lesson): boolean =>
     !a.when.some((x) => b.when.some((y) => x.attribute === y.attribute && x.value !== y.value));
   const covers = (broad: Lesson, narrow: Lesson): boolean =>
-    broad.when.every((x) => narrow.when.some((y) => x.attribute === y.attribute && x.value === y.value));
+    broad.when.every((x) =>
+      narrow.when.some((y) => x.attribute === y.attribute && x.value === y.value),
+    );
 
   return finish(
     ordered.map(({ draft, at, lesson, evidence }, position): LessonProvenance => {
@@ -1146,8 +1303,15 @@ export function compileExperience(
       const own = weigh(evidence.values(), MOST_PER_SOURCE).right;
       // Worth mentioning only when it worked nearly as often, not for a rare exception.
       const [rival] = [...others]
-        .map(([action, bySource]) => ({ action, bySource, ...weigh(bySource.values(), MOST_PER_SOURCE) }))
-        .filter(({ cases, right }) => cases * 2 >= minTrials && right * 2 > cases && right * RIVAL_SHARE >= own)
+        .map(([action, bySource]) => ({
+          action,
+          bySource,
+          ...weigh(bySource.values(), MOST_PER_SOURCE),
+        }))
+        .filter(
+          ({ cases, right }) =>
+            cases * 2 >= minTrials && right * 2 > cases && right * RIVAL_SHARE >= own,
+        )
         .sort((a, b) => b.right - a.right || a.action - b.action);
       const share = 1 / Math.max(1, since[Math.min(firstEpoch, EPOCHS)]);
       const margin = 1.96 * Math.sqrt(variance);
@@ -1157,15 +1321,27 @@ export function compileExperience(
         evidence: Object.fromEntries([...evidence].sort(([a], [b]) => compareText(a, b))),
         alternatives,
         ...(rival
-          ? { rival: { action: actions[rival.action], sources: vouchers(rival.bySource.values(), guess), ...total(rival.bySource.values()) } }
+          ? {
+              rival: {
+                action: actions[rival.action],
+                sources: vouchers(rival.bySource.values(), guess),
+                ...total(rival.bySource.values()),
+              },
+            }
           : {}),
         validFrom: encoded.epochStart(firstEpoch === EPOCHS ? 0 : firstEpoch),
         silentWhen: ordered
           .slice(0, position)
-          .filter((above) => above.lesson.action !== lesson.action && compatible(above.lesson, lesson))
+          .filter(
+            (above) => above.lesson.action !== lesson.action && compatible(above.lesson, lesson),
+          )
           .map((above) => above.lesson.when),
         counterexamples: [...counterexamples, ...(before?.counterexamples ?? [])]
-          .filter((failure, i, all) => !revokedSources.has(failure.source) && all.findIndex((other) => other.id === failure.id) === i)
+          .filter(
+            (failure, i, all) =>
+              !revokedSources.has(failure.source) &&
+              all.findIndex((other) => other.id === failure.id) === i,
+          )
           .slice(0, MAX_COUNTEREXAMPLES),
         // Until it is tried here, the best estimate is the one passed on.
         effect:

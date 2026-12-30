@@ -1,9 +1,9 @@
-import type { TurnRole, WorkItem } from '../contracts/types.js';
+import type { ContextReceipt } from '../contracts/belief.js';
+import type { WorkItem } from '../contracts/types.js';
 import type { Profile } from '../contracts/profile.js';
 import {
   formatBootstrapForPrompt,
   formatContextAsMessages,
-  formatContextForPrompt,
   type FormatOptions,
   type SessionBootstrap,
 } from './formatter.js';
@@ -68,44 +68,40 @@ export interface AfterModelCallInput {
   assistantOutput: string;
   actors?: { user?: string; assistant?: string };
   workItems?: RuntimeWorkItemSuggestion[];
+  /** That of the context the output was made of. @experimental */
+  receipt?: ContextReceipt;
+}
+
+export interface SessionStart {
+  bootstrap: SessionBootstrap;
+  bootstrapPrompt: string;
+}
+
+export interface AfterModelCallResult {
+  exchange: Awaited<ReturnType<MemoryManager['processExchange']>>;
+  trackedWorkItems: WorkItem[];
 }
 
 export interface MemoryRuntime {
   /** The underlying manager, exposed for advanced integrations (episodic tools, playbooks). */
   manager: MemoryManager;
-  startSession(relevanceQuery?: string, format?: FormatOptions): Promise<{
-    bootstrap: SessionBootstrap;
-    bootstrapPrompt: string;
-  }>;
-  resumeSession(relevanceQuery?: string, format?: FormatOptions): Promise<{
-    bootstrap: SessionBootstrap;
-    bootstrapPrompt: string;
-  }>;
+  startSession(relevanceQuery?: string, format?: FormatOptions): Promise<SessionStart>;
+  resumeSession(relevanceQuery?: string, format?: FormatOptions): Promise<SessionStart>;
   beforeModelCall(input: string | BeforeModelCallInput): Promise<BeforeModelCallResult>;
-  afterModelCall(input: AfterModelCallInput): Promise<{
-    exchange: Awaited<ReturnType<MemoryManager['processExchange']>>;
-    trackedWorkItems: WorkItem[];
-  }>;
+  afterModelCall(input: AfterModelCallInput): Promise<AfterModelCallResult>;
   wrapModelCall(
     modelCall: (payload: BeforeModelCallResult) => Promise<string>,
     input: string | BeforeModelCallInput,
     actors?: AfterModelCallInput['actors'],
-  ): Promise<{
-    result: string;
-    runtime: BeforeModelCallResult;
-    exchange: Awaited<ReturnType<MemoryManager['processExchange']>>;
-    trackedWorkItems: WorkItem[];
-  }>;
+  ): Promise<AfterModelCallResult & { result: string; runtime: BeforeModelCallResult }>;
   refreshSnapshot(relevanceQuery?: string, format?: FormatOptions): Promise<SessionSnapshot | null>;
   getSnapshot(): SessionSnapshot | null;
+  /** The snapshot, taken anew if something was ruled since. @experimental */
+  currentSnapshot(): Promise<SessionSnapshot | null>;
 }
 
 function resolveRuntimeInput(input: string | BeforeModelCallInput): BeforeModelCallInput {
-  return typeof input === 'string'
-    ? {
-        input,
-      }
-    : input;
+  return typeof input === 'string' ? { input } : input;
 }
 
 /**
@@ -123,68 +119,65 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function cloneSnapshotValue<T>(value: T): T {
-  return structuredClone(value);
-}
-
 export function createMemoryRuntime(
   manager: MemoryManager,
   options: SnapshotRuntimeOptions = {},
 ): MemoryRuntime {
   const snapshotMode = options.snapshotMode ?? false;
   let cachedSnapshot: SessionSnapshot | null = null;
+  let capturedFor: string | undefined;
+  let lastRulingId = 0;
 
   async function getBootstrapPayload(relevanceQuery?: string, format?: FormatOptions) {
-    const bootstrap = await manager.getSessionBootstrap(relevanceQuery);
+    const { bootstrap } = snapshotMode
+      ? await captureSnapshot(relevanceQuery)
+      : { bootstrap: await manager.getSessionBootstrap(relevanceQuery) };
     const bootstrapPrompt = formatBootstrapForPrompt(bootstrap, format ?? options.format);
-    return {
-      bootstrap,
-      bootstrapPrompt,
-    };
+    return { bootstrap, bootstrapPrompt };
   }
 
-  async function captureSnapshot(
-    relevanceQuery?: string,
-    _format?: FormatOptions,
-  ): Promise<SessionSnapshot> {
+  async function captureSnapshot(relevanceQuery?: string): Promise<SessionSnapshot> {
+    // Read first: a ruling made meanwhile has to count as a later one.
+    const rulingId = await manager.temporal.getLastRulingId();
     const captured = await manager.captureSnapshot(relevanceQuery);
     const snapshot: SessionSnapshot = {
       snapshotId: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       bootstrap: captured.bootstrap,
-      context: captured.context,
+      // Recall answers one question. Frozen, it would be shown for every later one.
+      context: { ...captured.context, recall: undefined },
       frozenAt: captured.frozenAt,
       watermarkEventId: captured.watermarkEventId,
       profile: captured.profile,
     };
     // Deep-freeze so callers can't mutate the cached snapshot's bootstrap,
     // context, or profile via returned references.
-    return deepFreeze(cloneSnapshotValue(snapshot));
+    cachedSnapshot = deepFreeze(structuredClone(snapshot));
+    capturedFor = relevanceQuery;
+    lastRulingId = rulingId;
+    return cachedSnapshot;
+  }
+
+  async function currentSnapshot(): Promise<SessionSnapshot | null> {
+    const isOld = cachedSnapshot && (await manager.temporal.getLastRulingId()) > lastRulingId;
+    return isOld ? captureSnapshot(capturedFor) : cachedSnapshot;
+  }
+
+  function payloadOf(
+    bootstrap: SessionBootstrap,
+    context: MemoryContext,
+    format: FormatOptions,
+  ): BeforeModelCallResult {
+    const bootstrapPrompt = formatBootstrapForPrompt(bootstrap, format);
+    const messages = formatContextAsMessages(context, format);
+    const prompt = [bootstrapPrompt, messages[0].content].filter(Boolean).join('\n\n');
+    return { bootstrap, context, bootstrapPrompt, prompt, messages };
   }
 
   return {
     manager,
 
-    async startSession(relevanceQuery, format) {
-      if (snapshotMode) {
-        cachedSnapshot = await captureSnapshot(relevanceQuery, format);
-        return {
-          bootstrap: cachedSnapshot.bootstrap,
-          bootstrapPrompt: formatBootstrapForPrompt(cachedSnapshot.bootstrap, format ?? options.format),
-        };
-      }
-      return getBootstrapPayload(relevanceQuery, format);
-    },
-
-    async resumeSession(relevanceQuery, format) {
-      if (snapshotMode) {
-        cachedSnapshot = await captureSnapshot(relevanceQuery, format);
-        return {
-          bootstrap: cachedSnapshot.bootstrap,
-          bootstrapPrompt: formatBootstrapForPrompt(cachedSnapshot.bootstrap, format ?? options.format),
-        };
-      }
-      return getBootstrapPayload(relevanceQuery, format);
-    },
+    startSession: getBootstrapPayload,
+    resumeSession: getBootstrapPayload,
 
     async beforeModelCall(input) {
       const resolved = resolveRuntimeInput(input);
@@ -205,44 +198,28 @@ export function createMemoryRuntime(
       // Live writes (afterModelCall) still persist to durable storage; only the
       // prompt-injected context is frozen for cache stability.
       //
+      // A ruling thaws it: what was taken back may not stay in the prompt.
+      //
       // If no snapshot has been captured yet (caller skipped startSession/
       // resumeSession), seed it lazily on first use so subsequent calls remain
       // stable.
       if (snapshotMode) {
-        if (!cachedSnapshot) {
-          cachedSnapshot = await captureSnapshot(
-            resolved.relevanceQuery ?? resolved.input,
-            resolvedFormat,
-          );
-        }
-        const bootstrapPrompt = formatBootstrapForPrompt(cachedSnapshot.bootstrap, resolvedFormat);
-        const contextPrompt = formatContextForPrompt(cachedSnapshot.context, resolvedFormat);
-        return {
-          bootstrap: cachedSnapshot.bootstrap,
-          context: cachedSnapshot.context,
-          bootstrapPrompt,
-          prompt: [bootstrapPrompt, contextPrompt].join('\n\n'),
-          messages: formatContextAsMessages(cachedSnapshot.context, resolvedFormat),
-        };
+        const { bootstrap, context } =
+          (await currentSnapshot()) ??
+          (await captureSnapshot(resolved.relevanceQuery ?? resolved.input));
+        return payloadOf(bootstrap, context, resolvedFormat);
       }
 
+      const question = resolved.relevanceQuery ?? resolved.input;
       const [bootstrap, context] = await Promise.all([
         resolved.asOf != null
-          ? manager.getSessionBootstrapAt(resolved.asOf, resolved.relevanceQuery ?? resolved.input)
-          : manager.getSessionBootstrap(resolved.relevanceQuery ?? resolved.input),
+          ? manager.getSessionBootstrapAt(resolved.asOf, question)
+          : manager.getSessionBootstrap(question),
         resolved.asOf != null
-          ? manager.getContextAt(resolved.asOf, resolved.relevanceQuery ?? resolved.input)
-          : manager.getContext(resolved.relevanceQuery ?? resolved.input),
+          ? manager.getContextAt(resolved.asOf, question)
+          : manager.getContext(question),
       ]);
-      const bootstrapPrompt = formatBootstrapForPrompt(bootstrap, resolvedFormat);
-      const contextPrompt = formatContextForPrompt(context, resolvedFormat);
-      return {
-        bootstrap,
-        context,
-        bootstrapPrompt,
-        prompt: [bootstrapPrompt, contextPrompt].join('\n\n'),
-        messages: formatContextAsMessages(context, resolvedFormat),
-      };
+      return payloadOf(bootstrap, context, resolvedFormat);
     },
 
     async afterModelCall(input) {
@@ -250,6 +227,7 @@ export function createMemoryRuntime(
         input.userInput,
         input.assistantOutput,
         input.actors,
+        input.receipt,
       );
 
       const inferred = options.inferWorkItems
@@ -264,10 +242,7 @@ export function createMemoryRuntime(
         ),
       );
 
-      return {
-        exchange,
-        trackedWorkItems,
-      };
+      return { exchange, trackedWorkItems };
     },
 
     async wrapModelCall(modelCall, input, actors) {
@@ -278,20 +253,16 @@ export function createMemoryRuntime(
         userInput: resolved.input,
         assistantOutput: result,
         actors,
+        receipt: runtime.context.receipt,
       });
-      return {
-        result,
-        runtime,
-        exchange: after.exchange,
-        trackedWorkItems: after.trackedWorkItems,
-      };
+      return { result, runtime, exchange: after.exchange, trackedWorkItems: after.trackedWorkItems };
     },
 
-    async refreshSnapshot(relevanceQuery, format) {
-      if (!snapshotMode) return null;
-      cachedSnapshot = await captureSnapshot(relevanceQuery, format);
-      return cachedSnapshot;
+    async refreshSnapshot(relevanceQuery) {
+      return snapshotMode ? captureSnapshot(relevanceQuery) : null;
     },
+
+    currentSnapshot,
 
     getSnapshot() {
       return cachedSnapshot;

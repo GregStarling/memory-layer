@@ -1,6 +1,13 @@
-import { normalizeScope, type MemoryScope } from '../contracts/identity.js';
+import { matchesScope, type MemoryScope } from '../contracts/identity.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import { getNativeSyncAdapter } from '../contracts/native-sync.js';
+import {
+  call,
+  getNativeSyncAdapter,
+  inTransaction,
+  later,
+  now,
+} from '../contracts/native-sync.js';
+import type { StorageAdapter } from '../contracts/storage.js';
 import {
   ConflictError,
   ResourceNotFoundError,
@@ -11,16 +18,24 @@ import type {
   PlaybookRevision,
   SearchOptions,
   SearchResult,
-  Turn,
-  WorkingMemory,
 } from '../contracts/types.js';
 import type { StructuredGenerationClient } from '../contracts/generation-client.js';
+import type { VoiceOf } from './claims/statements.js';
 import { formatTurnsForSummarization } from '../summarizers/prompts.js';
+import { jsonIn } from './answers.js';
+import { settle } from './belief/commit.js';
+import { noteLines } from './belief/lines.js';
+import { summarySection } from './episodic.js';
+import { sessionHistory } from './manager-support.js';
+import { lastRulingId, readable } from './readable.js';
 
 export interface PlaybookDeps {
+  /** The store itself, which gives every text whole. */
   adapter: AsyncStorageAdapter;
   scope: MemoryScope;
   client: StructuredGenerationClient;
+  voiceOf?: VoiceOf;
+  redact?: Redact;
 }
 
 export interface CreatePlaybookFromTaskInput {
@@ -50,89 +65,43 @@ Rules:
 - Only populate rationale when the task context clearly explains reasoning.
 - Return JSON only.`;
 
-function extractJsonPayload(text: string): string {
-  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
-  const exactCandidate = extractBalancedJson(trimmed);
-  if (exactCandidate) {
-    return exactCandidate;
+type Redact = (text: string) => string;
+const prose = ['title', 'description', 'instructions', 'rationale', 'detail'];
+const lists = ['references', 'templates', 'scripts', 'assets', 'tags'];
+
+/** Keep identifiers and status unchanged. Redact before storage and event creation. */
+export function redactContent<T extends object>(input: T, redact?: Redact): T {
+  if (!redact) return input;
+  const copy = { ...input };
+  const fields = copy as Record<string, unknown>;
+  for (const key of prose) {
+    const text = fields[key];
+    if (typeof text === 'string') fields[key] = redact(text);
   }
-  throw new Error('Playbook: response did not contain JSON');
+  for (const key of lists) {
+    const items = fields[key];
+    if (Array.isArray(items)) fields[key] = items.map(redact);
+  }
+  return copy;
 }
 
-function extractBalancedJson(text: string): string | null {
-  let startIndex = -1;
-  let opening = '';
-  let closing = '';
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] === '{' || text[i] === '[') {
-      startIndex = i;
-      opening = text[i];
-      closing = opening === '{' ? '}' : ']';
-      break;
-    }
-  }
-  if (startIndex === -1) {
-    return null;
-  }
+const textsIn = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((text): text is string => typeof text === 'string' && !!text.trim())
+    : [];
 
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = startIndex; i < text.length; i += 1) {
-    const char = text[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (char === '\\') {
-        escaped = true;
-        continue;
-      }
-      if (char === '"') {
-        inString = false;
-      }
-      continue;
-    }
-
-    if (char === '"') {
-      inString = true;
-      continue;
-    }
-    if (char === opening) {
-      depth += 1;
-      continue;
-    }
-    if (char === closing) {
-      depth -= 1;
-      if (depth === 0) {
-        return text.slice(startIndex, i + 1);
-      }
-    }
-  }
-  return null;
-}
-
-interface PlaybookExtraction {
-  instructions: string;
-  references: string[];
-  templates: string[];
-  scripts: string[];
-  rationale: string | null;
-}
-
-function parsePlaybookExtraction(text: string): PlaybookExtraction {
-  const raw = JSON.parse(extractJsonPayload(text));
+function parseDraft(text: string) {
+  const raw = jsonIn(text, 'Playbook');
   const instructions = String(raw.instructions ?? '').trim();
   if (!instructions) {
     throw new Error('Playbook: LLM response did not contain instructions');
   }
   return {
     instructions,
-    references: Array.isArray(raw.references) ? raw.references.filter((r: unknown) => typeof r === 'string' && r.trim()).map(String) : [],
-    templates: Array.isArray(raw.templates) ? raw.templates.filter((t: unknown) => typeof t === 'string' && t.trim()).map(String) : [],
-    scripts: Array.isArray(raw.scripts) ? raw.scripts.filter((s: unknown) => typeof s === 'string' && s.trim()).map(String) : [],
-    rationale: typeof raw.rationale === 'string' && raw.rationale.trim() ? raw.rationale.trim() : null,
+    references: textsIn(raw.references),
+    templates: textsIn(raw.templates),
+    scripts: textsIn(raw.scripts),
+    rationale: typeof raw.rationale === 'string' ? raw.rationale.trim() || null : null,
   };
 }
 
@@ -144,156 +113,121 @@ export async function createPlaybookFromTask(
   deps: PlaybookDeps,
   input: CreatePlaybookFromTaskInput,
 ): Promise<Playbook> {
-  const { adapter, scope, client } = deps;
-
-  // Gather session context — include both active and compacted/archived turns
-  const activeTurns = await adapter.getActiveTurns(scope, input.sessionId);
-  const allSessionWm = await adapter.getWorkingMemoryBySession(input.sessionId, scope);
-  let turns = activeTurns;
-  // Also fetch archived turns from compacted ranges to capture full session history
-  if (allSessionWm.length > 0) {
-    const minStart = Math.min(...allSessionWm.map((wm) => wm.turn_id_start));
-    const maxEnd = Math.max(...allSessionWm.map((wm) => wm.turn_id_end));
-    const archivedTurns = await adapter.getArchivedTurnRange(input.sessionId, minStart, maxEnd, scope);
-    // Merge active + archived, deduplicate by ID, sort chronologically
-    const turnMap = new Map(turns.map((t) => [t.id, t]));
-    for (const t of archivedTurns) {
-      if (!turnMap.has(t.id)) turnMap.set(t.id, t);
-    }
-    turns = Array.from(turnMap.values()).sort((a, b) => a.created_at - b.created_at);
-  }
-  const workingMemories = allSessionWm;
-
-  const contextParts: string[] = [];
-  if (turns.length > 0) {
-    contextParts.push('Conversation turns:');
-    contextParts.push(formatTurnsForSummarization(turns));
-  }
-  if (workingMemories.length > 0) {
-    contextParts.push('\nWorking memory summaries:');
-    for (const wm of workingMemories) {
-      contextParts.push(`[wm:${wm.id}] ${wm.summary}`);
-    }
-  }
+  const { adapter, scope, client, redact, voiceOf } = deps;
+  input = redactContent(input, redact);
+  // A retirement made through the adapter can leave summary lines waiting to fall.
+  if (adapter.runBeliefProgram && (await lastRulingId(adapter, scope)))
+    await adapter.runBeliefProgram(() => settle(scope), scope);
+  const { turns, workingMemories: summaries } = await sessionHistory(
+    readable(adapter, { voiceOf }),
+    scope,
+    input.sessionId,
+  );
 
   const userPrompt = [
     `Task: ${input.title}`,
     `Description: ${input.description}`,
     '',
-    ...contextParts,
+    ...(turns.length > 0
+      ? ['Conversation turns:', formatTurnsForSummarization(turns)]
+      : []),
+    ...summarySection(summaries),
   ].join('\n');
 
-  const responseText = await client.generate({
+  const response = await client.generate({
     systemPrompt: PLAYBOOK_SYSTEM_PROMPT,
     userPrompt,
     maxTokens: 2048,
     expectedFormat: 'object',
   });
 
-  const extraction = parsePlaybookExtraction(responseText);
+  const draft = redactContent(parseDraft(response), redact);
 
-  return adapter.insertPlaybook({
+  const playbook = await adapter.insertPlaybook({
     ...scope,
     title: input.title,
     description: input.description,
-    instructions: extraction.instructions,
-    references: extraction.references,
-    templates: extraction.templates,
-    scripts: extraction.scripts,
+    ...draft,
     tags: input.tags,
-    rationale: input.rationale ?? extraction.rationale ?? null,
-    status: 'active',
+    rationale: input.rationale ?? draft.rationale,
+    // Nobody is known to have done it this way.
+    status: turns.length > 0 ? 'active' : 'draft',
     source_session_id: input.sessionId,
     source_working_memory_id: input.sourceWorkingMemoryId ?? null,
   });
+
+  await noteLines(adapter, {
+    scope,
+    out: { kind: 'playbook', id: playbook.id },
+    text: playbook.instructions,
+    turns,
+    voiceOf,
+  });
+  return playbook;
+}
+
+export function requireOwn(playbook: Playbook | null, scope: MemoryScope, id: number) {
+  if (!playbook) throw new ResourceNotFoundError(`Playbook ${id} not found`);
+  if (!matchesScope(playbook, scope)) {
+    throw new ScopeMismatchError(`Playbook ${id} does not belong to the requested scope`);
+  }
+  return playbook;
 }
 
 /**
  * Revises a playbook by storing the old instructions as a revision
- * and updating the playbook with new instructions.
+ * and updating the playbook with new instructions. The text it has already is no revision.
  */
 export async function revisePlaybook(
   adapter: AsyncStorageAdapter,
   scope: MemoryScope,
-  playbookId: number,
-  newInstructions: string,
-  revisionReason: string,
+  id: number,
+  instructions: string,
+  reason: string,
   sourceSessionId?: string | null,
-): Promise<{ playbook: Playbook; revision: PlaybookRevision }> {
-  // Use native sync adapter transaction for true rollback when available (SQLite)
-  const syncAdapter = getNativeSyncAdapter(adapter);
-  if (syncAdapter) {
-    return syncAdapter.transaction(() => {
-      const existing = syncAdapter.getPlaybookById(playbookId);
-      if (!existing) {
-        throw new ResourceNotFoundError(`Playbook ${playbookId} not found`);
-      }
-      const norm = normalizeScope(scope);
+  redact: Redact = (text) => text,
+): Promise<{ playbook: Playbook; revision: PlaybookRevision | null }> {
+  instructions = redact(instructions);
+  function* revising(store: StorageAdapter | AsyncStorageAdapter) {
+    const read = () => call(store.getPlaybookById(id));
+    const existing = requireOwn(yield* read(), scope, id);
+    if (existing.instructions === instructions)
+      return { playbook: existing, revision: null };
+    const stored = {
+      ...scope,
+      playbook_id: id,
+      instructions: redact(existing.instructions),
+      revision_reason: redact(reason),
+      source_session_id: sourceSessionId ?? null,
+    };
+    const revision = yield* call(store.insertPlaybookRevision(stored));
+    // Without a native transaction, this write waited for any other revision, which may have
+    // replaced the text just stored.
+    if (store === adapter) {
+      const current = yield* read();
       if (
-        existing.tenant_id !== norm.tenant_id ||
-        existing.system_id !== norm.system_id ||
-        existing.workspace_id !== norm.workspace_id ||
-        existing.collaboration_id !== norm.collaboration_id ||
-        existing.scope_id !== norm.scope_id
+        current?.revision_count !== existing.revision_count + 1 ||
+        current.instructions !== existing.instructions
       ) {
-        throw new ScopeMismatchError(`Playbook ${playbookId} does not belong to the requested scope`);
+        throw new ConflictError(`Playbook ${id} was revised at the same time`);
       }
-      const revision = syncAdapter.insertPlaybookRevision({
-        ...scope,
-        playbook_id: playbookId,
-        instructions: existing.instructions,
-        revision_reason: revisionReason,
-        source_session_id: sourceSessionId ?? null,
-      });
-      const updated = syncAdapter.updatePlaybook(playbookId, {
-        instructions: newInstructions,
-      });
-      if (!updated) {
-        throw new ConflictError(`Failed to update playbook ${playbookId}`);
-      }
-      return { playbook: updated, revision };
-    });
+    }
+    const playbook = yield* call(store.updatePlaybook(id, { instructions }));
+    if (!playbook)
+      throw new ConflictError(`Failed to update playbook ${id}`);
+    return { playbook, revision };
   }
 
-  // Async path for Postgres and other async adapters
-  return adapter.transaction(async () => {
-    const existing = await adapter.getPlaybookById(playbookId);
-    if (!existing) {
-      throw new ResourceNotFoundError(`Playbook ${playbookId} not found`);
+  // Use native sync adapter transaction for true rollback when available (SQLite)
+  const native = getNativeSyncAdapter(adapter);
+  if (native) return native.transaction(() => now(revising(native)));
+  for (let retries = 3; ; retries -= 1) {
+    try {
+      return await inTransaction(adapter, () => later(revising(adapter)));
+    } catch (error) {
+      if (!(error instanceof ConflictError) || retries === 0) throw error;
     }
-
-    // Scope safety: verify the playbook belongs to the caller's scope
-    const norm = normalizeScope(scope);
-    if (
-      existing.tenant_id !== norm.tenant_id ||
-      existing.system_id !== norm.system_id ||
-      existing.workspace_id !== norm.workspace_id ||
-      existing.collaboration_id !== norm.collaboration_id ||
-      existing.scope_id !== norm.scope_id
-    ) {
-      throw new ScopeMismatchError(`Playbook ${playbookId} does not belong to the requested scope`);
-    }
-
-    // Store current instructions as a revision
-    const revision = await adapter.insertPlaybookRevision({
-      ...scope,
-      playbook_id: playbookId,
-      instructions: existing.instructions,
-      revision_reason: revisionReason,
-      source_session_id: sourceSessionId ?? null,
-    });
-
-    // Update playbook with new instructions
-    const updated = await adapter.updatePlaybook(playbookId, {
-      instructions: newInstructions,
-    });
-
-    if (!updated) {
-      throw new ConflictError(`Failed to update playbook ${playbookId}`);
-    }
-
-    return { playbook: updated, revision };
-  });
+  }
 }
 
 /**

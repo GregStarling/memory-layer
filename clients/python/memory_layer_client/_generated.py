@@ -34,19 +34,27 @@ from .models import (
     Association,
     AssociationGraph,
     AuditListResponse,
+    BeliefInterval,
+    BisectResult,
+    Blame,
+    BranchReport,
     ChangeListResponse,
     CognitiveSearchResult,
     CompactResponse,
     CompactionLogListResponse,
     ContextResponse,
     CoreMemoryBundle,
+    Correction,
+    CorrectionReport,
     CreatedResource,
     CurationSummary,
+    Dependents,
     DerivedOutput,
     DiscoveryReport,
     DueReverificationResponse,
     EpisodeSearchResponse,
     EpisodeSummary,
+    Explanation,
     ExportBundleResult,
     FactsAtResult,
     GraphReport,
@@ -63,18 +71,23 @@ from .models import (
     Playbook,
     PlaybookSearchHit,
     Profile,
+    ProposalPage,
+    Ref,
     ReflectResult,
     RefreshResult,
+    ReplayReport,
     ReverificationResponse,
     RevisePlaybookResult,
     SearchResponse,
     SessionSnapshot,
+    SmallestChange,
     StoredExchange,
     StoredTurn,
     TemporalDiffResponse,
     TemporalEventLogResponse,
     TemporalStateResponse,
     TrustAssessmentResponse,
+    VerifyReport,
     WorkClaim,
     WorkClaimListResponse,
 )
@@ -1413,6 +1426,267 @@ class MemoryClient(_SyncClientBase):
         )
         return RefreshResult.from_dict(payload)
 
+    def why(
+        self,
+        ref: Ref,
+        *,
+        at_event: Optional[str] = None,
+        at_time: Optional[int] = None,
+        max_sets: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Explanation:
+        params: dict[str, Any] = {"at_event": at_event, "at_time": at_time, "max_sets": max_sets}
+        payload = self._request(
+            "GET",
+            _append_query_params(f"/v1/beliefs/{ref.kind}/{ref.id}/why", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Explanation.from_dict(payload)
+
+    def when(
+        self,
+        ref: Ref,
+        *,
+        scope: Optional[MemoryScope] = None,
+    ) -> list[BeliefInterval]:
+        payload = self._request(
+            "GET",
+            f"/v1/beliefs/{ref.kind}/{ref.id}/when",
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return [BeliefInterval.from_dict(i) for i in payload["intervals"]]
+
+    def blame(
+        self,
+        ref: Ref,
+        *,
+        at_event: Optional[str] = None,
+        at_time: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Blame:
+        params: dict[str, Any] = {"at_event": at_event, "at_time": at_time}
+        payload = self._request(
+            "GET",
+            _append_query_params(f"/v1/beliefs/{ref.kind}/{ref.id}/blame", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Blame.from_dict(payload)
+
+    def dependents(
+        self,
+        ref: Optional[Ref] = None,
+        *,
+        origin: Optional[str] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Dependents:
+        params: dict[str, Any] = {**(ref.to_dict() if ref else {}), "origin": origin}
+        payload = self._request(
+            "GET",
+            _append_query_params("/v1/beliefs/dependents", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Dependents.from_dict(payload)
+
+    def correct(
+        self,
+        ref: Ref,
+        kind: str,
+        reason: str,
+        *,
+        to: Optional[str] = None,
+        since: Optional[int] = None,
+        reach: Optional[str] = None,
+        dry_run: bool = False,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = Correction(ref, kind, reason, to, since, reach).to_dict()
+        body["dryRun"] = dry_run
+        payload = self._request(
+            "POST",
+            "/v1/beliefs/correct",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    def forget(
+        self,
+        ref: Ref,
+        reason: str,
+        *,
+        reach: Optional[str] = None,
+        dry_run: bool = False,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body: dict[str, Any] = {"ref": ref.to_dict(), "reason": reason, "dryRun": dry_run}
+        if reach is not None:
+            body["reach"] = reach
+        payload = self._request(
+            "POST",
+            "/v1/beliefs/forget",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    def confirm_ruling(
+        self,
+        ruling_id: int,
+        reason: str,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = {"reason": reason}
+        payload = self._request(
+            "POST",
+            f"/v1/beliefs/rulings/{ruling_id}/confirm",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    def restore_ruling(
+        self,
+        ruling_id: int,
+        reason: str,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = {"reason": reason}
+        payload = self._request(
+            "POST",
+            f"/v1/beliefs/rulings/{ruling_id}/restore",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    def list_proposals(
+        self,
+        limit: Optional[int] = None,
+        cursor: Optional[int] = None,
+        *,
+        scope: Optional[MemoryScope] = None,
+    ) -> ProposalPage:
+        params: dict[str, Any] = {"limit": limit, "cursor": cursor}
+        payload = self._request(
+            "GET",
+            _append_query_params("/v1/beliefs/proposals", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return ProposalPage.from_dict(payload)
+
+    def branch(
+        self,
+        changes: list[Correction],
+        *,
+        at: Optional[dict[str, Any]] = None,
+        question: Optional[str] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> BranchReport:
+        body: dict[str, Any] = {"changes": [change.to_dict() for change in changes]}
+        if at is not None:
+            body["at"] = at
+        if question is not None:
+            body["question"] = question
+        payload = self._request(
+            "POST",
+            "/v1/beliefs/branch",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return BranchReport.from_dict(payload)
+
+    def replay(
+        self,
+        *,
+        without: Optional[list[Ref]] = None,
+        from_cut: Optional[dict[str, Any]] = None,
+        to_cut: Optional[dict[str, Any]] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> ReplayReport:
+        body: dict[str, Any] = {}
+        if without is not None:
+            body["without"] = [ref.to_dict() for ref in without]
+        if from_cut is not None:
+            body["from"] = from_cut
+        if to_cut is not None:
+            body["to"] = to_cut
+        payload = self._request(
+            "POST",
+            "/v1/beliefs/replay",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return ReplayReport.from_dict(payload)
+
+    def bisect(
+        self,
+        question: str,
+        shows: str,
+        *,
+        good: Optional[dict[str, Any]] = None,
+        bad: Optional[dict[str, Any]] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> BisectResult:
+        body: dict[str, Any] = {"question": question, "shows": shows}
+        if good is not None:
+            body["good"] = good
+        if bad is not None:
+            body["bad"] = bad
+        payload = self._request(
+            "POST",
+            "/v1/beliefs/bisect",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return BisectResult.from_dict(payload)
+
+    def smallest_change(
+        self,
+        ref: Ref,
+        *,
+        max_tests: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> SmallestChange:
+        body: dict[str, Any] = {"ref": ref.to_dict()}
+        if max_tests is not None:
+            body["maxTests"] = max_tests
+        payload = self._request(
+            "POST",
+            "/v1/beliefs/smallest-change",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return SmallestChange.from_dict(payload)
+
+    def verify_beliefs(
+        self,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> VerifyReport:
+        payload = self._request(
+            "GET",
+            "/v1/beliefs/verify",
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return VerifyReport.from_dict(payload)
+
 
 class AsyncMemoryClient(_AsyncClientBase):
     """Typed asynchronous client for the memory-layer HTTP API."""
@@ -2745,3 +3019,264 @@ class AsyncMemoryClient(_AsyncClientBase):
             headers=_scope_headers(scope, self.default_scope),
         )
         return RefreshResult.from_dict(payload)
+
+    async def why(
+        self,
+        ref: Ref,
+        *,
+        at_event: Optional[str] = None,
+        at_time: Optional[int] = None,
+        max_sets: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Explanation:
+        params: dict[str, Any] = {"at_event": at_event, "at_time": at_time, "max_sets": max_sets}
+        payload = await self._request(
+            "GET",
+            _append_query_params(f"/v1/beliefs/{ref.kind}/{ref.id}/why", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Explanation.from_dict(payload)
+
+    async def when(
+        self,
+        ref: Ref,
+        *,
+        scope: Optional[MemoryScope] = None,
+    ) -> list[BeliefInterval]:
+        payload = await self._request(
+            "GET",
+            f"/v1/beliefs/{ref.kind}/{ref.id}/when",
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return [BeliefInterval.from_dict(i) for i in payload["intervals"]]
+
+    async def blame(
+        self,
+        ref: Ref,
+        *,
+        at_event: Optional[str] = None,
+        at_time: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Blame:
+        params: dict[str, Any] = {"at_event": at_event, "at_time": at_time}
+        payload = await self._request(
+            "GET",
+            _append_query_params(f"/v1/beliefs/{ref.kind}/{ref.id}/blame", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Blame.from_dict(payload)
+
+    async def dependents(
+        self,
+        ref: Optional[Ref] = None,
+        *,
+        origin: Optional[str] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Dependents:
+        params: dict[str, Any] = {**(ref.to_dict() if ref else {}), "origin": origin}
+        payload = await self._request(
+            "GET",
+            _append_query_params("/v1/beliefs/dependents", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Dependents.from_dict(payload)
+
+    async def correct(
+        self,
+        ref: Ref,
+        kind: str,
+        reason: str,
+        *,
+        to: Optional[str] = None,
+        since: Optional[int] = None,
+        reach: Optional[str] = None,
+        dry_run: bool = False,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = Correction(ref, kind, reason, to, since, reach).to_dict()
+        body["dryRun"] = dry_run
+        payload = await self._request(
+            "POST",
+            "/v1/beliefs/correct",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    async def forget(
+        self,
+        ref: Ref,
+        reason: str,
+        *,
+        reach: Optional[str] = None,
+        dry_run: bool = False,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body: dict[str, Any] = {"ref": ref.to_dict(), "reason": reason, "dryRun": dry_run}
+        if reach is not None:
+            body["reach"] = reach
+        payload = await self._request(
+            "POST",
+            "/v1/beliefs/forget",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    async def confirm_ruling(
+        self,
+        ruling_id: int,
+        reason: str,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = {"reason": reason}
+        payload = await self._request(
+            "POST",
+            f"/v1/beliefs/rulings/{ruling_id}/confirm",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    async def restore_ruling(
+        self,
+        ruling_id: int,
+        reason: str,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = {"reason": reason}
+        payload = await self._request(
+            "POST",
+            f"/v1/beliefs/rulings/{ruling_id}/restore",
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)
+
+    async def list_proposals(
+        self,
+        limit: Optional[int] = None,
+        cursor: Optional[int] = None,
+        *,
+        scope: Optional[MemoryScope] = None,
+    ) -> ProposalPage:
+        params: dict[str, Any] = {"limit": limit, "cursor": cursor}
+        payload = await self._request(
+            "GET",
+            _append_query_params("/v1/beliefs/proposals", params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return ProposalPage.from_dict(payload)
+
+    async def branch(
+        self,
+        changes: list[Correction],
+        *,
+        at: Optional[dict[str, Any]] = None,
+        question: Optional[str] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> BranchReport:
+        body: dict[str, Any] = {"changes": [change.to_dict() for change in changes]}
+        if at is not None:
+            body["at"] = at
+        if question is not None:
+            body["question"] = question
+        payload = await self._request(
+            "POST",
+            "/v1/beliefs/branch",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return BranchReport.from_dict(payload)
+
+    async def replay(
+        self,
+        *,
+        without: Optional[list[Ref]] = None,
+        from_cut: Optional[dict[str, Any]] = None,
+        to_cut: Optional[dict[str, Any]] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> ReplayReport:
+        body: dict[str, Any] = {}
+        if without is not None:
+            body["without"] = [ref.to_dict() for ref in without]
+        if from_cut is not None:
+            body["from"] = from_cut
+        if to_cut is not None:
+            body["to"] = to_cut
+        payload = await self._request(
+            "POST",
+            "/v1/beliefs/replay",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return ReplayReport.from_dict(payload)
+
+    async def bisect(
+        self,
+        question: str,
+        shows: str,
+        *,
+        good: Optional[dict[str, Any]] = None,
+        bad: Optional[dict[str, Any]] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> BisectResult:
+        body: dict[str, Any] = {"question": question, "shows": shows}
+        if good is not None:
+            body["good"] = good
+        if bad is not None:
+            body["bad"] = bad
+        payload = await self._request(
+            "POST",
+            "/v1/beliefs/bisect",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return BisectResult.from_dict(payload)
+
+    async def smallest_change(
+        self,
+        ref: Ref,
+        *,
+        max_tests: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> SmallestChange:
+        body: dict[str, Any] = {"ref": ref.to_dict()}
+        if max_tests is not None:
+            body["maxTests"] = max_tests
+        payload = await self._request(
+            "POST",
+            "/v1/beliefs/smallest-change",
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return SmallestChange.from_dict(payload)
+
+    async def verify_beliefs(
+        self,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> VerifyReport:
+        payload = await self._request(
+            "GET",
+            "/v1/beliefs/verify",
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return VerifyReport.from_dict(payload)

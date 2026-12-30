@@ -7,11 +7,11 @@ import type {
 } from '../contracts/graph-report.js';
 import { GRAPH_REPORT_DEFAULTS } from '../contracts/graph-report.js';
 import { ValidationError } from '../contracts/errors.js';
-import type { KnowledgeMemory } from '../contracts/types.js';
 import { discover } from './discover.js';
 import { lintKnowledge } from './knowledge-lint.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
-import { computeClusters, formatClustersAsSection } from './cluster.js';
+import { computeClusters, formatClustersAsSection, truncate } from './cluster.js';
+import { nowSeconds } from './validation.js';
 
 const SECTION_LIMITS = {
   surprises: 5,
@@ -51,207 +51,145 @@ export async function getGraphReport(
     ? new Set(options.includeSections)
     : new Set<string>(SECTION_NAMES);
 
-  let knowledge = adapter.getActiveKnowledgeMemory(scope);
-  if (options.filterByTags && options.filterByTags.length > 0) {
-    const tagFilter = options.filterByTags;
-    knowledge = knowledge.filter((km) =>
-      tagFilter.some((tag) => km.tags.includes(tag)),
-    );
-  }
-  const knowledgeIds = new Set(knowledge.map((k) => k.id));
+  const standing = adapter.getActiveKnowledgeMemory(scope);
   const allAssociations = adapter.listAssociations(scope);
+  const tags = options.filterByTags ?? [];
+  const knowledge = standing.filter(
+    (fact) => tags.length === 0 || tags.some((tag) => fact.tags.includes(tag)),
+  );
+  const facts = new Map(knowledge.map((fact) => [fact.id, fact]));
+  const isShown = (kind: string, id: number): boolean =>
+    tags.length === 0 || kind !== 'knowledge' || facts.has(id);
   // When tag-filtered, only include associations where both ends are in the filtered set
-  const associations = options.filterByTags && options.filterByTags.length > 0
-    ? allAssociations.filter((a) =>
-        (a.source_kind !== 'knowledge' || knowledgeIds.has(a.source_id)) &&
-        (a.target_kind !== 'knowledge' || knowledgeIds.has(a.target_id)),
-      )
-    : allAssociations;
-  const now = Math.floor(Date.now() / 1000);
+  const associations = allAssociations.filter(
+    (edge) =>
+      isShown(edge.source_kind, edge.source_id) && isShown(edge.target_kind, edge.target_id),
+  );
+  const now = nowSeconds();
 
   const sections: GraphReportSection[] = [];
+  const add = (title: string, priority: number, lines: string[]): void => {
+    if (lines.length > 0) sections.push({ title, content: lines.join('\n'), priority });
+  };
 
-  // 1. Top 5 discover surprises
   if (include.has('surprises')) {
-    // Request extra results to account for post-filtering by tags
-    const discoverLimit = options.filterByTags?.length
-      ? SECTION_LIMITS.surprises * 3
-      : SECTION_LIMITS.surprises;
-    let rawReport = await discover(adapter, scope, { maxResults: discoverLimit });
-    // When tag-filtered, only keep surprises whose endpoints are in the filtered set
-    if (options.filterByTags?.length) {
-      rawReport = {
-        ...rawReport,
-        surprises: rawReport.surprises
-          .filter((s) => {
-            const srcId = parseKnowledgeNodeId(s.sourceId);
-            const tgtId = parseKnowledgeNodeId(s.targetId);
-            return (srcId == null || knowledgeIds.has(srcId)) && (tgtId == null || knowledgeIds.has(tgtId));
-          })
-          .slice(0, SECTION_LIMITS.surprises),
-      };
-    }
-    const report = rawReport;
-    if (report.surprises.length > 0) {
-      const lines = report.surprises.map(
+    // Some of the results may have to go because of their tags.
+    const maxResults = SECTION_LIMITS.surprises * (tags.length > 0 ? 3 : 1);
+    const { surprises } = await discover(
+      adapter,
+      scope,
+      { maxResults },
+      { knowledge: standing, associations: allAssociations },
+    );
+    const isShownNode = (node: string): boolean => {
+      const [kind, id] = node.split(':');
+      return isShown(kind, Number(id));
+    };
+    const shown = surprises
+      .filter((s) => isShownNode(s.sourceId) && isShownNode(s.targetId))
+      .slice(0, SECTION_LIMITS.surprises)
+      .map(
         (s, i) => `${i + 1}. **${s.bridgeType}** (score ${s.score.toFixed(2)}): ${s.explanation}`,
       );
-      sections.push({
-        title: 'Surprising Connections',
-        content: lines.join('\n'),
-        priority: 1,
-      });
-    }
+    add('Surprising Connections', 1, shown);
   }
 
-  // 2. Top 5 lint issues
   if (include.has('issues')) {
-    const asyncAdapter = wrapSyncAdapter(adapter);
-    const lintReport = await lintKnowledge(asyncAdapter, scope, {
-      maxIssues: SECTION_LIMITS.issues,
-      filterByTags: options.filterByTags,
-    });
-    if (lintReport.issues.length > 0) {
-      const lines = lintReport.issues.map(
-        (issue, i) => `${i + 1}. [${issue.severity}] **${issue.category}**: ${issue.message}`,
-      );
-      sections.push({
-        title: 'Knowledge Issues',
-        content: lines.join('\n'),
-        priority: 2,
-      });
-    }
+    const { issues } = await lintKnowledge(
+      wrapSyncAdapter(adapter),
+      scope,
+      { maxIssues: SECTION_LIMITS.issues },
+      undefined,
+      { knowledge, associations: allAssociations },
+    );
+    const lines = issues.map(
+      (issue, i) => `${i + 1}. [${issue.severity}] **${issue.category}**: ${issue.message}`,
+    );
+    add('Knowledge Issues', 2, lines);
   }
 
-  // 3. Top 10 high-degree knowledge facts
   if (include.has('high_degree')) {
     const degree = new Map<number, number>();
-    for (const assoc of associations) {
-      if (assoc.source_kind === 'knowledge') {
-        degree.set(assoc.source_id, (degree.get(assoc.source_id) ?? 0) + 1);
-      }
-      if (assoc.target_kind === 'knowledge') {
-        degree.set(assoc.target_id, (degree.get(assoc.target_id) ?? 0) + 1);
-      }
+    const count = (kind: string, id: number): void => {
+      if (kind === 'knowledge') degree.set(id, (degree.get(id) ?? 0) + 1);
+    };
+    for (const edge of associations) {
+      count(edge.source_kind, edge.source_id);
+      count(edge.target_kind, edge.target_id);
     }
-
-    const knowledgeById = new Map(knowledge.map((k) => [k.id, k]));
-    const ranked = [...degree.entries()]
-      .filter(([id]) => knowledgeById.has(id))
+    const lines = [...degree]
+      .filter(([id]) => facts.has(id))
       .sort((a, b) => b[1] - a[1])
-      .slice(0, SECTION_LIMITS.highDegree);
-
-    if (ranked.length > 0) {
-      const lines = ranked.map(([id, deg]) => {
-        const k = knowledgeById.get(id)!;
-        return `- **${truncate(k.fact, 80)}** (${deg} connections, ${k.knowledge_class})`;
+      .slice(0, SECTION_LIMITS.highDegree)
+      .map(([id, connections]) => {
+        const { fact, knowledge_class: held } = facts.get(id)!;
+        return `- **${truncate(fact, 80)}** (${connections} connections, ${held})`;
       });
-      sections.push({
-        title: 'High-Degree Facts',
-        content: lines.join('\n'),
-        priority: 3,
-      });
-    }
+    add('High-Degree Facts', 3, lines);
   }
 
-  // 4. Knowledge gaps — low-evidence trusted facts
+  // Trusted facts with little evidence
   if (include.has('gaps')) {
-    const gaps = knowledge
+    const lines = knowledge
       .filter((k) => k.knowledge_state === 'trusted' && k.evidence_count <= 1)
       .sort((a, b) => a.trust_score - b.trust_score)
-      .slice(0, 5);
-
-    if (gaps.length > 0) {
-      const lines = gaps.map(
-        (k) => `- ${truncate(k.fact, 80)} (trust ${k.trust_score.toFixed(2)}, evidence: ${k.evidence_count})`,
+      .slice(0, 5)
+      .map(
+        (k) =>
+          `- ${truncate(k.fact, 80)} (trust ${k.trust_score.toFixed(2)}, evidence: ${k.evidence_count})`,
       );
-      sections.push({
-        title: 'Knowledge Gaps',
-        content: lines.join('\n'),
-        priority: 4,
-      });
-    }
+    add('Knowledge Gaps', 4, lines);
   }
 
-  // 5. Active contradictions
   if (include.has('contradictions')) {
-    const contradictions = associations.filter(
-      (a) => a.association_type === 'contradicts' && a.source_kind === 'knowledge' && a.target_kind === 'knowledge',
-    );
-    const knowledgeById = new Map(knowledge.map((k) => [k.id, k]));
-
-    if (contradictions.length > 0) {
-      const lines = contradictions.slice(0, 5).map((a) => {
-        const src = knowledgeById.get(a.source_id);
-        const tgt = knowledgeById.get(a.target_id);
-        const srcLabel = src ? truncate(src.fact, 50) : `knowledge:${a.source_id}`;
-        const tgtLabel = tgt ? truncate(tgt.fact, 50) : `knowledge:${a.target_id}`;
-        return `- "${srcLabel}" ↔ "${tgtLabel}"`;
-      });
-      sections.push({
-        title: 'Active Contradictions',
-        content: lines.join('\n'),
-        priority: 5,
-      });
-    }
-  }
-
-  // 6. Recent changes (last 24h)
-  if (include.has('changes')) {
-    const oneDayAgo = now - 86_400;
-    const recent = knowledge
-      .filter((k) => k.created_at >= oneDayAgo)
-      .sort((a, b) => b.created_at - a.created_at)
-      .slice(0, 5);
-
-    if (recent.length > 0) {
-      const lines = recent.map(
-        (k) => `- [${k.knowledge_state}] ${truncate(k.fact, 80)}`,
-      );
-      sections.push({
-        title: 'Recent Changes',
-        content: lines.join('\n'),
-        priority: 6,
-      });
-    }
-  }
-
-  // 7. Soon-to-expire temporal facts (within 7 days)
-  if (include.has('expiring')) {
-    const sevenDaysOut = now + 7 * 86_400;
-    const expiring = knowledge
-      .filter((k): k is KnowledgeMemory & { valid_until: number } =>
-        k.valid_until != null && k.valid_until > now && k.valid_until <= sevenDaysOut,
+    const label = (id: number): string => truncate(facts.get(id)?.fact ?? `knowledge:${id}`, 50);
+    const lines = associations
+      .filter(
+        (edge) =>
+          edge.association_type === 'contradicts' &&
+          edge.source_kind === 'knowledge' &&
+          edge.target_kind === 'knowledge',
       )
-      .sort((a, b) => a.valid_until - b.valid_until)
-      .slice(0, 5);
-
-    if (expiring.length > 0) {
-      const lines = expiring.map((k) => {
-        const daysLeft = Math.ceil((k.valid_until - now) / 86_400);
-        return `- ${truncate(k.fact, 80)} (expires in ${daysLeft}d)`;
-      });
-      sections.push({
-        title: 'Expiring Soon',
-        content: lines.join('\n'),
-        priority: 7,
-      });
-    }
+      .slice(0, 5)
+      .map((edge) => `- "${label(edge.source_id)}" ↔ "${label(edge.target_id)}"`);
+    add('Active Contradictions', 5, lines);
   }
 
-  // 8. Knowledge clusters (optional)
+  if (include.has('changes')) {
+    const lines = knowledge
+      .filter((k) => k.created_at >= now - 86_400)
+      .sort((a, b) => b.created_at - a.created_at)
+      .slice(0, 5)
+      .map((k) => `- [${k.knowledge_state}] ${truncate(k.fact, 80)}`);
+    add('Recent Changes', 6, lines);
+  }
+
+  if (include.has('expiring')) {
+    const lines = knowledge
+      .flatMap(({ fact, valid_until: until }) =>
+        until != null && until > now && until <= now + 7 * 86_400 ? [{ fact, until }] : [],
+      )
+      .sort((a, b) => a.until - b.until)
+      .slice(0, 5)
+      .map(
+        ({ fact, until }) =>
+          `- ${truncate(fact, 80)} (expires in ${Math.ceil((until - now) / 86_400)}d)`,
+      );
+    add('Expiring Soon', 7, lines);
+  }
+
   if (include.has('clusters')) {
-    const clusterResult = computeClusters(knowledge, associations);
-    const clusterSection = formatClustersAsSection(clusterResult);
-    if (clusterSection) {
-      sections.push(clusterSection);
-    }
+    const section = formatClustersAsSection(computeClusters(knowledge, associations));
+    if (section) sections.push(section);
   }
 
   // Enforce token budget by trimming sections from lowest priority
   const trimmed = enforceTokenBudget(sections, tokenBudget);
 
-  const tokenEstimate = trimmed.reduce((sum, s) => sum + estimateTokens(s.content) + estimateTokens(s.title), 0);
+  const tokenEstimate = trimmed.reduce(
+    (sum, s) => sum + estimateTokens(s.content) + estimateTokens(s.title),
+    0,
+  );
 
   return {
     sections: trimmed,
@@ -260,54 +198,25 @@ export async function getGraphReport(
   };
 }
 
-function truncate(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  return text.slice(0, maxLen - 3) + '...';
-}
-
-function parseKnowledgeNodeId(value: string): number | null {
-  if (!value.startsWith('knowledge:')) return null;
-  const rawId = value.slice('knowledge:'.length);
-  if (!/^\d+$/.test(rawId)) return null;
-  const parsed = Number(rawId);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
 function estimateTokens(text: string): number {
   // Rough estimate: ~4 chars per token
   return Math.ceil(text.length / 4);
 }
 
-function enforceTokenBudget(
-  sections: GraphReportSection[],
-  budget: number,
-): GraphReportSection[] {
-  // Sort by priority (lower = higher priority)
-  const sorted = [...sections].sort((a, b) => a.priority - b.priority);
+function enforceTokenBudget(sections: GraphReportSection[], budget: number): GraphReportSection[] {
   const result: GraphReportSection[] = [];
-  let used = 0;
-
-  for (const section of sorted) {
-    const cost = estimateTokens(section.content) + estimateTokens(section.title);
-    if (used + cost <= budget) {
-      result.push(section);
-      used += cost;
-    } else {
-      // Try to fit a truncated version within the remaining budget
-      const titleCost = estimateTokens(section.title);
-      const remainingTokens = budget - used - titleCost;
-      if (remainingTokens > 10) {
-        const maxChars = remainingTokens * 4;
-        const truncatedContent = section.content.slice(0, maxChars);
-        const truncatedCost = estimateTokens(truncatedContent) + titleCost;
-        if (used + truncatedCost <= budget) {
-          result.push({ ...section, content: truncatedContent });
-          used += truncatedCost;
-        }
-      }
+  let left = budget;
+  // A lower number comes first.
+  for (const section of [...sections].sort((a, b) => a.priority - b.priority)) {
+    const title = estimateTokens(section.title);
+    const cost = title + estimateTokens(section.content);
+    if (cost > left) {
+      const content = section.content.slice(0, (left - title) * 4);
+      if (left - title > 10) result.push({ ...section, content });
       break;
     }
+    result.push(section);
+    left -= cost;
   }
-
   return result;
 }

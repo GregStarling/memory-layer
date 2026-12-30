@@ -46,31 +46,30 @@ export function createCachedEmbeddingGenerator(
 ): EmbeddingGenerator {
   const cache = new Map<string, EmbeddingVector>();
 
-  function touch(text: string, vector: EmbeddingVector): void {
-    cache.delete(text);
-    cache.set(text, vector);
-    while (cache.size > maxEntries) {
-      const oldestKey = cache.keys().next().value;
-      if (!oldestKey) break;
-      cache.delete(oldestKey);
-    }
-  }
-
   return async (texts: string[]): Promise<EmbeddingVector[]> => {
-    const missing = Array.from(new Set(texts.filter((text) => !cache.has(text))));
-    if (missing.length > 0) {
-      const generated = await generator(missing);
+    // Keep this request's hits even if other calls evict them while generation is in flight.
+    const batch = new Map<string, EmbeddingVector>();
+    const missing: string[] = [];
+    for (const text of new Set(texts)) {
+      const hit = cache.get(text);
+      if (hit) batch.set(text, hit);
+      else missing.push(text);
+    }
+    if (missing.length) {
+      const vectors = await generator(missing);
       missing.forEach((text, index) => {
-        const vector = generated[index];
-        if (!vector) return;
-        touch(text, vector);
+        if (!vectors[index])
+          throw new Error('Embedding generator returned an incomplete batch');
+        batch.set(text, vectors[index]);
       });
     }
-
     return texts.map((text) => {
-      const vector = cache.get(text);
-      if (!vector) return new Float32Array();
-      touch(text, vector);
+      const vector = batch.get(text)!;
+      if (maxEntries > 0) {
+        cache.delete(text);
+        cache.set(text, vector);
+        if (cache.size > maxEntries) cache.delete(cache.keys().next().value!);
+      }
       return vector;
     });
   };

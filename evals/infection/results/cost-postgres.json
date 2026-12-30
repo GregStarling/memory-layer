@@ -1,0 +1,113 @@
+{
+  "part": "cost",
+  "store": "postgres",
+  "seed": 4,
+  "seconds": 564,
+  "machine": {
+    "node": "v22.22.3",
+    "cores": 8,
+    "load": 55.9
+  },
+  "costs": [
+    {
+      "background": 1000,
+      "infected": {
+        "fact": 2785,
+        "turn": 58,
+        "summary": 37,
+        "playbook": 34,
+        "work_item": 40,
+        "handoff": 24,
+        "association": 1861
+      },
+      "correction": {
+        "status": "applied",
+        "ms": 1222,
+        "requests": 41,
+        "rows": 2741,
+        "inside": {
+          "statements": 63,
+          "rows": 4212
+        },
+        "changed": 64,
+        "withdrawn": 0,
+        "hidden": 63,
+        "labelled": 0,
+        "survived": 0,
+        "restored": 0,
+        "alsoSaid": 0,
+        "review": 0,
+        "lookalikes": 46,
+        "sameOrigin": 0,
+        "leftTheStore": 0,
+        "notReproducible": 0,
+        "unseen": {
+          "changed": 445,
+          "withdrawn": 0,
+          "survived": 0,
+          "lookalikes": 0
+        }
+      }
+    },
+    {
+      "background": 100000,
+      "infected": {
+        "fact": 2785,
+        "turn": 58,
+        "summary": 37,
+        "playbook": 34,
+        "work_item": 40,
+        "handoff": 24,
+        "association": 1861
+      },
+      "correction": {
+        "status": "applied",
+        "ms": 14835,
+        "requests": 41,
+        "rows": 2741,
+        "inside": {
+          "statements": 63,
+          "rows": 4212
+        },
+        "changed": 64,
+        "withdrawn": 0,
+        "hidden": 63,
+        "labelled": 0,
+        "survived": 0,
+        "restored": 0,
+        "alsoSaid": 0,
+        "review": 0,
+        "lookalikes": 46,
+        "sameOrigin": 0,
+        "leftTheStore": 0,
+        "notReproducible": 0,
+        "unseen": {
+          "changed": 445,
+          "withdrawn": 0,
+          "survived": 0,
+          "lookalikes": 0
+        }
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "requests, 100,000 unrelated facts against 1,000",
+      "value": 1,
+      "most": 1.2,
+      "met": true
+    },
+    {
+      "name": "rows read, 100,000 unrelated facts against 1,000",
+      "value": 1,
+      "most": 1.2,
+      "met": true
+    },
+    {
+      "name": "statements, 100,000 unrelated facts against 1,000",
+      "value": 1,
+      "most": 1.2,
+      "met": true
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import type { MemoryScope, ScopeLevel } from '../contracts/identity.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import type { KnowledgeClass, KnowledgeMemory } from '../contracts/types.js';
+import type { KnowledgeClass, KnowledgeMemory, KnowledgeState } from '../contracts/types.js';
 import type {
   Profile,
   ProfileEntry,
@@ -8,10 +8,23 @@ import type {
   ProfileSection,
   ProfileView,
 } from '../contracts/profile.js';
+import { groupBy } from './cluster.js';
+import { nowSeconds } from './validation.js';
 
 const COMMUNICATION_KEYWORD_PATTERNS = [
-  'tone', 'voice', 'format', 'style', 'language', 'verbose', 'terse',
-  'concise', 'emoji', 'markdown', 'response', 'communicate', 'explain',
+  'tone',
+  'voice',
+  'format',
+  'style',
+  'language',
+  'verbose',
+  'terse',
+  'concise',
+  'emoji',
+  'markdown',
+  'response',
+  'communicate',
+  'explain',
 ].map((kw) => new RegExp(`\\b${kw}\\b`, 'i'));
 
 const ALL_SECTIONS: ProfileSection[] = [
@@ -22,16 +35,11 @@ const ALL_SECTIONS: ProfileSection[] = [
   'workflows',
 ];
 
-function viewToScopeLevel(view: ProfileView): ScopeLevel {
-  switch (view) {
-    case 'user':
-      return 'scope';
-    case 'operator':
-      return 'system';
-    case 'workspace':
-      return 'workspace';
-  }
-}
+const LEVELS: Record<ProfileView, ScopeLevel> = {
+  user: 'scope',
+  operator: 'system',
+  workspace: 'workspace',
+};
 
 export function classifyProfileSection(
   knowledgeClass: KnowledgeClass,
@@ -64,54 +72,46 @@ function knowledgeToEntry(km: KnowledgeMemory): ProfileEntry {
   };
 }
 
-function emptyProfile(view: ProfileView): Profile {
-  return {
-    view,
-    sections: {
-      identity: [],
-      preferences: [],
-      communication: [],
-      constraints: [],
-      workflows: [],
-    },
-    generatedAt: Math.floor(Date.now() / 1000),
-  };
-}
-
 export function buildProfileFromKnowledge(
   knowledge: KnowledgeMemory[],
   options: ProfileOptions = {},
 ): Profile {
-  const view = options.view ?? 'user';
-  const includeProvisional = options.includeProvisional ?? false;
-  const includeDisputed = options.includeDisputed ?? false;
-  const minimumTrustScore = options.minimumTrustScore ?? 0;
-  const requestedSections = options.sections ?? ALL_SECTIONS;
-  const profile = emptyProfile(view);
+  const { view = 'user', minimumTrustScore = 0, sections: requested = ALL_SECTIONS } = options;
+  const states = statesShown(options);
+  const shown = groupBy(
+    knowledge.filter(
+      (km) => states.includes(km.knowledge_state) && km.trust_score >= minimumTrustScore,
+    ),
+    (km) => [classifyProfileSection(km.knowledge_class, km.fact)],
+  );
+  const entriesOf = (section: ProfileSection): ProfileEntry[] =>
+    requested.includes(section)
+      ? (shown.get(section) ?? []).map(knowledgeToEntry).sort((a, b) => b.trustScore - a.trustScore)
+      : [];
+  return {
+    view,
+    sections: {
+      identity: entriesOf('identity'),
+      preferences: entriesOf('preferences'),
+      communication: entriesOf('communication'),
+      constraints: entriesOf('constraints'),
+      workflows: entriesOf('workflows'),
+    },
+    generatedAt: nowSeconds(),
+  };
+}
 
-  for (const km of knowledge) {
-    // Exclude retired/superseded
-    if (km.knowledge_state === 'retired' || km.knowledge_state === 'superseded') continue;
-    // Profiles surface trusted knowledge by default. Provisional entries are
-    // opt-in so that agents do not personalize behavior on low-confidence
-    // facts. Disputed entries also require explicit opt-in.
-    if (!includeProvisional && km.knowledge_state === 'provisional') continue;
-    if (!includeDisputed && km.knowledge_state === 'disputed') continue;
-    // Trust score filter
-    if (km.trust_score < minimumTrustScore) continue;
-
-    const section = classifyProfileSection(km.knowledge_class, km.fact);
-    if (!requestedSections.includes(section)) continue;
-
-    profile.sections[section].push(knowledgeToEntry(km));
-  }
-
-  // Sort each section by trust score descending
-  for (const section of ALL_SECTIONS) {
-    profile.sections[section].sort((a, b) => b.trustScore - a.trustScore);
-  }
-
-  return profile;
+/**
+ * Provisional and disputed facts have to be asked for, so that agents do not personalize behavior
+ * on low-confidence facts.
+ */
+function statesShown({ includeProvisional, includeDisputed }: ProfileOptions): KnowledgeState[] {
+  return [
+    'trusted',
+    'candidate',
+    ...(includeProvisional ? (['provisional'] as const) : []),
+    ...(includeDisputed ? (['disputed'] as const) : []),
+  ];
 }
 
 export async function getProfile(
@@ -119,10 +119,13 @@ export async function getProfile(
   scope: MemoryScope,
   options: ProfileOptions = {},
 ): Promise<Profile> {
-  const view = options.view ?? 'user';
-  const scopeLevel = viewToScopeLevel(view);
-  const knowledge = scopeLevel === 'scope'
-    ? await adapter.getActiveKnowledgeMemory(scope)
-    : await adapter.getActiveKnowledgeCrossScope(scope, scopeLevel);
+  const level = LEVELS[options.view ?? 'user'];
+  if (level !== 'scope') {
+    const knowledge = await adapter.getActiveKnowledgeCrossScope(scope, level);
+    return buildProfileFromKnowledge(knowledge, options);
+  }
+  const knowledge = adapter.filterKnowledge
+    ? await adapter.filterKnowledge(scope, { states: statesShown(options) })
+    : await adapter.getActiveKnowledgeMemory(scope);
   return buildProfileFromKnowledge(knowledge, options);
 }

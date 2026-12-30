@@ -7,9 +7,8 @@
  * expiry exactly-once:
  *   1. the candidate SELECT is `FOR UPDATE SKIP LOCKED`, so exactly one reaper
  *      locks the stale row and the rest see an empty candidate set;
- *   2. `expireClaimRecord`'s UPDATE is self-guarding
- *      (`WHERE status='active' AND expires_at<=now`, rowCount authority), so a
- *      racing reaper that somehow reached it emits NO event on 0 rows.
+ *   2. the UPDATE of `expireClaim` is self-guarding (`AND status = 'active'`),
+ *      so a racing reaper that somehow reached it emits NO event on 0 rows.
  *
  * Invariant: exactly ONE `work_claim.expired` event exists afterward and the
  * claim transitions active→expired exactly once.

@@ -1,20 +1,14 @@
-import { normalizeScope, type MemoryScope, type NormalizedMemoryScope } from '../contracts/identity.js';
-import type { ActorRef, MemoryVisibilityClass } from '../contracts/coordination.js';
+import {
+  normalizeScope,
+  type MemoryScope,
+  type NormalizedMemoryScope,
+} from '../contracts/identity.js';
+import type { ActorRef } from '../contracts/coordination.js';
 import { ACTOR_KINDS, MEMORY_VISIBILITY_CLASSES } from '../contracts/coordination.js';
 import { ValidationError } from '../contracts/errors.js';
 import type {
-  CompactionLog,
-  CompactionState,
   CompactionTrigger,
   ContextMonitorUpsert,
-  EvidenceSourceType,
-  FactConfidence,
-  FactSource,
-  FactType,
-  GroundingStrength,
-  KnowledgeAuditDecision,
-  KnowledgeClass,
-  KnowledgeState,
   NewKnowledgeCandidate,
   NewKnowledgeEvidence,
   NewCompactionLog,
@@ -24,9 +18,6 @@ import type {
   NewTurn,
   NewWorkingMemory,
   TimeRange,
-  TurnRole,
-  WorkItemKind,
-  WorkItemStatus,
 } from '../contracts/types.js';
 import {
   COMPACTION_STATES,
@@ -52,7 +43,7 @@ export function nowSeconds(): number {
 const MAX_VALIDITY_EPOCH_SECONDS = 7258118400; // 2200-01-01T00:00:00Z
 
 export function assertNonEmpty(value: string, name: string): void {
-  if (!value || value.trim().length === 0) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
     throw new ValidationError(`Memory validation: '${name}' must not be empty`);
   }
 }
@@ -110,65 +101,59 @@ export function assertScope(scope: MemoryScope): NormalizedMemoryScope {
   return normalizeScope(scope);
 }
 
-export function assertTurnRole(role: TurnRole): void {
-  assertEnum(role, TURN_ROLES, 'role');
+function oneOf<T>(allowed: readonly T[], name: string) {
+  return (value: T): void => assertEnum(value, allowed, name);
 }
 
-export function assertCompactionTrigger(trigger: CompactionTrigger, name = 'compaction_trigger'): void {
+export const assertTurnRole = oneOf(TURN_ROLES, 'role');
+
+export function assertCompactionTrigger(
+  trigger: CompactionTrigger,
+  name = 'compaction_trigger',
+): void {
   assertEnum(trigger, COMPACTION_TRIGGERS, name);
 }
 
-export function assertFactType(factType: FactType): void {
-  assertEnum(factType, FACT_TYPES, 'fact_type');
-}
+export const assertFactType = oneOf(FACT_TYPES, 'fact_type');
 
-export function assertFactSource(source: FactSource): void {
-  assertEnum(source, FACT_SOURCES, 'source');
-}
+export const assertFactSource = oneOf(FACT_SOURCES, 'source');
 
-export function assertFactConfidence(confidence: FactConfidence): void {
-  assertEnum(confidence, FACT_CONFIDENCES, 'confidence');
-}
+export const assertFactConfidence = oneOf(FACT_CONFIDENCES, 'confidence');
 
-export function assertKnowledgeState(state: KnowledgeState): void {
-  assertEnum(state, KNOWLEDGE_STATES, 'knowledge_state');
-}
+export const assertKnowledgeState = oneOf(KNOWLEDGE_STATES, 'knowledge_state');
 
-export function assertKnowledgeClass(knowledgeClass: KnowledgeClass): void {
-  assertEnum(knowledgeClass, KNOWLEDGE_CLASSES, 'knowledge_class');
-}
+export const assertKnowledgeClass = oneOf(KNOWLEDGE_CLASSES, 'knowledge_class');
 
-export function assertEvidenceSourceType(sourceType: EvidenceSourceType): void {
-  assertEnum(sourceType, EVIDENCE_SOURCE_TYPES, 'source_type');
-}
+export const assertEvidenceSourceType = oneOf(
+  EVIDENCE_SOURCE_TYPES,
+  'source_type',
+);
 
-export function assertGroundingStrength(strength: GroundingStrength): void {
-  assertEnum(strength, GROUNDING_STRENGTHS, 'grounding_strength');
-}
+export const assertGroundingStrength = oneOf(
+  GROUNDING_STRENGTHS,
+  'grounding_strength',
+);
 
-export function assertSupportPolarity(polarity: 'supports' | 'contradicts'): void {
-  assertEnum(polarity, SUPPORT_POLARITIES, 'support_polarity');
-}
+export const assertSupportPolarity = oneOf(
+  SUPPORT_POLARITIES,
+  'support_polarity',
+);
 
-export function assertKnowledgeAuditDecision(decision: KnowledgeAuditDecision): void {
-  assertEnum(decision, KNOWLEDGE_AUDIT_DECISIONS, 'decision');
-}
+export const assertKnowledgeAuditDecision = oneOf(
+  KNOWLEDGE_AUDIT_DECISIONS,
+  'decision',
+);
 
-export function assertCompactionState(state: CompactionState): void {
-  assertEnum(state, COMPACTION_STATES, 'compaction_state');
-}
+export const assertCompactionState = oneOf(COMPACTION_STATES, 'compaction_state');
 
-export function assertWorkItemKind(kind: WorkItemKind): void {
-  assertEnum(kind, WORK_ITEM_KINDS, 'kind');
-}
+export const assertWorkItemKind = oneOf(WORK_ITEM_KINDS, 'kind');
 
-export function assertWorkItemStatus(status: WorkItemStatus): void {
-  assertEnum(status, WORK_ITEM_STATUSES, 'status');
-}
+export const assertWorkItemStatus = oneOf(WORK_ITEM_STATUSES, 'status');
 
-export function assertMemoryVisibilityClass(value: MemoryVisibilityClass): void {
-  assertEnum(value, MEMORY_VISIBILITY_CLASSES, 'visibility_class');
-}
+export const assertMemoryVisibilityClass = oneOf(
+  MEMORY_VISIBILITY_CLASSES,
+  'visibility_class',
+);
 
 export function assertActorRef(actor: ActorRef, name = 'actor'): void {
   assertEnum(actor.actor_kind, ACTOR_KINDS, `${name}.actor_kind`);
@@ -217,20 +202,19 @@ export function validateNewKnowledgeMemory(input: NewKnowledgeMemory): Normalize
   if (input.grounding_strength !== undefined) {
     assertGroundingStrength(input.grounding_strength);
   }
+  if (input.trust_score !== undefined) {
+    assertNumberRange(input.trust_score, 'trust_score', 0, 1);
+  }
   if (input.tags !== undefined) {
     assertStringArray(input.tags, 'tags');
   }
-  if (input.valid_from !== undefined && input.valid_from !== null) {
-    if (typeof input.valid_from !== 'number') {
-      throw new ValidationError('valid_from must be a number (epoch seconds)');
+  for (const name of ['valid_from', 'valid_until'] as const) {
+    const time = input[name];
+    if (time == null) continue;
+    if (typeof time !== 'number') {
+      throw new ValidationError(`${name} must be a number (epoch seconds)`);
     }
-    assertEpochSeconds(input.valid_from, 'valid_from');
-  }
-  if (input.valid_until !== undefined && input.valid_until !== null) {
-    if (typeof input.valid_until !== 'number') {
-      throw new ValidationError('valid_until must be a number (epoch seconds)');
-    }
-    assertEpochSeconds(input.valid_until, 'valid_until');
+    assertEpochSeconds(time, name);
   }
   if (
     input.valid_from != null &&
@@ -290,11 +274,7 @@ export function validateNewCompactionLog(input: NewCompactionLog): NormalizedMem
 }
 
 export function validateTimeRange(range: TimeRange): void {
-  if (
-    range.start_at !== undefined &&
-    range.end_at !== undefined &&
-    range.end_at < range.start_at
-  ) {
+  if (range.start_at !== undefined && range.end_at !== undefined && range.end_at < range.start_at) {
     throw new ValidationError("Memory validation: 'end_at' must be >= 'start_at'");
   }
 }
@@ -308,20 +288,4 @@ export function validateNewWorkItem(input: NewWorkItem): NormalizedMemoryScope {
     assertMemoryVisibilityClass(input.visibility_class);
   }
   return scope;
-}
-
-export function assertArchiveInput(id: number, archivedAt: number, compactionLogId: number): void {
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new ValidationError(`Memory validation: 'id' must be a positive integer, got '${id}'`);
-  }
-  if (!Number.isInteger(archivedAt) || archivedAt <= 0) {
-    throw new ValidationError(
-      `Memory validation: 'archivedAt' must be a positive integer, got '${archivedAt}'`,
-    );
-  }
-  if (!Number.isInteger(compactionLogId) || compactionLogId <= 0) {
-    throw new ValidationError(
-      `Memory validation: 'compactionLogId' must be a positive integer, got '${compactionLogId}'`,
-    );
-  }
 }

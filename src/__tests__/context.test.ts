@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildMemoryContext } from '../core/context.js';
+import { buildMemoryContext, type ContextAssemblyOptions } from '../core/context.js';
 import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import type { StorageAdapter } from '../contracts/storage.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
+import type { KnowledgeMemory } from '../contracts/types.js';
 import { makeScope, seedTurns } from './test-helpers.js';
 
 describe('buildMemoryContext', () => {
@@ -84,7 +86,7 @@ describe('buildMemoryContext', () => {
     expect(context.relevantKnowledge[0].id).toBe(postgres.id);
   });
 
-  it('reinforces knowledge selected into context', async () => {
+  it('counts no use of the knowledge selected into context', async () => {
     const scope = makeScope();
     seedTurns(adapter, scope, 2);
     const knowledge = adapter.insertKnowledgeMemory({
@@ -100,7 +102,8 @@ describe('buildMemoryContext', () => {
     const after = adapter.getKnowledgeMemoryById(knowledge.id)?.access_count ?? 0;
 
     expect(context.relevantKnowledge[0].id).toBe(knowledge.id);
-    expect(after).toBeGreaterThan(before);
+    // Reading counted as use until 5.1.0. Now a stored answer does.
+    expect(after).toBe(before);
   });
 
   it('trims lower-priority turns first to meet the token budget', async () => {
@@ -274,11 +277,15 @@ describe('buildMemoryContext', () => {
       confidence: 'high',
     });
 
-    const context = await buildMemoryContext(asyncAdapter, scope, { relevanceQuery: 'rollback owner' });
+    const context = await buildMemoryContext(asyncAdapter, scope, {
+      relevanceQuery: 'rollback owner',
+    });
     expect(context.sessionState.currentObjective).toBeTruthy();
     expect(context.sessionState.blockers).toContain('Wait for security approval');
     expect(context.sessionState.assumptions.join(' ')).toContain('Assume staging is current');
-    expect(context.sessionState.pendingDecisions.join(' ')).toContain('decide on rollback ownership');
+    expect(context.sessionState.pendingDecisions.join(' ')).toContain(
+      'decide on rollback ownership',
+    );
     expect(context.sessionState.activeTools).toContain('deploy-bot');
     expect(context.sessionState.recentOutputs.join(' ')).toContain('rollback rehearsal passed');
     expect(context.debugTrace.scope.scopeSource).toBe('local');
@@ -322,6 +329,63 @@ describe('buildMemoryContext', () => {
     expect(context.associatedKnowledge.length).toBeLessThanOrEqual(12);
     expect(context.debugTrace.associationExpansion.candidateKnowledgeIds.length).toBe(15);
     expect(context.debugTrace.associationExpansion.truncatedKnowledgeIds.length).toBeGreaterThan(0);
+  });
+
+  it('expands an association to no fact that the context may not show', async () => {
+    const scope = makeScope();
+    const learn = (fact: string, more = {}) =>
+      adapter.insertKnowledgeMemory({
+        ...scope,
+        fact,
+        fact_type: 'reference',
+        source: 'manual',
+        confidence: 'high',
+        knowledge_class: 'strategy',
+        trust_score: 0.9,
+        created_at: 100,
+        ...more,
+      });
+    const seed = learn('Primary rollback plan', { visibility_class: 'workspace' });
+    const neighbours = {
+      allowed: learn('allowed', { visibility_class: 'workspace' }),
+      doubtful: learn('doubtful', { visibility_class: 'workspace', trust_score: 0.2 }),
+      ofAnotherClass: learn('other class', { visibility_class: 'workspace', knowledge_class: 'episodic_fact' }),
+      madeLater: learn('later', { visibility_class: 'workspace', created_at: 300 }),
+      ofAnotherScope: learn('private elsewhere', { scope_id: 'elsewhere' }),
+      retired: learn('retired', { visibility_class: 'workspace' }),
+    };
+    adapter.retireKnowledgeMemory(neighbours.retired.id);
+    for (const { id } of Object.values(neighbours)) {
+      adapter.insertAssociation({
+        ...scope,
+        source_kind: 'knowledge',
+        source_id: seed.id,
+        target_kind: 'knowledge',
+        target_id: id,
+        association_type: 'supports',
+        confidence: 0.9,
+      });
+    }
+    const associatedWith = async (more: ContextAssemblyOptions) => {
+      const context = await buildMemoryContext(asyncAdapter, scope, {
+        relevanceQuery: 'rollback plan',
+        maxKnowledgeItems: 1,
+        ...more,
+      });
+      expect(context.relevantKnowledge.map(({ id }) => id)).toEqual([seed.id]);
+      return context.associatedKnowledge.map(({ fact }) => fact).sort();
+    };
+    const { allowed, doubtful, ofAnotherClass, madeLater } = neighbours;
+    const without = (...left: KnowledgeMemory[]) =>
+      [allowed, doubtful, ofAnotherClass, madeLater]
+        .filter((fact) => !left.includes(fact))
+        .map(({ fact }) => fact)
+        .sort();
+    expect(await associatedWith({})).toEqual(without());
+    expect(await associatedWith({ minimumTrustScore: 0.5 })).toEqual(without(doubtful));
+    expect(await associatedWith({ knowledgeClasses: ['strategy'] })).toEqual(without(ofAnotherClass));
+    expect(await associatedWith({ asOf: 200 })).toEqual(without(madeLater));
+    expect(await associatedWith({ view: 'workspace_shared' })).toEqual(without());
   });
 
   it('ranks extracted-provenance associations above inferred ones', async () => {
@@ -486,5 +550,116 @@ describe('buildMemoryContext', () => {
         severity: 'warning',
       }),
     );
+  });
+
+  it('drops turns by priority and then by age, and only as many as it must', async () => {
+    const scope = makeScope();
+    for (const [content, priority, created_at] of [
+      ['a', 1, 3],
+      ['b', 2, 1],
+      ['c', 1, 2],
+      ['d', 2, 4],
+    ] as const) {
+      adapter.insertTurn({
+        ...scope,
+        session_id: 's',
+        actor: 'u',
+        role: 'user',
+        content,
+        priority,
+        created_at,
+        token_estimate: 1000,
+      });
+    }
+    // Room for one turn, and for the prompt, which counts too.
+    const context = await buildMemoryContext(asyncAdapter, scope, { tokenBudget: 1500 });
+    expect(context.activeTurns.map(({ content }) => content)).toEqual(['d']);
+    expect(context.debugTrace.tokenTrimming.droppedTurnIds).toEqual([3, 1, 2]);
+  });
+
+  describe('of many facts', () => {
+    const scope = makeScope();
+    const LEARNT_FROM = 1_600_000_000;
+    let learnt = 0;
+    const learnMany = (count: number, from = 0) => {
+      learnt = from + count;
+      adapter.insertKnowledgeMemories(
+        Array.from({ length: count }, (_, i) => ({
+          ...scope,
+          fact: `Service ${from + i} of project ${(from + i) % 97} is deployed on day ${(from + i) % 31}.`,
+          fact_type: (['decision', 'entity', 'reference'] as const)[i % 3],
+          knowledge_state: i % 10 === 0 ? ('provisional' as const) : ('trusted' as const),
+          source: 'user_stated' as const,
+          confidence: 'high' as const,
+          trust_score: 0.5 + ((from + i) % 50) / 100,
+          created_at: LEARNT_FROM + (from + i) * 600,
+        })),
+      );
+    };
+    const ask = (more = {}) =>
+      buildMemoryContext(asyncAdapter, scope, {
+        relevanceQuery: 'project 13 on day 7',
+        now: LEARNT_FROM + learnt * 600,
+        ...more,
+      });
+
+    it(
+      'lists the best of those left out, says how many it weighed, and lists all on request',
+      { timeout: 60_000 },
+      async () => {
+        learnMany(2_000);
+        const policy = { maxKnowledgeItems: 40 };
+        const { debugTrace: some } = await ask({ policy });
+        expect(some.excludedKnowledge).toHaveLength(100);
+        expect(some.excludedTotal).toBeGreaterThan(100);
+        expect(some.excludedTotal).toBeLessThan(2_000);
+        const { debugTrace: all, relevantKnowledge } = await ask({
+          policy,
+          listAllExcluded: true,
+        });
+        expect(all.excludedKnowledge).toHaveLength(2_000 - relevantKnowledge.length);
+        expect(all.excludedTotal).toBe(all.excludedKnowledge.length);
+        // Those that were not weighed are missing from the short list. The others keep their order.
+        const ids = new Set(some.excludedKnowledge.map((reason) => reason.knowledgeMemoryId));
+        expect(some.excludedKnowledge).toEqual(
+          all.excludedKnowledge.filter((reason) => ids.has(reason.knowledgeMemoryId)),
+        );
+      },
+    );
+
+    it('stays small and reads hardly more of ten times as many', { timeout: 120_000 }, async () => {
+      let rows = 0;
+      const statement = Object.getPrototypeOf(
+        new Database(':memory:').prepare('SELECT 1'),
+      ) as Record<string, (...args: unknown[]) => unknown>;
+      const { all, get, iterate } = statement;
+      vi.spyOn(statement, 'all').mockImplementation(function (this: unknown, ...args) {
+        const found = all.apply(this, args) as unknown[];
+        rows += found.length;
+        return found;
+      });
+      vi.spyOn(statement, 'get').mockImplementation(function (this: unknown, ...args) {
+        rows += 1;
+        return get.apply(this, args);
+      });
+      vi.spyOn(statement, 'iterate').mockImplementation(function* (this: unknown, ...args) {
+        for (const row of iterate.apply(this, args) as Iterable<unknown>) {
+          rows += 1;
+          yield row;
+        }
+      });
+      const readFor = async (): Promise<number> => {
+        rows = 0;
+        const context = await ask();
+        expect(JSON.stringify(context).length).toBeLessThan(100_000);
+        return rows;
+      };
+      learnMany(10_000);
+      const few = await readFor();
+      for (let from = 10_000; from < 100_000; from += 10_000) learnMany(10_000, from);
+      const many = await readFor();
+      vi.restoreAllMocks();
+      expect(many).toBeLessThan(few * 1.5);
+    });
   });
 });

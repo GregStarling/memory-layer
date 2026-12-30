@@ -7,6 +7,10 @@ on:
       - master
   pull_request:
 
+env:
+  # The property tests look at new cases every day.
+  PROPERTY_SEED: today
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -32,7 +36,15 @@ jobs:
       # registry (or the generator changed without regenerating).
       - run: node scripts/generate-python-client.mjs && git diff --exit-code clients/python
       - run: npx tsc -p examples/tsconfig.json
+      # Database work per operation is counted, not timed, so unlike the next benchmark step this one can fail.
+      - run: node benchmarks/scale/gate.mjs
+        if: ${{ matrix.node-version != 20 }}
       - run: npm run test:coverage
+      # The test suite includes the laws, job models, code budget and small correction tests.
+      - run: npm run gate:promises
+      - run: node evals/experience/report.mjs --check
+      - run: node evals/agent-life/run.mjs quick
+        if: ${{ matrix.node-version != 20 }}
       # Benchmark regression check (Phase 5.5, D7): warn-only, never fails CI.
       # Timing is machine-dependent; the compare script always exits 0 and
       # surfaces >20% regressions vs the checked-in results as annotations.
@@ -42,6 +54,8 @@ jobs:
       - run: npm run eval:gate
       - run: npm run eval:memory-quality:enforce
       - run: npm run eval:memory-quality:delta:enforce
+      # The evaluations are tested too: that they can fail, and that their READMEs say what was measured.
+      - run: node --test evals/memory-quality/remeasured.test.mjs evals/agent-life/team/selftest.mjs evals/agent-life/team/run.test.mjs evals/agent-life/team/tables.test.mjs
       - run: npm run pack:check
 
   python-client:

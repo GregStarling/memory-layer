@@ -3,10 +3,10 @@
  *
  * N=8 agents concurrently `claimWorkItem` the SAME open work item, each through
  * its own pool/connection, released together by a barrier. The claim contention
- * is decided by the `work_claims_current` UNIQUE(work_item_id) row and the
- * self-guarding `INSERT ... ON CONFLICT DO UPDATE ... WHERE status<>'active' OR
- * expires_at<=claimed_at` (Phase 0.2), BEFORE any event/watermark write — so
- * exactly one transaction wins and the other seven get a domain ConflictError.
+ * is decided by the lock on the tenant's `memory_head` row, and on a database
+ * that has none by the `work_claims_current` UNIQUE(work_item_id) row and
+ * `INSERT ... ON CONFLICT DO NOTHING` — so exactly one transaction wins and the
+ * other seven get a domain ConflictError.
  *
  * Distinct actors per racer are REQUIRED for the clean 1-win/7-conflict split:
  * a same-actor racer whose pre-SELECT observed the committed active row would

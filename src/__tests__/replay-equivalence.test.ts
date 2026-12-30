@@ -27,7 +27,7 @@ import type { MemoryEventRecord } from '../contracts/temporal.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { NewKnowledgeMemory } from '../contracts/types.js';
 import { compareTemporalIds } from '../contracts/temporal.js';
-import { foldTemporalState, normalizeReplayedTemporalState } from '../core/temporal.js';
+import { foldTemporalState, normalizeReplayedTemporalState } from './helpers/fold.js';
 import { createMemoryManager } from '../core/manager.js';
 import { harnessCases, isSkipped, makeRng, verifyScope, type HarnessAdapter } from './helpers/verification-harness.js';
 
@@ -535,17 +535,19 @@ describe.each(harnessCases())('replay equivalence [%s]', (name, factory) => {
   });
 
   // Finding 8: exercise manager.getStateAt (not just a raw watermark fold). This
-  // covers the created_at selection window (getStateAt fetches events with
-  // endAt: asOf, then folds by event_id) and the asOf-normalization of lease
-  // status — neither of which a direct fold-to-a-watermark exercises.
-  maybeIt('manager.getStateAt reconstructs historical state at distinct asOf points', async () => {
+  // covers where a time cuts the log and the asOf-normalization of lease status —
+  // neither of which a direct fold-to-a-watermark exercises.
+  // On Postgres it waits six real seconds.
+  maybeIt('manager.getStateAt reconstructs historical state at distinct asOf points', { timeout: 30_000 }, async () => {
     const scope = verifyScope();
     const sessionId = 'sess-1';
-    let clock = START;
-    const tick = (secs: number): number => {
-      clock += secs;
-      vi.setSystemTime(clock * 1000);
-      return clock;
+    const clock = (): number => Math.floor(Date.now() / 1000);
+    // Postgres dates events by its own clock, which cannot be set.
+    if (name === 'postgres') vi.useRealTimers();
+    const tick = async (secs: number): Promise<void> => {
+      const then = (clock() + secs) * 1000;
+      if (name !== 'postgres') vi.setSystemTime(then);
+      else await vi.waitUntil(() => Date.now() >= then, { timeout: 10_000, interval: 20 });
     };
 
     // A cutover at START puts every asOf on the EXACT replay path.
@@ -561,25 +563,25 @@ describe.each(harnessCases())('replay equivalence [%s]', (name, factory) => {
       summarizer: async () => ({ summary: '', key_entities: [], topic_tags: [] }),
     });
 
-    // State as of asOf1: k1 active, a work item claimed with a 5s lease.
-    tick(1);
+    // State as of asOf1: k1 active, a work item claimed with a 2s lease.
+    await tick(1);
     const k1 = await adapter.insertKnowledgeMemory(newKnowledge('fact-1', scope));
     const w1 = await adapter.insertWorkItem({ ...scope, kind: 'objective', title: 'w1' });
     const claim = await adapter.claimWorkItem({
       ...scope,
       work_item_id: w1.id,
       actor: actor(0),
-      lease_seconds: 5,
+      lease_seconds: 2,
       visibility_class: 'private',
     });
-    const asOf1 = clock;
+    const asOf1 = clock();
 
     // Mutate past asOf1: retire k1, add k2, then advance well past the lease.
-    tick(2);
+    await tick(2);
     await adapter.retireKnowledgeMemory(k1.id);
     const k2 = await adapter.insertKnowledgeMemory(newKnowledge('fact-2', scope));
-    tick(10);
-    const asOf2 = clock;
+    await tick(2);
+    const asOf2 = clock();
 
     const activeKnowledgeIds = (st: {
       knowledge: Array<{ id: number; retired_at: number | null; superseded_by_id: number | null }>;
@@ -589,9 +591,9 @@ describe.each(harnessCases())('replay equivalence [%s]', (name, factory) => {
         .map((k) => k.id)
         .sort((a, b) => a - b);
 
+    await tick(1);
     const s1 = await manager.getStateAt(asOf1);
     expect(s1.exact).toBe(true);
-    // Selection window: only events with created_at <= asOf1 are folded.
     expect(activeKnowledgeIds(s1)).toEqual([k1.id]);
     expect(s1.workClaims.find((c) => c.id === claim.id)?.status).toBe('active');
 

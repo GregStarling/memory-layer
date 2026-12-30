@@ -1,0 +1,289 @@
+{
+ "rows": [
+  {
+   "name": "memory",
+   "usefulNotices": {
+    "estimate": 0.8911,
+    "low": 0.8073,
+    "high": 0.9664
+   },
+   "usefulEvents": {
+    "estimate": 0.7258,
+    "low": 0.5747,
+    "high": 0.9565
+   },
+   "found": {
+    "estimate": 0.9932,
+    "low": 0.9862,
+    "high": 1
+   },
+   "work": {
+    "estimate": 0.848,
+    "low": 0.8355,
+    "high": 0.8627
+   }
+  },
+  {
+   "name": "newest answers",
+   "usefulNotices": {
+    "estimate": 0.9793,
+    "low": 0.9463,
+    "high": 1
+   },
+   "usefulEvents": {
+    "estimate": 0.9597,
+    "low": 0.9038,
+    "high": 1
+   },
+   "found": {
+    "estimate": 0.9257,
+    "low": 0.8774,
+    "high": 0.965
+   },
+   "work": {
+    "estimate": 0.846,
+    "low": 0.8329,
+    "high": 0.8601
+   }
+  },
+  {
+   "name": "two shared words",
+   "usefulNotices": {
+    "estimate": 1,
+    "low": 1,
+    "high": 1
+   },
+   "usefulEvents": {
+    "estimate": 1,
+    "low": 1,
+    "high": 1
+   },
+   "found": {
+    "estimate": 0.6955,
+    "low": 0.6667,
+    "high": 0.7122
+   },
+   "work": {
+    "estimate": 0.0248,
+    "low": 0.0241,
+    "high": 0.0254
+   }
+  },
+  {
+   "name": "fixed similarity",
+   "usefulNotices": {
+    "estimate": 0.9972,
+    "low": 0.9919,
+    "high": 1
+   },
+   "usefulEvents": {
+    "estimate": 0.9937,
+    "low": 0.9808,
+    "high": 1
+   },
+   "found": {
+    "estimate": 0.7271,
+    "low": 0.6993,
+    "high": 0.7533
+   },
+   "work": {
+    "estimate": 0.1411,
+    "low": 0.1274,
+    "high": 0.1516
+   }
+  },
+  {
+   "name": "correction lineage",
+   "usefulNotices": {
+    "estimate": 1,
+    "low": 1,
+    "high": 1
+   },
+   "usefulEvents": {
+    "estimate": 1,
+    "low": 1,
+    "high": 1
+   },
+   "found": {
+    "estimate": 0.7668,
+    "low": 0.7203,
+    "high": 0.8523
+   },
+   "work": {
+    "estimate": 0.0109,
+    "low": 0.0104,
+    "high": 0.0116
+   }
+  }
+ ],
+ "gainOverTwoSharedWords": {
+  "estimate": 0.2978,
+  "low": 0.274,
+  "high": 0.3269
+ },
+ "secondsPerLife": 891,
+ "lives": [
+  {
+   "seed": 7204,
+   "size": "quick",
+   "useful": 144,
+   "every": 16800,
+   "seconds": 984,
+   "believers": {
+    "memory": {
+     "notices": 149,
+     "usefulNotices": 144,
+     "events": 46,
+     "usefulEvents": 44,
+     "found": 144,
+     "useful": 144,
+     "asks": 14493
+    },
+    "newest answers": {
+     "notices": 149,
+     "usefulNotices": 141,
+     "events": 52,
+     "usefulEvents": 47,
+     "found": 137,
+     "useful": 146,
+     "asks": 14450
+    },
+    "two shared words": {
+     "notices": 106,
+     "usefulNotices": 106,
+     "events": 39,
+     "usefulEvents": 39,
+     "found": 105,
+     "useful": 148,
+     "asks": 405
+    },
+    "fixed similarity": {
+     "notices": 123,
+     "usefulNotices": 122,
+     "events": 52,
+     "usefulEvents": 51,
+     "found": 113,
+     "useful": 150,
+     "asks": 2140
+    },
+    "correction lineage": {
+     "notices": 127,
+     "usefulNotices": 127,
+     "events": 39,
+     "usefulEvents": 39,
+     "found": 127,
+     "useful": 149,
+     "asks": 179
+    }
+   }
+  },
+  {
+   "seed": 7205,
+   "size": "quick",
+   "useful": 145,
+   "every": 14892,
+   "seconds": 854,
+   "believers": {
+    "memory": {
+     "notices": 155,
+     "usefulNotices": 143,
+     "events": 53,
+     "usefulEvents": 41,
+     "found": 143,
+     "useful": 145,
+     "asks": 12567
+    },
+    "newest answers": {
+     "notices": 140,
+     "usefulNotices": 140,
+     "events": 43,
+     "usefulEvents": 43,
+     "found": 138,
+     "useful": 143,
+     "asks": 12553
+    },
+    "two shared words": {
+     "notices": 99,
+     "usefulNotices": 99,
+     "events": 33,
+     "usefulEvents": 33,
+     "found": 99,
+     "useful": 139,
+     "asks": 378
+    },
+    "fixed similarity": {
+     "notices": 108,
+     "usefulNotices": 108,
+     "events": 48,
+     "usefulEvents": 48,
+     "found": 100,
+     "useful": 143,
+     "asks": 2179
+    },
+    "correction lineage": {
+     "notices": 103,
+     "usefulNotices": 103,
+     "events": 30,
+     "usefulEvents": 30,
+     "found": 103,
+     "useful": 143,
+     "asks": 155
+    }
+   }
+  },
+  {
+   "seed": 7206,
+   "size": "quick",
+   "useful": 155,
+   "every": 14707,
+   "seconds": 836,
+   "believers": {
+    "memory": {
+     "notices": 192,
+     "usefulNotices": 155,
+     "events": 87,
+     "usefulEvents": 50,
+     "found": 154,
+     "useful": 155,
+     "asks": 12287
+    },
+    "newest answers": {
+     "notices": 146,
+     "usefulNotices": 145,
+     "events": 54,
+     "usefulEvents": 53,
+     "found": 136,
+     "useful": 155,
+     "asks": 12250
+    },
+    "two shared words": {
+     "notices": 102,
+     "usefulNotices": 102,
+     "events": 38,
+     "usefulEvents": 38,
+     "found": 102,
+     "useful": 153,
+     "asks": 370
+    },
+    "fixed similarity": {
+     "notices": 124,
+     "usefulNotices": 124,
+     "events": 59,
+     "usefulEvents": 59,
+     "found": 112,
+     "useful": 154,
+     "asks": 2230
+    },
+    "correction lineage": {
+     "notices": 112,
+     "usefulNotices": 112,
+     "events": 37,
+     "usefulEvents": 37,
+     "found": 112,
+     "useful": 154,
+     "asks": 170
+    }
+   }
+  }
+ ]
+}

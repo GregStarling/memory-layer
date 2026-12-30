@@ -1,0 +1,59 @@
+{
+  "measure": "UTF-8 bytes of memory_event_log.payload on new SQLite stores. Insert a 77-character decision, then getContext. Repeat for 100 numbered services.",
+  "5.1.0": {
+    "n": 100,
+    "facts": 100,
+    "learn": {
+      "bytes": {
+        "mean": 1193.92,
+        "min": 1193,
+        "max": 1195
+      },
+      "events": {
+        "mean": 1,
+        "min": 1,
+        "max": 1
+      }
+    },
+    "context": {
+      "bytes": {
+        "mean": 18888.06,
+        "min": 2443,
+        "max": 19582
+      },
+      "events": {
+        "mean": 7.72,
+        "min": 1,
+        "max": 8
+      }
+    }
+  },
+  "4bfbcf3": {
+    "n": 100,
+    "facts": 100,
+    "learn": {
+      "bytes": {
+        "mean": 1437.92,
+        "min": 1437,
+        "max": 1439
+      },
+      "events": {
+        "mean": 2,
+        "min": 2,
+        "max": 2
+      }
+    },
+    "context": {
+      "bytes": {
+        "mean": 0,
+        "min": 0,
+        "max": 0
+      },
+      "events": {
+        "mean": 0,
+        "min": 0,
+        "max": 0
+      }
+    }
+  }
+}

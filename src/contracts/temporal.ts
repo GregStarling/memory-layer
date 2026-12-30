@@ -1,3 +1,4 @@
+import { ValidationError } from './errors.js';
 import type { NormalizedMemoryScope } from './identity.js';
 import type {
   CoordinationState,
@@ -19,8 +20,8 @@ import type { SessionState } from './session-state.js';
  * # Temporal replay contract
  *
  * The event log (`memory_event_log`) is an append-only, monotonically-numbered
- * record of state mutations. `foldTemporalState` / `getStateAt(T)` reconstruct
- * historical state by folding events in a single canonical order.
+ * record of state mutations. `getStateAt(T)` finds the last event that was recorded by T
+ * and reads, for every entity, the newest snapshot up to that event.
  *
  * ## Ordering guarantee
  *
@@ -31,39 +32,58 @@ import type { SessionState } from './session-state.js';
  *
  * `created_at` is display/metadata only. It MAY be caller-supplied or backdated
  * (imports, seeds, backfills) and is therefore NEVER an `ORDER BY` key for
- * pagination or replay. Pagination cursors are `event_id > ?`.
+ * pagination or replay. Pagination cursors are `event_id > ?`. What places T in the log is
+ * `recorded_at`, which no caller can set.
+ *
+ * ## Changes
+ *
+ * What one transaction of the store writes is one change, however many events tell of it: a
+ * correction with the facts that it hides, both turns of an exchange, a summary with the turns that
+ * it archives, all that is learned from one summary, whatever a host does in `transaction()`.
+ * Nobody has ever read a state in the midst of one, so there is none to go back to: a cut inside a
+ * change is taken to its end, by `resolveCut`. The cut before its first event has nothing of it.
+ * Only `bisect` looks at parts of a change that it has found, to tell whose words in it counted.
+ * What takes several transactions, like a turn and what is later learned from it, the facts of a
+ * bundle or a maintenance pass, is as many changes: between them the store has answered.
+ *
+ * The events of a change have the same `causation_id`, `after:12`, where 12 was the last event
+ * before the change. An event that its host gave a cause of its own is a change of its own. A host
+ * cannot give one of that form: the store puts its own there.
+ *
+ * An answer is `exact` when nothing written later can change it: the second T is over, the
+ * log of the tenant held everything by then, and the order of its events is known.
  *
  * ## Replayable entity kinds
  *
  * These entity kinds emit a full `payload.after` snapshot on every mutation and
- * are reconstructed exactly by fold into `ReplayedTemporalState` /
- * `TemporalStateSnapshot`:
+ * are reconstructed exactly into `TemporalStateSnapshot`:
  *   - `turn`, `working_memory`, `knowledge_memory`, `work_item`,
  *     `association`, `playbook`, `session_state`, `work_claim`, `handoff`
  *
  * `work_claim` and `handoff` additionally have their *effective* status
  * computed against the replay `asOf` (a claim whose `expires_at <= asOf` reads
- * as `expired` even if the log has no explicit expiry event for that instant —
- * see `normalizeReplayedTemporalState`).
+ * as `expired` even if the log has no explicit expiry event for that instant).
  *
  * ## Audited-but-not-replayable entity kinds
  *
- * These emit events for audit/observability but are NOT folded into a distinct
+ * These emit events for audit/observability but do NOT become a distinct
  * replayed collection (they are configuration overlays, derived side-artifacts,
  * or child records whose effect is already captured on a replayable parent):
  *   - `playbook_revision` — a revision emits `playbook.revised` (audit) AND,
  *     since it mutates the parent playbook, a `playbook.updated` after-snapshot
- *     (D1). Fold reconstructs the parent `playbook` (incl. its bumped
+ *     (D1). Replay reconstructs the parent `playbook` (incl. its bumped
  *     `revision_count`/`updated_at`) from that snapshot; there is no separate
  *     replayed `playbookRevisions` collection.
  *   - `knowledge_candidate` — lifecycle audit; the promoted `knowledge_memory`
  *     is the replayable artifact.
  *   - `source_document` — ingestion audit; extracted `knowledge_memory` rows
  *     are the replayable artifacts.
- *   - `context_contract`, `context_invariant`, `context_escalation_policy` —
- *     governance overlay; authoritative state is the governance projection
- *     (`getGovernanceState`), which is a last-writer-wins config store, not an
- *     event fold.
+ *   - `belief` — one per commit of belief rows, which are never edited and so are
+ *     their own history.
+ *   - `context_contract`, `context_invariant` — today's rules come from the
+ *     governance projection (`getGovernanceState`); a question about T reads the
+ *     versions of that time from these events.
+ *   - `context_escalation_policy` — only the governance projection is read.
  *
  * ## Entities entirely outside the event log
  *
@@ -73,7 +93,7 @@ import type { SessionState } from './session-state.js';
  *
  * ## Forward/backward compatibility
  *
- * `foldTemporalState` ignores entity kinds and event types it does not
+ * Replay ignores entity kinds and event types it does not
  * recognise, so old logs replay under new code and logs containing
  * newly-added event types replay under code that predates them. Never remove or
  * repurpose an existing `MemoryEventType` string.
@@ -84,23 +104,23 @@ export type TemporalIdInput = string | number | bigint;
 
 export function normalizeTemporalId(value: TemporalIdInput): TemporalId {
   if (typeof value === 'bigint') {
-    if (value < 0n) throw new Error('Temporal ids must be non-negative');
+    if (value < 0n) throw new ValidationError('Temporal ids must be non-negative');
     return value.toString();
   }
   if (typeof value === 'number') {
     if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
-      throw new Error('Temporal ids must be non-negative integers');
+      throw new ValidationError('Temporal ids must be non-negative integers');
     }
     return String(value);
   }
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (!/^\d+$/.test(trimmed)) {
-      throw new Error('Temporal ids must be decimal strings');
+      throw new ValidationError('Temporal ids must be decimal strings');
     }
     return BigInt(trimmed).toString();
   }
-  throw new Error('Temporal ids must be strings, numbers, or bigints');
+  throw new ValidationError('Temporal ids must be strings, numbers, or bigints');
 }
 
 export function compareTemporalIds(left: TemporalIdInput, right: TemporalIdInput): number {
@@ -126,7 +146,8 @@ export type MemoryEventEntityKind =
   | 'source_document'
   | 'context_contract'
   | 'context_invariant'
-  | 'context_escalation_policy';
+  | 'context_escalation_policy'
+  | 'belief';
 
 export type MemoryEventType =
   | 'turn.created'
@@ -135,6 +156,7 @@ export type MemoryEventType =
   | 'working_memory.created'
   | 'working_memory.expired'
   | 'working_memory.promoted'
+  | 'working_memory.extracted'
   | 'working_memory.seeded'
   | 'knowledge.created'
   | 'knowledge.updated'
@@ -163,11 +185,13 @@ export type MemoryEventType =
   | 'work_claim.renewed'
   | 'work_claim.released'
   | 'work_claim.expired'
+  | 'work_claim.deleted'
   | 'handoff.created'
   | 'handoff.accepted'
   | 'handoff.rejected'
   | 'handoff.canceled'
   | 'handoff.expired'
+  | 'handoff.deleted'
   | 'session_state.updated'
   | 'session_state.seeded'
   // Knowledge-candidate lifecycle (Phase 2.2).
@@ -178,13 +202,16 @@ export type MemoryEventType =
   | 'source_document.created'
   | 'source_document.updated'
   // Governance upserts (Phase 2.2). Contracts, invariants, and escalation
-  // policies are configuration overlays; these events are an audit trail, not
-  // a temporal-replay source (see "Temporal replay contract" below).
+  // policies are configuration overlays that a question about the past reads
+  // from these events (see "Temporal replay contract" above).
   | 'context_contract.set'
   | 'context_contract.deleted'
   | 'context_invariant.set'
   | 'context_invariant.deleted'
-  | 'context_escalation_policy.set';
+  | 'context_escalation_policy.set'
+  // One per commit of belief rows: an audit trail, the rows are their own history.
+  | 'belief.ruled'
+  | 'belief.recorded';
 
 export interface MemoryEventRecord extends NormalizedMemoryScope {
   event_id: TemporalId;
@@ -198,9 +225,12 @@ export interface MemoryEventRecord extends NormalizedMemoryScope {
   entity_id: string;
   event_type: MemoryEventType;
   payload: Record<string, unknown>;
+  /** The same for all events of one change. See "Changes" above. */
   causation_id: string | null;
   correlation_id: string | null;
   created_at: number;
+  /** When the store wrote it, in unix seconds; never before an earlier event of the tenant. @experimental */
+  recorded_at?: number;
 }
 
 export interface NewMemoryEventRecord extends NormalizedMemoryScope {
@@ -223,6 +253,8 @@ export interface MemoryEventQuery {
   sessionId?: string;
   entityKind?: MemoryEventEntityKind;
   entityId?: string;
+  /** Leaves out events of this type. An adapter that does not know this yet gives them too. @experimental */
+  exceptType?: MemoryEventType;
   visibilityClass?: MemoryVisibilityClass;
   startAt?: number;
   endAt?: number;
@@ -258,6 +290,23 @@ export interface NewTemporalProjectionWatermark {
   metadata?: Record<string, unknown> | null;
 }
 
+/** Where a time or an event falls in the event log of a tenant. @experimental */
+export interface ResolvedCut {
+  /** The end of the last change that is known to have begun by then. Null when there is none. */
+  eventId: TemporalId | null;
+  /**
+   * Set where an older version wrote: of the events after `eventId` and up to this one nobody
+   * recorded when. Only the dates that callers gave them tell which had happened.
+   */
+  undatedThrough?: TemporalId;
+  /** The second is over, so no later event can still fall into it. */
+  closed: boolean;
+  /** False while open, before the upgrade, and where an older version wrote. */
+  exact: boolean;
+  /** Why the answer is not exact. */
+  reason?: string;
+}
+
 export interface TimelineResult {
   events: MemoryEventRecord[];
   nextCursor: TemporalId | null;
@@ -266,6 +315,8 @@ export interface TimelineResult {
 export interface TemporalStateSnapshot<TContext = unknown> {
   asOf: number;
   exact: boolean;
+  /** Why the answer is not exact. @experimental */
+  reason?: string;
   cutoverAt: number | null;
   watermarkEventId: TemporalId | null;
   context: TContext;
@@ -285,6 +336,8 @@ export interface TemporalStateDiff {
   from: number;
   to: number;
   exact: boolean;
+  /** Why the answer is not exact. @experimental */
+  reason?: string;
   cutoverAt: number | null;
   watermarkRange: {
     fromEventId: TemporalId | null;

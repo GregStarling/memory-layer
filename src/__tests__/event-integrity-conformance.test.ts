@@ -71,7 +71,8 @@ async function capture(
   const cursor = before.length > 0 ? before[before.length - 1].event_id : undefined;
   await mutate();
   const after = await drainEvents(adapter, scope, cursor);
-  return after.map(project);
+  // Belief rows log their own commits, which the store laws check.
+  return after.filter((event) => event.entity_kind !== 'belief').map(project);
 }
 
 async function seedWorkingMemory(adapter: AsyncStorageAdapter, scope: MemoryScope): Promise<number> {
@@ -553,24 +554,24 @@ describe.each(harnessCases())('event-integrity coverage [%s]', (name, factory) =
 // ---------------------------------------------------------------------------
 
 /**
- * Throw the next time the memory_event_log INSERT is prepared on the shared
- * better-sqlite3 prototype (all event emission funnels through this INSERT).
+ * Throw the next time the memory_event_log INSERT runs, on the shared prototype
+ * of better-sqlite3 statements (all event emission funnels through this INSERT).
  */
 function injectEventInsertFailure(): () => void {
-  const proto = Database.prototype as unknown as {
-    prepare: (this: Database.Database, sql: string) => Database.Statement;
-  };
-  const originalPrepare = proto.prepare;
+  const probe = new Database(':memory:');
+  const proto = Object.getPrototypeOf(probe.prepare('SELECT 1')) as Database.Statement;
+  probe.close();
+  const { run } = proto;
   let fired = false;
-  proto.prepare = function patchedPrepare(this: Database.Database, sql: string) {
-    if (!fired && /INSERT INTO memory_event_log/.test(sql)) {
+  proto.run = function (this: Database.Statement, ...params: unknown[]) {
+    if (!fired && /INSERT INTO memory_event_log/.test(this.source)) {
       fired = true;
       throw new Error('injected event-insert failure');
     }
-    return originalPrepare.call(this, sql);
+    return run.apply(this, params);
   };
   return () => {
-    proto.prepare = originalPrepare;
+    proto.run = run;
   };
 }
 

@@ -1,0 +1,18 @@
+{
+  "commit": "candidate f8dd11e047ae38a9",
+  "startedAt": "2026-12-28T09:25:56-06:00",
+  "libraryDigest": "f8dd11e047ae38a9",
+  "method": "SHA-256 of the built JavaScript contents in sorted path order, first 16 hex digits",
+  "cases": 5000,
+  "seed": 739010871,
+  "wronglyDemonstrated": 0,
+  "checks": {
+    "bystanders graded demonstrated": "0",
+    "bystanders named as causes": "0",
+    "coin and clock decisions graded above coincident": "0",
+    "true causes named where links are recorded": "18750/18750",
+    "right answers in the weakest question": "100.0% (why)",
+    "answers about rows from before the upgrade that say so": "1250/1250",
+    "grades and claims above the evidence": "0"
+  }
+}

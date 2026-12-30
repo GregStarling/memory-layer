@@ -11,6 +11,14 @@ const MODEL_CHAR_RATIOS: Array<{ match: RegExp; charsPerToken: number }> = [
   { match: /llama|mistral|mixtral/i, charsPerToken: 3.7 },
 ];
 
+/**
+ * `text.slice(start, end)` without the half of a character that a cut may leave at either
+ * end. Storage refuses such halves, so text that is to be stored is only cut with this.
+ */
+export function cutText(text: string, start: number, end: number): string {
+  return text.slice(start, end).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
+}
+
 export type TokenEstimator = (text: string) => number;
 const defaultTokenEstimator = createCharacterRatioTokenEstimator();
 

@@ -1571,6 +1571,299 @@ const METHODS = [
         )
         return RefreshResult.from_dict(payload)`,
   },
+  {
+    op: 'beliefWhy',
+    pathArgs: { kind: 'ref.kind', id: 'ref.id' },
+    body: `    def why(
+        self,
+        ref: Ref,
+        *,
+        at_event: Optional[str] = None,
+        at_time: Optional[int] = None,
+        max_sets: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Explanation:
+        params: dict[str, Any] = {"at_event": at_event, "at_time": at_time, "max_sets": max_sets}
+        payload = self._request(
+            %%METHOD%%,
+            _append_query_params(%%PATH%%, params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Explanation.from_dict(payload)`,
+  },
+  {
+    op: 'beliefWhen',
+    pathArgs: { kind: 'ref.kind', id: 'ref.id' },
+    body: `    def when(
+        self,
+        ref: Ref,
+        *,
+        scope: Optional[MemoryScope] = None,
+    ) -> list[BeliefInterval]:
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return [BeliefInterval.from_dict(i) for i in payload["intervals"]]`,
+  },
+  {
+    op: 'beliefBlame',
+    pathArgs: { kind: 'ref.kind', id: 'ref.id' },
+    body: `    def blame(
+        self,
+        ref: Ref,
+        *,
+        at_event: Optional[str] = None,
+        at_time: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Blame:
+        params: dict[str, Any] = {"at_event": at_event, "at_time": at_time}
+        payload = self._request(
+            %%METHOD%%,
+            _append_query_params(%%PATH%%, params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Blame.from_dict(payload)`,
+  },
+  {
+    op: 'beliefDependents',
+    body: `    def dependents(
+        self,
+        ref: Optional[Ref] = None,
+        *,
+        origin: Optional[str] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> Dependents:
+        params: dict[str, Any] = {**(ref.to_dict() if ref else {}), "origin": origin}
+        payload = self._request(
+            %%METHOD%%,
+            _append_query_params(%%PATH%%, params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return Dependents.from_dict(payload)`,
+  },
+  {
+    op: 'beliefCorrect',
+    body: `    def correct(
+        self,
+        ref: Ref,
+        kind: str,
+        reason: str,
+        *,
+        to: Optional[str] = None,
+        since: Optional[int] = None,
+        reach: Optional[str] = None,
+        dry_run: bool = False,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = Correction(ref, kind, reason, to, since, reach).to_dict()
+        body["dryRun"] = dry_run
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)`,
+  },
+  {
+    op: 'beliefForget',
+    body: `    def forget(
+        self,
+        ref: Ref,
+        reason: str,
+        *,
+        reach: Optional[str] = None,
+        dry_run: bool = False,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body: dict[str, Any] = {"ref": ref.to_dict(), "reason": reason, "dryRun": dry_run}
+        if reach is not None:
+            body["reach"] = reach
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)`,
+  },
+  {
+    op: 'beliefConfirm',
+    pathArgs: { id: 'ruling_id' },
+    body: `    def confirm_ruling(
+        self,
+        ruling_id: int,
+        reason: str,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = {"reason": reason}
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)`,
+  },
+  {
+    op: 'beliefRestore',
+    pathArgs: { id: 'ruling_id' },
+    body: `    def restore_ruling(
+        self,
+        ruling_id: int,
+        reason: str,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> CorrectionReport:
+        body = {"reason": reason}
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            admin=True,
+            admin_key=admin_key,
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return CorrectionReport.from_dict(payload)`,
+  },
+  {
+    op: 'beliefProposals',
+    body: `    def list_proposals(
+        self,
+        limit: Optional[int] = None,
+        cursor: Optional[int] = None,
+        *,
+        scope: Optional[MemoryScope] = None,
+    ) -> ProposalPage:
+        params: dict[str, Any] = {"limit": limit, "cursor": cursor}
+        payload = self._request(
+            %%METHOD%%,
+            _append_query_params(%%PATH%%, params),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return ProposalPage.from_dict(payload)`,
+  },
+  {
+    op: 'beliefBranch',
+    body: `    def branch(
+        self,
+        changes: list[Correction],
+        *,
+        at: Optional[dict[str, Any]] = None,
+        question: Optional[str] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> BranchReport:
+        body: dict[str, Any] = {"changes": [change.to_dict() for change in changes]}
+        if at is not None:
+            body["at"] = at
+        if question is not None:
+            body["question"] = question
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return BranchReport.from_dict(payload)`,
+  },
+  {
+    op: 'beliefReplay',
+    body: `    def replay(
+        self,
+        *,
+        without: Optional[list[Ref]] = None,
+        from_cut: Optional[dict[str, Any]] = None,
+        to_cut: Optional[dict[str, Any]] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> ReplayReport:
+        body: dict[str, Any] = {}
+        if without is not None:
+            body["without"] = [ref.to_dict() for ref in without]
+        if from_cut is not None:
+            body["from"] = from_cut
+        if to_cut is not None:
+            body["to"] = to_cut
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return ReplayReport.from_dict(payload)`,
+  },
+  {
+    op: 'beliefBisect',
+    body: `    def bisect(
+        self,
+        question: str,
+        shows: str,
+        *,
+        good: Optional[dict[str, Any]] = None,
+        bad: Optional[dict[str, Any]] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> BisectResult:
+        body: dict[str, Any] = {"question": question, "shows": shows}
+        if good is not None:
+            body["good"] = good
+        if bad is not None:
+            body["bad"] = bad
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return BisectResult.from_dict(payload)`,
+  },
+  {
+    op: 'beliefSmallestChange',
+    body: `    def smallest_change(
+        self,
+        ref: Ref,
+        *,
+        max_tests: Optional[int] = None,
+        scope: Optional[MemoryScope] = None,
+    ) -> SmallestChange:
+        body: dict[str, Any] = {"ref": ref.to_dict()}
+        if max_tests is not None:
+            body["maxTests"] = max_tests
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+            _merge_scope(body, scope, self.default_scope),
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return SmallestChange.from_dict(payload)`,
+  },
+  {
+    op: 'beliefVerify',
+    body: `    def verify_beliefs(
+        self,
+        *,
+        scope: Optional[MemoryScope] = None,
+        admin_key: Optional[str] = None,
+    ) -> VerifyReport:
+        payload = self._request(
+            %%METHOD%%,
+            %%PATH%%,
+%%ADMIN%%
+            headers=_scope_headers(scope, self.default_scope),
+        )
+        return VerifyReport.from_dict(payload)`,
+  },
 ];
 
 // --------------------------------------------------------------------------
@@ -1712,19 +2005,27 @@ from .models import (
     Association,
     AssociationGraph,
     AuditListResponse,
+    BeliefInterval,
+    BisectResult,
+    Blame,
+    BranchReport,
     ChangeListResponse,
     CognitiveSearchResult,
     CompactResponse,
     CompactionLogListResponse,
     ContextResponse,
     CoreMemoryBundle,
+    Correction,
+    CorrectionReport,
     CreatedResource,
     CurationSummary,
+    Dependents,
     DerivedOutput,
     DiscoveryReport,
     DueReverificationResponse,
     EpisodeSearchResponse,
     EpisodeSummary,
+    Explanation,
     ExportBundleResult,
     FactsAtResult,
     GraphReport,
@@ -1741,18 +2042,23 @@ from .models import (
     Playbook,
     PlaybookSearchHit,
     Profile,
+    ProposalPage,
+    Ref,
     ReflectResult,
     RefreshResult,
+    ReplayReport,
     ReverificationResponse,
     RevisePlaybookResult,
     SearchResponse,
     SessionSnapshot,
+    SmallestChange,
     StoredExchange,
     StoredTurn,
     TemporalDiffResponse,
     TemporalEventLogResponse,
     TemporalStateResponse,
     TrustAssessmentResponse,
+    VerifyReport,
     WorkClaim,
     WorkClaimListResponse,
 )

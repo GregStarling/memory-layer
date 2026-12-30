@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { tokenizeSearch, wordsOf } from '../adapters/shared/words.js';
 import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
 import type { StorageAdapter } from '../contracts/storage.js';
 import { makeScope } from './test-helpers.js';
@@ -159,5 +160,23 @@ describe('search', () => {
     }
 
     expect(adapter.searchKnowledge(scope, 'memory', { limit: 2 })).toHaveLength(2);
+  });
+});
+
+describe('the words of a text', () => {
+  it.each([
+    ['Ship v2.1, please!', ['ship', 'v2', '1', 'please']],
+    ['Café, CAFE\u0301 and Łódź', ['cafe', 'cafe', 'and', 'łodz']],
+    ['दिल्ली में', ['दिल्ली', 'में']],
+    ['東京都に', ['東京', '京都', '都に']],
+    ['オフィス 京', ['オフ', 'フィ', 'ィス', '京']],
+    ['PostgreSQL数据库', ['postgresql', '数据', '据库']],
+    ['* " ( 🎉', []],
+  ])('%s', (text, words) => {
+    expect(tokenizeSearch(text)).toEqual(words);
+  });
+
+  it('keeps accents and unbroken runs for an index that does its own folding', () => {
+    expect(wordsOf('Café 東京都 NEAR(a*)')).toEqual(['café', '東京都', 'near', 'a']);
   });
 });

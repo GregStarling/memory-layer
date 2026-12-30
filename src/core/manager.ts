@@ -1,204 +1,108 @@
-import type { AliasMap } from '../contracts/aliases.js';
-import type { OntologyConfig } from '../contracts/ontology.js';
+import type { EmbeddingQueryFilter } from '../contracts/embedding.js';
+import type { ContextReceipt, Principal, SearchHits } from '../contracts/belief.js';
+import type { Callbacks } from '../contracts/callbacks.js';
+import { ValidationError } from '../contracts/errors.js';
+import { CALLER } from './belief/stand.js';
+import { normalizeScope, type ScopeLevel } from '../contracts/identity.js';
+import { ProviderUnavailableError } from '../contracts/errors.js';
+import type { EventHook } from '../contracts/observability.js';
+import type { MaintenancePolicy } from '../contracts/policy.js';
+import { DEFAULT_CONTEXT_POLICY, DEFAULT_MONITOR_POLICY } from '../contracts/policy.js';
 import type {
-  EmbeddingAdapter,
-  EmbeddingGenerator,
-  EmbeddingQueryFilter,
-} from '../contracts/embedding.js';
-import type {
-  ActorRef,
-  ContextViewPolicy,
-  HandoffRecord,
-  WorkClaim,
-  WorkItemPatch,
-} from '../contracts/coordination.js';
-import { normalizeScope, type MemoryScope, type ScopeLevel } from '../contracts/identity.js';
-import {
-  NotImplementedError,
-  ProviderUnavailableError,
-  ResourceNotFoundError,
-  ScopeMismatchError,
-  ValidationError,
-} from '../contracts/errors.js';
-import type { EventHook, Logger } from '../contracts/observability.js';
-import type {
-  ContextPolicy,
-  ExtractionPolicy,
-  MaintenancePolicy,
-  MonitorPolicy,
-} from '../contracts/policy.js';
-import type {
-  ContextContract,
-  ContextContractReference,
-  ContextInvariant,
-  ContextRequest,
-  ContextRequestResolution,
-  AppliedContextContract,
-  ContextWarning,
-  ContextEscalationPolicy,
-  ContextEscalationChange,
-  ContextEscalationRuleDecision,
-  ContextEscalationDecision,
-  ContextGovernanceSnapshot,
-} from '../contracts/context-contract.js';
-import {
-  DEFAULT_CONTEXT_POLICY,
-  DEFAULT_MAINTENANCE_POLICY,
-  DEFAULT_MONITOR_POLICY,
-} from '../contracts/policy.js';
-import type { StorageAdapter } from '../contracts/storage.js';
-import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import type {
-  CompactionLog,
-  ContextMonitor,
   FactConfidence,
   FactType,
-  KnowledgeEvidence,
   KnowledgeMemory,
-  KnowledgeMemoryAudit,
-  KnowledgeTrustAssessment,
-  NewPlaybook,
-  PaginationOptions,
-  PaginatedResult,
-  Playbook,
   Association,
-  AssociationTargetKind,
-  AssociationType,
-  NewAssociation,
-  PlaybookRevision,
   SearchOptions,
   SearchResult,
-  EpisodeSearchOptions,
-  EpisodeSummary,
   ReflectOptions,
   ReflectResult,
   TimeRange,
+  NewTurn,
+  SourceDocument,
   Turn,
   TurnRole,
   WorkItem,
   WorkingMemory,
 } from '../contracts/types.js';
 import {
-  buildDerivedShortTermState,
   buildMemoryContext,
   filterKnowledgeByContextRequirements,
   getContextWorkItems,
   resolveContextScopeLevel,
-  resolveVisibleHandoffs,
-  resolveVisibleAssociations,
-  resolveVisibleKnowledge,
-  resolveVisiblePlaybooks,
-  resolveVisibleWorkClaims,
-  resolveVisibleWorkItems,
+  visibleOnly,
+  type Visible,
+  type ContextAssemblyOptions,
   type MemoryContext,
 } from './context.js';
-import type { MemoryEventEmitter } from './events.js';
-import type { Extractor } from './extractor.js';
+import { normalizeExtractedFact } from './extractor.js';
 import type { SessionBootstrap } from './formatter.js';
 import {
   compactTurns,
   extractKnowledge,
+  TurnsTaken,
   type CompactionResult,
-  type Summarizer,
 } from './orchestrator.js';
+import { learnStated, rowFor } from './learn.js';
 import { assessContext } from './monitor.js';
 import { runMaintenance, type MaintenanceReport } from './maintenance.js';
 import { emitMemoryEvent } from './telemetry.js';
-import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
-import { isBaseVisible } from '../adapters/shared/index.js';
-import { estimateTokens, type TokenEstimator } from './tokens.js';
+import { assertNonEmpty } from './validation.js';
+import { byCreatedAtThenId as created, isBaseVisible } from '../adapters/shared/index.js';
+import { runBeliefs } from '../adapters/shared/beliefs.js';
+import { KEPT, storable, storableText } from '../adapters/shared/input.js';
+import { decide, finishTakeover, isSame, storeTurns } from './belief/receipts.js';
+import { receiptOf } from './belief/shown.js';
+import { assertEnum, nowSeconds } from './validation.js';
+import { estimateTokens } from './tokens.js';
+import { createCircuitBreaker, type CircuitBreakerSnapshot } from './circuit-breaker.js';
 import {
-  createCircuitBreaker,
-  type CircuitBreakerOptions,
-  type CircuitBreakerSnapshot,
-} from './circuit-breaker.js';
-import { DEFAULT_EXTRACTION_POLICY } from '../contracts/policy.js';
-import { assessKnowledgeReverification } from './trust.js';
-import { matchesKnowledgeSearchOptions, rankKnowledge } from './retrieval.js';
-import {
-  computeNextReverificationAt,
-  getDueReverificationKnowledge,
-  resolveMaintenancePolicy,
-} from './knowledge-lifecycle.js';
-import type {
-  CognitiveSearchOptions,
-  CognitiveSearchResult,
-} from '../contracts/cognitive.js';
+  isShown,
+  normalizeSemanticRanks,
+  objectiveLink,
+  rankKnowledge,
+  relevantWords,
+  searchShown,
+  usageScores,
+} from './retrieval.js';
+import { cadenceOf, resolveMaintenancePolicy } from './knowledge-lifecycle.js';
+import { createUpkeep } from './upkeep.js';
 import type {
   TemporalId,
   TemporalIdInput,
-  MemoryEventEntityKind,
+  MemoryEventQuery,
   MemoryEventRecord,
-  TemporalStateDiff,
-  TemporalStateSnapshot,
   TimelineResult,
 } from '../contracts/temporal.js';
-import { compareTemporalIds, normalizeTemporalId } from '../contracts/temporal.js';
-import type { StructuredGenerationClient } from '../contracts/generation-client.js';
-import { searchEpisodes, summarizeEpisode, reflect } from './episodic.js';
-import { searchCognitive } from './cognitive.js';
-import { traverseAssociations, type AssociationGraph } from './associations.js';
-import { exportAsMarkdown } from './markdown-export.js';
-import { createHash } from 'crypto';
+import { normalizeTemporalId } from '../contracts/temporal.js';
+import { reflect } from './episodic.js';
 import type { Profile, ProfileOptions } from '../contracts/profile.js';
+import { withBeliefs } from './belief/branch.js';
 import { buildProfileFromKnowledge, getProfile } from './profile.js';
+import { readable } from './readable.js';
 import {
-  createPlaybookFromTask,
-  revisePlaybook,
-  findRelevantPlaybooks,
-  type CreatePlaybookFromTaskInput,
-} from './playbook.js';
-import {
-  createTemporalReplayAdapter,
-  foldTemporalState,
-  listAllMemoryEvents,
-  listAllMemoryEventsBounded,
-  listAllMemoryEventsCrossScope,
-  normalizeReplayedTemporalState,
+  eachEvent,
+  isCounted,
+  lastEventAt,
   normalizeHandoffAt,
   normalizeWorkClaimAt,
-  getFactsAt,
+  ranksThen,
+  resolvePast,
+  stateAt,
+  storeOfPast,
+  type TemporalContextState,
+  type LogCut,
+  type PastState,
 } from './temporal.js';
-import { discover } from './discover.js';
-import { getGraphReport } from './graph-report.js';
-import { reflectOnKnowledge } from './reflection.js';
-import { derive } from './derived.js';
-import { getCurationSummary, type CurationInput } from './curation.js';
-import { getCoreMemory } from './core-memory.js';
-import { discoverAliasCandidates } from './aliases.js';
-import { exportBundle, importBundle, type ExportBundleResult, type ImportBundleResult } from './bundles.js';
-import { refreshDocuments, type DocumentDescriptor, type RefreshResult } from './corpus-refresh.js';
-import type { DiscoverOptions, DiscoveryReport } from '../contracts/discovery.js';
-import type { GraphReportOptions, GraphReport } from '../contracts/graph-report.js';
-import type { TemporalQueryOptions, FactsAtResult } from '../contracts/temporal-query.js';
-import type { ReflectOnKnowledgeOptions, KnowledgeReflectionResult } from '../contracts/reflection.js';
-import type { DeriveOptions, DerivedOutput } from '../contracts/derived.js';
-import type { CurationOptions, CurationSummary } from '../contracts/curation.js';
-import type { CoreMemoryOptions, CoreMemoryBundle } from '../contracts/core-memory.js';
-import type { AliasCandidate } from '../contracts/aliases.js';
-import type { BundleExportOptions, BundleImportOptions, MemoryBundle } from '../contracts/bundles.js';
-import type { DiscoverAliasCandidatesOptions } from './aliases.js';
-import { getNativeSyncAdapter } from '../contracts/native-sync.js';
-import {
-  parseAliases,
-  parseOntology,
-  SCOPE_CONFIG_KEYS,
-  serializeAliases,
-  serializeOntology,
-} from './scope-config.js';
 import type { MemoryManagerConfig } from './manager-config.js';
-import {
-  resolveAdapter,
-  mergeContextInvariants,
-  manualKnowledgeClassForFactType,
-} from './manager-support.js';
+import { resolveAdapter, mergeContextInvariants } from './manager-support.js';
 import type {
   ContextQueryOptions,
-  ContextExpansionOptions,
   KnowledgeChangeRecord,
   KnowledgeChangeResult,
+  TimedContextQueryOptions,
 } from './manager-types.js';
-import type { CapabilityContext } from './capabilities/context.js';
+import type { CapabilityContext, ReplayedContextResult } from './capabilities/context.js';
 import {
   createCoordinationCapability,
   type CoordinationCapability,
@@ -211,6 +115,8 @@ import { createTemporalCapability, type TemporalCapability } from './capabilitie
 import { createPlaybooksCapability, type PlaybooksCapability } from './capabilities/playbooks.js';
 import { createCurationCapability, type CurationCapability } from './capabilities/curation.js';
 import { createGraphCapability, type GraphCapability } from './capabilities/graph.js';
+import { createBeliefCapability, type Belief } from './capabilities/belief.js';
+import { createCallbacksCapability } from './capabilities/callbacks.js';
 
 // Re-exported for barrel stability: these types moved to neutral leaf modules
 // (Phase 6.2) so the capability namespaces can import them without a cycle.
@@ -243,20 +149,51 @@ export interface MemoryManagerNamespaces {
   curation: CurationCapability;
   /** Associations, graph traversal, graph reports, and discovery. */
   graph: GraphCapability;
+  /** Corrections, and what follows from them. Speaks as the operator. @experimental */
+  belief: Belief;
+  /** Tells when an answer that memory was asked to keep has changed. @experimental */
+  callbacks: Callbacks;
 }
+
+/** The namespaces with legacy top-level methods. Keep deprecations on the individual methods. */
+type Legacy = CoordinationCapability &
+  GovernanceCapability &
+  Omit<TemporalCapability, 'getLastRulingId'> &
+  PlaybooksCapability &
+  GraphCapability &
+  CurationCapability;
 
 export interface MemoryManager extends MemoryManagerNamespaces {
   // ---- Top-level daily drivers (the blessed flat API; NOT deprecated) ----
-  processTurn(role: TurnRole, content: string, actor?: string): Promise<Turn>;
+  /**
+   * An assistant turn is stored with what it was built from: with the `receipt` of a context, or
+   * else with that of the one context given out since the last answer. Where several were given
+   * out, as to the clients of one server, an exchange takes the one that was asked the same
+   * question, and any other answer that names none is stored without.
+   */
+  processTurn(
+    role: TurnRole,
+    content: string,
+    actor?: string,
+    receipt?: ContextReceipt,
+  ): Promise<Turn>;
   processExchange(
     userContent: string,
     assistantContent: string,
     actors?: { user?: string; assistant?: string },
+    receipt?: ContextReceipt,
   ): Promise<{ userTurn: Turn; assistantTurn: Turn; compactionResult: CompactionResult | null }>;
-  getContext(
-    relevanceQuery?: string,
-    options?: ContextQueryOptions,
-  ): Promise<MemoryContext>;
+  getContext(relevanceQuery?: string, options?: ContextQueryOptions): Promise<MemoryContext>;
+  /**
+   * Keeps what a decision was made of, and whether it turned out well, for a host whose decisions
+   * are no assistant turns. A good one counts as a successful use of the facts it was given. A
+   * receipt that was stored with an answer already is a conflict.
+   * @experimental
+   */
+  recordDecision(decision: {
+    receipt: ContextReceipt;
+    outcome: 'good' | 'bad';
+  }): Promise<ContextReceipt>;
   getSessionBootstrap(
     relevanceQuery?: string,
     options?: ContextQueryOptions,
@@ -289,7 +226,14 @@ export interface MemoryManager extends MemoryManagerNamespaces {
     factType: FactType,
     confidence?: FactConfidence,
     rationale?: string | null,
-    options?: { visibilityClass?: KnowledgeMemory['visibility_class'] },
+    options?: {
+      visibilityClass?: KnowledgeMemory['visibility_class'];
+      /**
+       * Who teaches it. Unless named it is the host, whose word weighs as much as a person's: what
+       * a user says later replaces it. Name an operator for what no user may change. @experimental
+       */
+      principal?: Principal;
+    },
   ): Promise<KnowledgeMemory>;
   trackWorkItem(
     title: string,
@@ -305,298 +249,196 @@ export interface MemoryManager extends MemoryManagerNamespaces {
 
   // ---- @deprecated flat shims (delegate to their namespace twin; Phase 6.2, D-BREAK) ----
   /** @deprecated Use `manager.temporal.getContextAt()` (Phase 6.2). */
-  getContextAt(
-    asOf: number,
-    relevanceQuery?: string,
-    options?: ContextQueryOptions,
-  ): Promise<MemoryContext>;
+  getContextAt: Legacy['getContextAt'];
   /** @deprecated Use `manager.governance.requestContextExpansion()` (Phase 6.2). */
-  requestContextExpansion(
-    request: ContextRequest,
-    options?: ContextExpansionOptions,
-  ): Promise<ContextRequestResolution>;
+  requestContextExpansion: Legacy['requestContextExpansion'];
   /** @deprecated Use `manager.governance.getContextGovernance()` (Phase 6.2). */
-  getContextGovernance(): Promise<ContextGovernanceSnapshot>;
+  getContextGovernance: Legacy['getContextGovernance'];
   /** @deprecated Use `manager.governance.setDefaultContextContract()` (Phase 6.2). */
-  setDefaultContextContract(contract: ContextContract | null): Promise<ContextContract | null>;
+  setDefaultContextContract: Legacy['setDefaultContextContract'];
   /** @deprecated Use `manager.governance.putContextContract()` (Phase 6.2). */
-  putContextContract(name: string, contract: ContextContract): Promise<ContextContract>;
+  putContextContract: Legacy['putContextContract'];
   /** @deprecated Use `manager.governance.deleteContextContract()` (Phase 6.2). */
-  deleteContextContract(name: string): Promise<boolean>;
+  deleteContextContract: Legacy['deleteContextContract'];
   /** @deprecated Use `manager.governance.putContextInvariant()` (Phase 6.2). */
-  putContextInvariant(invariant: ContextInvariant): Promise<ContextInvariant>;
+  putContextInvariant: Legacy['putContextInvariant'];
   /** @deprecated Use `manager.governance.deleteContextInvariant()` (Phase 6.2). */
-  deleteContextInvariant(id: string): Promise<boolean>;
+  deleteContextInvariant: Legacy['deleteContextInvariant'];
   /** @deprecated Use `manager.governance.getContextEscalationPolicy()` (Phase 6.2). */
-  getContextEscalationPolicy(): Promise<ContextGovernanceSnapshot['escalationPolicy']>;
+  getContextEscalationPolicy: Legacy['getContextEscalationPolicy'];
   /** @deprecated Use `manager.governance.setContextEscalationPolicy()` (Phase 6.2). */
-  setContextEscalationPolicy(
-    policy: ContextEscalationPolicy,
-  ): Promise<ContextGovernanceSnapshot['escalationPolicy']>;
+  setContextEscalationPolicy: Legacy['setContextEscalationPolicy'];
   /** @deprecated Use `manager.temporal.getStateAt()` (Phase 6.2). */
-  getStateAt(
-    asOf: number,
-    options?: {
-      relevanceQuery?: string;
-      view?: ContextViewPolicy;
-      viewer?: ActorRef;
-      includeCoordinationState?: boolean;
-      contract?: ContextContractReference;
-      invariants?: ContextInvariant[];
-    },
-  ): Promise<TemporalStateSnapshot<MemoryContext>>;
+  getStateAt: Legacy['getStateAt'];
   /** @deprecated Use `manager.temporal.getTimeline()` (Phase 6.2). */
-  getTimeline(options?: {
-    sessionId?: string;
-    entityKind?: MemoryEventEntityKind;
-    entityId?: string;
-    startAt?: number;
-    endAt?: number;
-    limit?: number;
-    cursor?: TemporalIdInput;
-  }): Promise<TimelineResult>;
+  getTimeline: Legacy['getTimeline'];
   /** @deprecated Use `manager.temporal.diffState()` (Phase 6.2). */
-  diffState(
-    from: number,
-    to: number,
-    options?: {
-      sessionId?: string;
-      entityKind?: MemoryEventEntityKind;
-      entityId?: string;
-      maxEvents?: number;
-    },
-  ): Promise<TemporalStateDiff>;
+  diffState: Legacy['diffState'];
   /** @deprecated Use `manager.temporal.listMemoryEvents()` (Phase 6.2). */
-  listMemoryEvents(options?: {
-    sessionId?: string;
-    entityKind?: MemoryEventEntityKind;
-    entityId?: string;
-    startAt?: number;
-    endAt?: number;
-    limit?: number;
-    cursor?: TemporalIdInput;
-  }): Promise<TimelineResult>;
+  listMemoryEvents: Legacy['listMemoryEvents'];
   /** @deprecated Use `manager.temporal.getSessionBootstrapAt()` (Phase 6.2). */
-  getSessionBootstrapAt(
-    asOf: number,
-    relevanceQuery?: string,
-    options?: ContextQueryOptions,
-  ): Promise<SessionBootstrap>;
+  getSessionBootstrapAt: Legacy['getSessionBootstrapAt'];
   /** @deprecated Use `manager.temporal.captureSnapshot()` (Phase 6.2). */
-  captureSnapshot(
-    relevanceQuery?: string,
-    options?: ContextQueryOptions,
-  ): Promise<{
-    bootstrap: SessionBootstrap;
-    context: MemoryContext;
-    frozenAt: number;
-    watermarkEventId: string | null;
-    profile: Profile | null;
-  }>;
+  captureSnapshot: Legacy['captureSnapshot'];
   /** @deprecated Use `manager.temporal.listKnowledgeChanges()` (Phase 6.2). */
-  listKnowledgeChanges(options?: {
-    cursor?: TemporalIdInput;
-    since?: Date;
-    scopeLevel?: ScopeLevel;
-    limit?: number;
-  }): Promise<KnowledgeChangeResult>;
+  listKnowledgeChanges: Legacy['listKnowledgeChanges'];
   /** @deprecated Use `manager.temporal.pollForChanges()` (Phase 6.2). */
-  pollForChanges(since: Date, options?: { scopeLevel?: ScopeLevel }): Promise<KnowledgeMemory[]>;
+  pollForChanges: Legacy['pollForChanges'];
   /** @deprecated Use `manager.coordination.updateWorkItem()` (Phase 6.2). */
-  updateWorkItem(
-    id: number,
-    patch: WorkItemPatch,
-    options?: { expectedVersion?: number },
-  ): Promise<WorkItem | null>;
+  updateWorkItem: Legacy['updateWorkItem'];
   /** @deprecated Use `manager.coordination.claimWorkItem()` (Phase 6.2). */
-  claimWorkItem(input: {
-    workItemId: number;
-    actor: ActorRef;
-    leaseSeconds?: number;
-  }): Promise<WorkClaim>;
+  claimWorkItem: Legacy['claimWorkItem'];
   /** @deprecated Use `manager.coordination.renewWorkClaim()` (Phase 6.2). */
-  renewWorkClaim(
-    claimId: number,
-    actor: ActorRef,
-    leaseSeconds?: number,
-  ): Promise<WorkClaim | null>;
+  renewWorkClaim: Legacy['renewWorkClaim'];
   /** @deprecated Use `manager.coordination.releaseWorkClaim()` (Phase 6.2). */
-  releaseWorkClaim(
-    claimId: number,
-    actor: ActorRef,
-    reason?: string,
-  ): Promise<WorkClaim | null>;
+  releaseWorkClaim: Legacy['releaseWorkClaim'];
   /** @deprecated Use `manager.coordination.listWorkClaims()` (Phase 6.2). */
-  listWorkClaims(options?: {
-    actor?: Pick<ActorRef, 'actor_kind' | 'actor_id'>;
-    sessionId?: string;
-  }): Promise<WorkClaim[]>;
+  listWorkClaims: Legacy['listWorkClaims'];
   /** @deprecated Use `manager.coordination.handoffWorkItem()` (Phase 6.2). */
-  handoffWorkItem(input: {
-    workItemId: number;
-    fromActor: ActorRef;
-    toActor: ActorRef;
-    summary: string;
-    contextBundleRef?: string | null;
-    expiresAt?: number | null;
-  }): Promise<HandoffRecord>;
+  handoffWorkItem: Legacy['handoffWorkItem'];
   /** @deprecated Use `manager.coordination.acceptHandoff()` (Phase 6.2). */
-  acceptHandoff(handoffId: number, actor: ActorRef, reason?: string): Promise<HandoffRecord | null>;
+  acceptHandoff: Legacy['acceptHandoff'];
   /** @deprecated Use `manager.coordination.rejectHandoff()` (Phase 6.2). */
-  rejectHandoff(handoffId: number, actor: ActorRef, reason?: string): Promise<HandoffRecord | null>;
+  rejectHandoff: Legacy['rejectHandoff'];
   /** @deprecated Use `manager.coordination.cancelHandoff()` (Phase 6.2). */
-  cancelHandoff(handoffId: number, actor: ActorRef, reason?: string): Promise<HandoffRecord | null>;
+  cancelHandoff: Legacy['cancelHandoff'];
   /** @deprecated Use `manager.coordination.listPendingHandoffs()` (Phase 6.2). */
-  listPendingHandoffs(options?: {
-    actor?: Pick<ActorRef, 'actor_kind' | 'actor_id'>;
-    direction?: 'inbound' | 'outbound' | 'all';
-  }): Promise<HandoffRecord[]>;
+  listPendingHandoffs: Legacy['listPendingHandoffs'];
   /** @deprecated Use `manager.temporal.streamChanges()` (Phase 6.2). */
-  streamChanges(options?: {
-    cursor?: TemporalIdInput;
-    sessionId?: string;
-    entityKind?: MemoryEventEntityKind;
-    entityId?: string;
-    pollIntervalMs?: number;
-    signal?: AbortSignal;
-  }): AsyncIterable<MemoryEventRecord>;
+  streamChanges: Legacy['streamChanges'];
   /** @deprecated Use `manager.temporal.resolveChangeStreamCursor()` (Phase 6.2). */
-  resolveChangeStreamCursor(cursor?: TemporalIdInput): Promise<TemporalId>;
+  resolveChangeStreamCursor: Legacy['resolveChangeStreamCursor'];
   /** @deprecated Use `manager.curation.inspectKnowledge()` (Phase 6.2). */
-  inspectKnowledge(id: number): Promise<{
-    knowledge: KnowledgeMemory | null;
-    evidence: KnowledgeEvidence[];
-    audits: KnowledgeMemoryAudit[];
-  }>;
+  inspectKnowledge: Legacy['inspectKnowledge'];
   /** @deprecated Use `manager.curation.listKnowledge()` (Phase 6.2). */
-  listKnowledge(options?: PaginationOptions): Promise<PaginatedResult<KnowledgeMemory>>;
+  listKnowledge: Legacy['listKnowledge'];
   /** @deprecated Use `manager.curation.getKnowledgeAudits()` (Phase 6.2). */
-  getKnowledgeAudits(options?: { knowledgeId?: number; limit?: number }): Promise<KnowledgeMemoryAudit[]>;
+  getKnowledgeAudits: Legacy['getKnowledgeAudits'];
   /** @deprecated Use `manager.temporal.getContextMonitor()` (Phase 6.2). */
-  getContextMonitor(): Promise<ContextMonitor | null>;
+  getContextMonitor: Legacy['getContextMonitor'];
   /** @deprecated Use `manager.temporal.getRecentCompactionLogs()` (Phase 6.2). */
-  getRecentCompactionLogs(limit?: number): Promise<CompactionLog[]>;
+  getRecentCompactionLogs: Legacy['getRecentCompactionLogs'];
   /** @deprecated Use `manager.curation.getDueReverification()` (Phase 6.2). */
-  getDueReverification(options?: { limit?: number }): Promise<KnowledgeMemory[]>;
+  getDueReverification: Legacy['getDueReverification'];
   /** @deprecated Use `manager.curation.reverifyKnowledge()` (Phase 6.2). */
-  reverifyKnowledge(id: number): Promise<KnowledgeTrustAssessment>;
+  reverifyKnowledge: Legacy['reverifyKnowledge'];
   /** @deprecated Use `manager.curation.runReverification()` (Phase 6.2). */
-  runReverification(options?: { limit?: number }): Promise<{
-    reverifiedKnowledgeIds: number[];
-    demotedKnowledgeIds: number[];
-  }>;
+  runReverification: Legacy['runReverification'];
   /**
    * Re-embed active knowledge whose stored embedding's (model, dimensions) do
    * not match the active provider (Phase 2.4). No-op without an embedding
    * adapter + generator. Returns the ids that were re-embedded.
    * @deprecated Use `manager.curation.reembedKnowledge()` (Phase 6.2).
    */
-  reembedKnowledge(options?: { batchSize?: number }): Promise<{ reembeddedIds: number[] }>;
+  reembedKnowledge: Legacy['reembedKnowledge'];
   /** @deprecated Use `manager.curation.searchEpisodes()` (Phase 6.2). */
-  searchEpisodes(options: EpisodeSearchOptions): Promise<EpisodeSummary[]>;
+  searchEpisodes: Legacy['searchEpisodes'];
   /** @deprecated Use `manager.curation.summarizeEpisode()` (Phase 6.2). */
-  summarizeEpisode(sessionId: string, options?: { detailLevel?: EpisodeSummary['detailLevel'] }): Promise<EpisodeSummary>;
+  summarizeEpisode: Legacy['summarizeEpisode'];
   /** @deprecated Use `manager.curation.searchCognitive()` (Phase 6.2). */
-  searchCognitive(options: CognitiveSearchOptions): Promise<CognitiveSearchResult>;
+  searchCognitive: Legacy['searchCognitive'];
   /** @deprecated Use `manager.playbooks.createPlaybook()` (Phase 6.2). */
-  createPlaybook(input: Omit<NewPlaybook, 'tenant_id' | 'system_id' | 'scope_id' | 'workspace_id' | 'collaboration_id'>): Promise<Playbook>;
+  createPlaybook: Legacy['createPlaybook'];
   /** @deprecated Use `manager.playbooks.createPlaybookFromTask()` (Phase 6.2). */
-  createPlaybookFromTask(input: CreatePlaybookFromTaskInput): Promise<Playbook>;
+  createPlaybookFromTask: Legacy['createPlaybookFromTask'];
   /** @deprecated Use `manager.playbooks.revisePlaybook()` (Phase 6.2). */
-  revisePlaybook(
-    playbookId: number,
-    newInstructions: string,
-    revisionReason: string,
-    sourceSessionId?: string | null,
-  ): Promise<{ playbook: Playbook; revision: PlaybookRevision }>;
+  revisePlaybook: Legacy['revisePlaybook'];
   /** @deprecated Use `manager.playbooks.getPlaybook()` (Phase 6.2). */
-  getPlaybook(id: number): Promise<Playbook | null>;
+  getPlaybook: Legacy['getPlaybook'];
   /** @deprecated Use `manager.playbooks.listPlaybooks()` (Phase 6.2). */
-  listPlaybooks(): Promise<Playbook[]>;
+  listPlaybooks: Legacy['listPlaybooks'];
   /** @deprecated Use `manager.playbooks.searchPlaybooks()` (Phase 6.2). */
-  searchPlaybooks(query: string, options?: SearchOptions): Promise<SearchResult<Playbook>[]>;
+  searchPlaybooks: Legacy['searchPlaybooks'];
   /** @deprecated Use `manager.playbooks.updatePlaybook()` (Phase 6.2). */
-  updatePlaybook(
-    id: number,
-    patch: {
-      title?: string;
-      description?: string;
-      instructions?: string;
-      references?: string[];
-      templates?: string[];
-      scripts?: string[];
-      assets?: string[];
-      tags?: string[];
-      status?: Playbook['status'];
-    },
-  ): Promise<Playbook | null>;
+  updatePlaybook: Legacy['updatePlaybook'];
   /** @deprecated Use `manager.playbooks.recordPlaybookUse()` (Phase 6.2). */
-  recordPlaybookUse(id: number): Promise<void>;
+  recordPlaybookUse: Legacy['recordPlaybookUse'];
   /** @deprecated Use `manager.graph.addAssociation()` (Phase 6.2). */
-  addAssociation(input: Omit<NewAssociation, 'tenant_id' | 'system_id' | 'scope_id' | 'workspace_id' | 'collaboration_id'>): Promise<Association>;
+  addAssociation: Legacy['addAssociation'];
   /** @deprecated Use `manager.graph.getAssociations()` (Phase 6.2). */
-  getAssociations(kind: AssociationTargetKind, id: number): Promise<{ from: Association[]; to: Association[] }>;
+  getAssociations: Legacy['getAssociations'];
   /** @deprecated Use `manager.graph.traverseAssociations()` (Phase 6.2). */
-  traverseAssociations(kind: AssociationTargetKind, id: number, options?: { maxDepth?: number; maxNodes?: number }): Promise<AssociationGraph>;
+  traverseAssociations: Legacy['traverseAssociations'];
   /** @deprecated Use `manager.graph.removeAssociation()` (Phase 6.2). */
-  removeAssociation(id: number): Promise<void>;
+  removeAssociation: Legacy['removeAssociation'];
   /** @deprecated Use `manager.curation.ingestDocument()` (Phase 6.2). */
   ingestDocument(
     content: string,
     options: { title: string; url?: string; mimeType?: string; metadata?: Record<string, string> },
-  ): Promise<{ document: import('../contracts/types.js').SourceDocument; knowledge: KnowledgeMemory[] }>;
+  ): Promise<{ document: SourceDocument; knowledge: KnowledgeMemory[] }>;
   /** @deprecated Use `manager.curation.getSourceDocument()` (Phase 6.2). */
-  getSourceDocument(id: number): Promise<import('../contracts/types.js').SourceDocument | null>;
+  getSourceDocument: Legacy['getSourceDocument'];
   /** @deprecated Use `manager.curation.listSourceDocuments()` (Phase 6.2). */
-  listSourceDocuments(options?: PaginationOptions): Promise<PaginatedResult<import('../contracts/types.js').SourceDocument>>;
+  listSourceDocuments: Legacy['listSourceDocuments'];
   /** @deprecated Use `manager.curation.exportAsMarkdown()` (Phase 6.2). */
-  exportAsMarkdown(options?: import('../contracts/export.js').MarkdownExportOptions): Promise<import('../contracts/export.js').MarkdownExportResult>;
+  exportAsMarkdown: Legacy['exportAsMarkdown'];
   /** @deprecated Use `manager.curation.promoteResponse()` (Phase 6.2). */
-  promoteResponse(turnId: number, options?: { factTypes?: FactType[]; minConfidence?: FactConfidence }): Promise<KnowledgeMemory[]>;
+  promoteResponse(
+    turnId: number,
+    options?: { factTypes?: FactType[]; minConfidence?: FactConfidence },
+  ): Promise<KnowledgeMemory[]>;
   /** @deprecated Use `manager.graph.discover()` (Phase 6.2). */
-  discover(options?: DiscoverOptions): Promise<DiscoveryReport>;
+  discover: Legacy['discover'];
   /** @deprecated Use `manager.graph.getGraphReport()` (Phase 6.2). */
-  getGraphReport(options?: GraphReportOptions): Promise<GraphReport>;
+  getGraphReport: Legacy['getGraphReport'];
   /** @deprecated Use `manager.temporal.getFactsAt()` (Phase 6.2). */
-  getFactsAt(timestamp: number, options?: Partial<Omit<TemporalQueryOptions, 'timestamp' | 'scope'>>): Promise<FactsAtResult>;
+  getFactsAt: Legacy['getFactsAt'];
   /** @deprecated Use `manager.curation.reflectOnKnowledge()` (Phase 6.2). */
-  reflectOnKnowledge(options?: ReflectOnKnowledgeOptions): Promise<KnowledgeReflectionResult>;
+  reflectOnKnowledge: Legacy['reflectOnKnowledge'];
   /** @deprecated Use `manager.curation.derive()` (Phase 6.2). */
-  derive(options?: DeriveOptions): Promise<DerivedOutput[]>;
+  derive: Legacy['derive'];
   /** @deprecated Use `manager.curation.getCurationSummary()` (Phase 6.2). */
-  getCurationSummary(input?: Partial<CurationInput>, options?: CurationOptions): Promise<CurationSummary>;
+  getCurationSummary: Legacy['getCurationSummary'];
   /** @deprecated Use `manager.curation.getCoreMemory()` (Phase 6.2). */
-  getCoreMemory(options?: CoreMemoryOptions): Promise<CoreMemoryBundle>;
+  getCoreMemory: Legacy['getCoreMemory'];
   /** @deprecated Use `manager.curation.setAliases()` (Phase 6.2). */
-  setAliases(aliasMap: AliasMap): void;
+  setAliases: Legacy['setAliases'];
   /** @deprecated Use `manager.curation.getAliases()` (Phase 6.2). */
-  getAliases(): AliasMap | undefined;
+  getAliases: Legacy['getAliases'];
   /** @deprecated Use `manager.curation.saveAliases()` (Phase 6.2). */
-  saveAliases(aliasMap: AliasMap): Promise<void>;
+  saveAliases: Legacy['saveAliases'];
   /** @deprecated Use `manager.curation.loadAliases()` (Phase 6.2). */
-  loadAliases(): Promise<AliasMap | undefined>;
+  loadAliases: Legacy['loadAliases'];
   /** @deprecated Use `manager.curation.getAliasCandidates()` (Phase 6.2). */
-  getAliasCandidates(options?: DiscoverAliasCandidatesOptions): Promise<AliasCandidate[]>;
+  getAliasCandidates: Legacy['getAliasCandidates'];
   /** @deprecated Use `manager.curation.setOntology()` (Phase 6.2). */
-  setOntology(ontology: OntologyConfig): void;
+  setOntology: Legacy['setOntology'];
   /** @deprecated Use `manager.curation.getOntology()` (Phase 6.2). */
-  getOntology(): OntologyConfig | undefined;
+  getOntology: Legacy['getOntology'];
   /** @deprecated Use `manager.curation.saveOntology()` (Phase 6.2). */
-  saveOntology(ontology: OntologyConfig): Promise<void>;
+  saveOntology: Legacy['saveOntology'];
   /** @deprecated Use `manager.curation.loadOntology()` (Phase 6.2). */
-  loadOntology(): Promise<OntologyConfig | undefined>;
+  loadOntology: Legacy['loadOntology'];
   /** @deprecated Use `manager.curation.exportBundle()` (Phase 6.2). */
-  exportBundle(name: string, options?: Partial<BundleExportOptions>): ExportBundleResult;
+  exportBundle: Legacy['exportBundle'];
   /** @deprecated Use `manager.curation.importBundle()` (Phase 6.2). */
-  importBundle(bundle: MemoryBundle, options: BundleImportOptions): ImportBundleResult;
+  importBundle: Legacy['importBundle'];
   /** @deprecated Use `manager.curation.refreshDocuments()` (Phase 6.2). */
-  refreshDocuments(documents: DocumentDescriptor[]): RefreshResult;
+  refreshDocuments: Legacy['refreshDocuments'];
+}
+
+/** Summaries that a compaction or a maintenance pass reads after the fact, a few at a time. */
+const WAITING_PER_COMPACTION = 2;
+const WAITING_PER_MAINTENANCE = 5;
+const READS_BEFORE_GIVING_UP = 3;
+
+/** So many questions are remembered until they are answered. */
+const MOST_QUESTIONS = 100;
+
+/** Existing flat methods follow any later replacement on the namespace. */
+function flat<T extends { [K in keyof T]: (...args: never[]) => unknown }>(namespace: T): T {
+  const calls = Object.keys(namespace).map((name) => [
+    name,
+    (...args: never[]) => namespace[name as keyof T](...args),
+  ]);
+  return Object.fromEntries(calls) as T;
 }
 
 export function createMemoryManager(config: MemoryManagerConfig): MemoryManager {
   const asyncAdapter = resolveAdapter(config);
+  const reads = readable(asyncAdapter, config);
   const autoCompact = config.autoCompact ?? true;
-  let autoExtractEnabled = config.autoExtract ?? Boolean(config.extractor);
+  const autoExtract = config.autoExtract ?? Boolean(config.extractor);
   let deferredSoftCompaction = false;
   const tokenEstimator = config.tokenEstimator ?? estimateTokens;
   const circuitBreakers = {
@@ -622,62 +464,52 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
   // the namespace is re-exposed as `manager.governance`.
   const governance = createGovernanceCapability({ asyncAdapter, config });
   const governanceNamespace = governance.namespace;
-  const { ensureGovernanceLoaded, resolveContextContractReference, getManagedInvariants } =
+  const { ensureGovernanceLoaded, resolveContextContractReference, getManagedInvariants, rulesAt } =
     governance.internal;
 
-  function resolveContextQueryOptions(options?: ContextQueryOptions): {
-    contract?: ContextContract;
-    invariants: ContextInvariant[];
-    view?: ContextViewPolicy;
-    viewer?: ActorRef;
-    includeCoordinationState?: boolean;
-  } {
+  function queryOptions(options?: TimedContextQueryOptions) {
     return {
-      contract: resolveContextContractReference(options?.contract),
-      invariants: mergeContextInvariants(getManagedInvariants(), options?.invariants),
+      contract: resolveContextContractReference(options?.contract, options?.rules),
+      invariants: mergeContextInvariants(getManagedInvariants(options?.rules), options?.invariants),
       view: options?.view,
       viewer: options?.viewer,
       includeCoordinationState: options?.includeCoordinationState,
     };
   }
 
-  function resolveScopeLevelForContextQuery(options?: ContextQueryOptions): ScopeLevel | undefined {
-    const resolvedOptions = resolveContextQueryOptions(options);
+  function queryLevel(
+    options?: TimedContextQueryOptions,
+  ): ScopeLevel | undefined {
+    const { contract, view } = queryOptions(options);
     return resolveContextScopeLevel(
-      resolvedOptions.contract?.crossScopeLevel ?? config.crossScopeLevel,
-      resolvedOptions.view ?? resolvedOptions.contract?.view,
+      contract?.crossScopeLevel ?? config.crossScopeLevel,
+      view ?? contract?.view,
     );
   }
 
-  function filterKnowledgeForContextQuery(
+  function factsInView(
     knowledge: KnowledgeMemory[],
-    options?: ContextQueryOptions,
+    options?: TimedContextQueryOptions,
   ): KnowledgeMemory[] {
-    const resolvedOptions = resolveContextQueryOptions(options);
-    const view = resolvedOptions.view ?? resolvedOptions.contract?.view;
-    const visibleKnowledge = view
-      ? resolveVisibleKnowledge(knowledge, config.scope, view)
-      : knowledge;
-    return filterKnowledgeByContextRequirements(visibleKnowledge, {
-      knowledgeClasses: resolvedOptions.contract?.knowledgeClasses,
-      minimumTrustScore: resolvedOptions.contract?.minimumTrustScore,
-    });
+    const { view: requested, contract } = queryOptions(options);
+    const view = requested ?? contract?.view;
+    const facts = view ? visibleOnly(knowledge, config.scope, view) : knowledge;
+    return filterKnowledgeByContextRequirements(facts, contract);
   }
 
   async function collectKnowledgeForProfile(
-    adapter: AsyncStorageAdapter,
     options?: ContextQueryOptions,
-    asOf?: number,
   ): Promise<KnowledgeMemory[]> {
-    const scopeLevel = resolveScopeLevelForContextQuery(options);
+    const scopeLevel = queryLevel(options);
     const knowledge =
       scopeLevel && scopeLevel !== 'scope'
-        ? await adapter.getActiveKnowledgeCrossScope(config.scope, scopeLevel)
-        : await adapter.getActiveKnowledgeMemory(config.scope);
-    const temporalKnowledge =
-      asOf == null ? knowledge : knowledge.filter((item) => item.created_at <= asOf);
-    return filterKnowledgeForContextQuery(temporalKnowledge, options);
+        ? await asyncAdapter.getActiveKnowledgeCrossScope(config.scope, scopeLevel)
+        : await asyncAdapter.getActiveKnowledgeMemory(config.scope);
+    return factsInView(knowledge, options);
   }
+
+  const emitManagerEvent = (meta: Record<string, unknown>) =>
+    emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, meta);
 
   function emitKnowledgeChange(
     action: 'learned' | 'promoted' | 'reverified' | 'demoted' | 'retired',
@@ -689,6 +521,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       fact: knowledge.fact,
       factType: knowledge.fact_type,
       knowledgeState: knowledge.knowledge_state,
+      visibilityClass: knowledge.visibility_class,
       scope: {
         tenant_id: knowledge.tenant_id,
         system_id: knowledge.system_id,
@@ -703,7 +536,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     kind: 'summarizer' | 'extractor' | 'embeddings',
     detail: Record<string, unknown>,
   ): void {
-    emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+    emitManagerEvent({
       action: 'degraded_mode',
       subsystem: kind,
       ...detail,
@@ -718,7 +551,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       | 'semantic_search_failed',
     detail: Record<string, unknown> = {},
   ): void {
-    emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+    emitManagerEvent({
       action: 'retrieval_fallback',
       reason,
       strategy: 'lexical_only',
@@ -732,8 +565,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     fallback: () => T | Promise<T>,
   ): Promise<T> {
     const strategy =
-      config.failurePolicy?.[kind] ??
-      (kind === 'extractor' ? 'disable_auto_extract' : 'throw');
+      config.failurePolicy?.[kind] ?? (kind === 'extractor' ? 'disable_auto_extract' : 'throw');
 
     try {
       return await circuitBreakers[kind].execute(run);
@@ -753,17 +585,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
         error: String(error),
       });
 
-      if (strategy === 'disable_auto_extract' && kind === 'extractor') {
-        autoExtractEnabled = false;
-        emitDegradation(kind, {
-          strategy,
-          error: String(error),
-          autoExtractEnabled,
-        });
-        return fallback();
-      }
-
-      if (strategy === 'log_and_continue') {
+      if (strategy === 'log_and_continue' || strategy === 'disable_auto_extract') {
         emitDegradation(kind, {
           strategy,
           error: String(error),
@@ -842,11 +664,12 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       : { model: activeEmbeddingModel, dimensions: queryVector.length };
   }
 
-  async function maybeEmbedKnowledge(knowledge: KnowledgeMemory[]): Promise<void> {
+  async function maybeEmbedKnowledge(knowledge: KnowledgeMemory[], retry = false): Promise<void> {
     if (!config.embeddingAdapter || !config.embeddingGenerator || knowledge.length === 0) {
       return;
     }
     try {
+      if (retry && (await config.embeddingAdapter.getEmbedding(knowledge[0].id))) return;
       const vectors = await circuitBreakers.embeddings.execute(() =>
         config.embeddingGenerator!(knowledge.map((item) => item.fact)),
       );
@@ -872,72 +695,60 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     }
   }
 
-  function normalizeSemanticMatches(
-    matches: Array<{ knowledgeMemoryId: number; similarity: number }>,
-  ): Map<number, number> {
-    if (matches.length === 0) {
-      return new Map();
-    }
-    const maxSimilarity = Math.max(...matches.map((match) => match.similarity), 1);
-    return new Map(
-      matches.map((match) => [match.knowledgeMemoryId, match.similarity / maxSimilarity]),
-    );
-  }
-
   async function getHybridKnowledgeResults(
     query: string,
     options?: SearchOptions,
     level: ScopeLevel = config.crossScopeLevel ?? 'scope',
   ): Promise<SearchResult<KnowledgeMemory>[]> {
-    const resolvedContextPolicy = {
+    const { scope, embeddingAdapter: index } = config;
+    const stage = 'semantic_search';
+    const search = { stage, scopeLevel: level };
+    const policy = {
       ...DEFAULT_CONTEXT_POLICY,
       ...config.contextPolicy,
     };
-    const lexical =
-      level === 'scope'
-        ? await asyncAdapter.searchKnowledge(config.scope, query, options)
-        : await asyncAdapter.searchKnowledgeCrossScope(config.scope, level, query, options);
-    const filteredLexical = lexical.filter((result) => matchesKnowledgeSearchOptions(result.item, options));
-    if (!config.embeddingAdapter) {
-      emitRetrievalFallback('embedding_adapter_unavailable', {
-        stage: 'semantic_search',
-        scopeLevel: level,
-      });
-      return filteredLexical;
+    const limit = options?.limit ?? 10;
+    const lexical = await searchShown(
+      (wanted) =>
+        level === 'scope'
+          ? asyncAdapter.searchKnowledge(scope, query, wanted)
+          : asyncAdapter.searchKnowledgeCrossScope(scope, level, query, wanted),
+      { ...options, limit },
+    );
+    if (!index) {
+      emitRetrievalFallback('embedding_adapter_unavailable', search);
+      return lexical;
     }
 
-    const queryVector = await buildQueryVector(query);
-    if (!queryVector) {
-      emitRetrievalFallback('query_vector_unavailable', {
-        stage: 'semantic_search',
-        scopeLevel: level,
-      });
-      return filteredLexical;
+    const vector = await buildQueryVector(query);
+    if (!vector) {
+      emitRetrievalFallback('query_vector_unavailable', search);
+      return lexical;
     }
 
-    const embeddingFilter = activeEmbeddingFilter(queryVector);
+    const filter = activeEmbeddingFilter(vector);
 
     // Detect silently-degraded semantic search (Phase 2.4): if stored
     // embeddings exist for this scope but NONE match the active provider's
     // model/dimensions, similarity search will return nothing on merit —
     // surface a degraded-mode event so operators can see it and trigger reembed.
-    if (embeddingFilter && level === 'scope' && config.embeddingAdapter.getEmbeddingCoverage) {
+    if (filter && level === 'scope' && index.getEmbeddingCoverage) {
       try {
-        const coverage = await config.embeddingAdapter.getEmbeddingCoverage(
-          config.scope,
-          embeddingFilter,
+        const coverage = await index.getEmbeddingCoverage(
+          scope,
+          filter,
         );
         if (coverage.total > 0 && coverage.matching === 0) {
           emitDegradation('embeddings', {
-            stage: 'semantic_search',
+            stage,
             reason: 'all_stored_embeddings_mismatch',
             activeModel: activeEmbeddingModel,
-            activeDimensions: embeddingFilter.dimensions,
+            activeDimensions: filter.dimensions,
             storedTotal: coverage.total,
             storedMismatched: coverage.mismatched,
           });
           emitRetrievalFallback('semantic_search_failed', {
-            stage: 'semantic_search',
+            stage,
             reason: 'all_stored_embeddings_mismatch',
             scopeLevel: level,
           });
@@ -947,88 +758,57 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       }
     }
 
+    const wanted = {
+      limit,
+      minSimilarity: policy.semanticMinSimilarity,
+      filter,
+    };
     let semantic: Array<{ knowledgeMemoryId: number; similarity: number }>;
     try {
-      semantic =
-        level === 'scope'
-          ? await config.embeddingAdapter.findSimilar(config.scope, queryVector, {
-              limit: options?.limit ?? 10,
-              minSimilarity: resolvedContextPolicy.semanticMinSimilarity,
-              filter: embeddingFilter,
-            })
-          : await config.embeddingAdapter.findSimilarCrossScope(config.scope, level, queryVector, {
-              limit: options?.limit ?? 10,
-              minSimilarity: resolvedContextPolicy.semanticMinSimilarity,
-              filter: embeddingFilter,
-            });
+      semantic = level === 'scope'
+        ? await index.findSimilar(scope, vector, wanted)
+        : await index.findSimilarCrossScope(scope, level, vector, wanted);
     } catch (error) {
+      const message = String(error);
       config.logger?.warn('memory.embeddings.semantic_search_failed', {
-        error: String(error),
+        error: message,
         scopeLevel: level,
       });
-      emitDegradation('embeddings', {
-        stage: 'semantic_search',
-        error: String(error),
-        scopeLevel: level,
-      });
-      emitRetrievalFallback('semantic_search_failed', {
-        stage: 'semantic_search',
-        error: String(error),
-        scopeLevel: level,
-      });
-      return filteredLexical;
+      const detail = { stage, error: message, scopeLevel: level };
+      emitDegradation('embeddings', detail);
+      emitRetrievalFallback('semantic_search_failed', detail);
+      return lexical;
     }
 
     const lexicalRanks = new Map<number, number>();
-    const semanticRanks = normalizeSemanticMatches(semantic);
-    filteredLexical.forEach((result) => lexicalRanks.set(result.item.id, result.rank));
-
     const merged = new Map<number, SearchResult<KnowledgeMemory>>();
-    for (const result of filteredLexical) {
+    for (const result of lexical) {
+      lexicalRanks.set(result.item.id, result.rank);
       merged.set(result.item.id, result);
     }
-    // Batch-fetch semantic-only hits to avoid N+1 individual lookups
-    const semanticOnlyIds = semantic
-      .filter((result) => !merged.has(result.knowledgeMemoryId))
-      .map((result) => result.knowledgeMemoryId);
-    const fetchedKnowledgeMap = new Map<number, KnowledgeMemory>();
-    if (semanticOnlyIds.length > 0) {
-      const fetched = await Promise.all(
-        semanticOnlyIds.map((id) => asyncAdapter.getKnowledgeMemoryById(id)),
-      );
-      for (const km of fetched) {
-        // F4/P6 defensive gate: semantic-only hits are hydrated via the UNSCOPED
-        // getKnowledgeMemoryById, which bypasses the cross-scope visibility WHERE
-        // clause the adapters apply in findSimilarCrossScope. Re-apply the base
-        // visibility predicate here so a private fact from another scope can never
-        // surface through the semantic dimension even if the embedding index leaks
-        // its id. Same-scope hits pass trivially (item scope === query scope).
-        if (km && isBaseVisible(km.visibility_class, km, config.scope)) {
-          fetchedKnowledgeMap.set(km.id, km);
-        }
-      }
-    }
+    const semanticRanks = normalizeSemanticRanks(semantic);
+    const relevant = relevantWords([query]);
+    const missing = [...semanticRanks.keys()].filter((id) => !merged.has(id));
+    const fetched = await Promise.all(
+      missing.map((id) => asyncAdapter.getKnowledgeMemoryById(id)),
+    );
+    const visible = new Map<number, KnowledgeMemory>();
+    // An index can return an id outside this scope. Check visibility before combining results.
+    for (const row of fetched)
+      if (row && isBaseVisible(row.visibility_class, row, scope)) visible.set(row.id, row);
 
-    for (const result of semantic) {
-      const knowledge = merged.has(result.knowledgeMemoryId)
-        ? merged.get(result.knowledgeMemoryId)!.item
-        : fetchedKnowledgeMap.get(result.knowledgeMemoryId) ?? null;
-      if (!knowledge) continue;
-      if (!matchesKnowledgeSearchOptions(knowledge, options)) continue;
-      const existing = merged.get(knowledge.id);
-      const recencyScore =
-        knowledge.last_accessed_at > 0
-          ? 1 / (1 + Math.max(0, Math.floor(Date.now() / 1000) - knowledge.last_accessed_at) / 86400)
-          : 0;
+    for (const { knowledgeMemoryId: id } of semantic) {
+      const existing = merged.get(id);
+      const knowledge = existing?.item ?? visible.get(id);
+      if (!knowledge || !isShown(knowledge, options)) continue;
       const ranking = rankKnowledge({
         knowledge,
-        lexicalScore: lexicalRanks.get(knowledge.id) ?? 0,
-        semanticScore: semanticRanks.get(knowledge.id) ?? 0,
-        recencyScore,
-        importanceScore: Math.min(1, knowledge.access_count / 10),
-        policy: resolvedContextPolicy,
-        scope: config.scope,
-        relevanceTexts: [query],
+        lexicalScore: lexicalRanks.get(id) ?? 0,
+        semanticScore: semanticRanks.get(id) ?? 0,
+        ...usageScores(knowledge, nowSeconds()),
+        policy,
+        scope,
+        objectiveLinkScore: objectiveLink(knowledge.fact, relevant),
         preferLocalTrusted: options?.preferLocalTrusted ?? true,
         preferLineageMemory: options?.preferLineageMemory ?? level !== 'scope',
       });
@@ -1038,28 +818,23 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       });
     }
 
-    const results = [...merged.values()]
+    return [...merged.values()]
       .sort((a, b) => b.rank - a.rank || b.item.last_accessed_at - a.item.last_accessed_at)
-      .slice(0, options?.limit ?? 10);
-
-    if (config.contextPolicy?.touchSelectedKnowledge ?? true) {
-      await asyncAdapter.touchKnowledgeMemories(results.map((result) => result.item.id));
-    }
-
-    return results;
+      .slice(0, limit);
   }
 
   async function getContextInternal(
     relevanceQuery?: string,
     asOf?: number,
     options?: ContextQueryOptions,
+    noting: Pick<ContextAssemblyOptions, 'now' | 'onSearched' | 'told' | 'sessionId'> = {},
   ): Promise<MemoryContext> {
     await ensureGovernanceLoaded();
-    const resolvedOptions = resolveContextQueryOptions(options);
-    const activeTurns = await asyncAdapter.getActiveTurns(config.scope, config.sessionId);
-    const relevantTurns = asOf == null
-      ? activeTurns
-      : activeTurns.filter((turn) => turn.created_at <= asOf);
+    const resolved = queryOptions(options);
+    const { sessionId = config.sessionId } = noting;
+    const activeTurns = await reads.getActiveTurns(config.scope, sessionId);
+    const relevantTurns =
+      asOf == null ? activeTurns : activeTurns.filter((turn) => turn.created_at <= asOf);
     const queryVector = await buildQueryVector(
       relevanceQuery ??
         relevantTurns
@@ -1068,297 +843,251 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
           .join('\n'),
     );
 
-    return buildMemoryContext(asyncAdapter, config.scope, {
-      sessionId: config.sessionId,
+    return buildMemoryContext(reads, config.scope, {
+      sessionId,
       relevanceQuery,
       queryVector,
       embeddingAdapter: config.embeddingAdapter,
       embeddingFilter: activeEmbeddingFilter(queryVector),
-      crossScopeLevel: resolvedOptions.contract?.crossScopeLevel ?? config.crossScopeLevel,
+      ...resolved,
+      crossScopeLevel: resolved.contract?.crossScopeLevel ?? config.crossScopeLevel,
       policy: config.contextPolicy,
-      contract: resolvedOptions.contract,
-      invariants: resolvedOptions.invariants,
+      voiceOf: config.voiceOf,
       tokenEstimator,
       asOf,
-      view: resolvedOptions.view,
-      viewer: resolvedOptions.viewer,
-      includeCoordinationState: resolvedOptions.includeCoordinationState,
+      ...noting,
+      listAllExcluded: options?.listAllExcluded,
       logger: config.logger,
       onEvent,
     });
   }
 
-  async function refreshSessionStateProjection(): Promise<void> {
+  /**
+   * The receipt of the one context that was given out since the last answer. Null if there were
+   * several, or one without a receipt: whose context an answer is made of is not guessed.
+   */
+  let unanswered: ContextReceipt | null | undefined;
+  /** The last of them by what was asked, null for a question whose contexts differed. */
+  const byQuestion = new Map<string, ContextReceipt | null>();
+
+  function giveOut(receipt: ContextReceipt | null): void {
+    const asked = (one?: ContextReceipt | null) =>
+      one && JSON.stringify([one.digest, one.question, one.options]);
+    const ofBoth = (before?: ContextReceipt | null) =>
+      before === undefined || asked(before) === asked(receipt) ? receipt : null;
+    unanswered = ofBoth(unanswered);
+    if (!receipt) return;
+    byQuestion.set(receipt.question, ofBoth(byQuestion.get(receipt.question)));
+    if (byQuestion.size > MOST_QUESTIONS) byQuestion.delete(byQuestion.keys().next().value!);
+  }
+
+  function loseReceipt(error: unknown): void {
+    config.logger?.warn('memory.receipt.lost', { error: String(error) });
+  }
+
+  async function getContextToAnswer(
+    relevanceQuery?: string,
+    options?: ContextQueryOptions,
+  ): Promise<MemoryContext> {
+    const keep = options?.keep;
+    // What the receipt says was asked is what was looked for, on every store.
+    const query = relevanceQuery && storableText(relevanceQuery);
+    if (keep !== undefined && (!query?.trim() || options?.inspectOnly)) {
+      throw new ValidationError('`keep` needs a question, and no `inspectOnly`');
+    }
+    if (options?.inspectOnly) return getContextInternal(query, undefined, options);
+    let cut: TemporalId | undefined;
     try {
-      const [activeTurns, workingMemoryCandidates, contextWorkItems, watermark] =
-        await Promise.all([
-          asyncAdapter.getActiveTurns(config.scope, config.sessionId),
-          asyncAdapter.getActiveWorkingMemory(config.scope, config.sessionId),
-          // Session-state projection stays scope-local even when wider
-          // retrieval is configured; it is a fast resume artifact, not a full
-          // cross-scope context assembly.
-          getContextWorkItems(asyncAdapter, config.scope, undefined, 'scope'),
-          asyncAdapter.getTemporalWatermark('temporal'),
-        ]);
-      const shortTermState = buildDerivedShortTermState({
-        activeTurns,
-        workingMemoryCandidates,
-        contextWorkItems,
-        maxRecentSummaries:
-          config.contextPolicy?.maxRecentSummaries ??
-          DEFAULT_CONTEXT_POLICY.maxRecentSummaries,
-      });
-      await asyncAdapter.upsertSessionState({
-        ...normalizeScope(config.scope),
-        session_id: config.sessionId,
-        ...shortTermState.sessionState,
-        source_event_id: watermark?.last_event_id ?? null,
-      });
+      const head = await asyncAdapter.getTemporalWatermark('temporal', config.scope);
+      cut = head?.last_event_id ?? '0';
     } catch (error) {
-      config.logger?.warn?.('memory.session_state_projection_refresh_failed', {
-        error: String(error),
-        sessionId: config.sessionId,
-      });
-      emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
-        action: 'session_state_projection_refresh_failed',
-        sessionId: config.sessionId,
-        error: String(error),
-      });
+      loseReceipt(error);
+    }
+    const askedAt = nowSeconds();
+    let found: SearchHits | undefined;
+    const context = await getContextInternal(query, undefined, options, {
+      now: askedAt,
+      onSearched: (hits) => (found = hits),
+    });
+    let receipt: ContextReceipt | undefined;
+    if (cut !== undefined) {
+      try {
+        const question =
+          query && config.redactText ? config.redactText({ kind: 'turn', text: query }) : query;
+        // Only who is looking bears on the context, not what else is known of them.
+        const viewer = options?.viewer && { ...options.viewer, display_name: null, metadata: null };
+        const { view, contract, invariants, includeCoordinationState, listAllExcluded } = options ?? {};
+        receipt = storable({
+          ...receiptOf(context, { cut, askedAt, question }, config.contextPolicy),
+          sessionId: config.sessionId,
+          options: options && {
+            view,
+            viewer,
+            contract,
+            invariants,
+            includeCoordinationState,
+            listAllExcluded,
+            inspectOnly: options.inspectOnly,
+          },
+          found,
+        });
+      } catch (error) {
+        loseReceipt(error);
+      }
+    }
+    if (keep !== undefined) {
+      if (!receipt) throw new ValidationError('Without its receipt an answer cannot be kept');
+      await callbacks.keep(context, receipt, keep);
+    }
+    const lookAgain = await callbacks.lookAgain(options);
+    giveOut(receipt ?? null);
+    return { ...context, receipt, ...(lookAgain.length > 0 && { lookAgain }) };
+  }
+
+  /**
+   * An answer is stored with the receipt it names, or else with that of the one context there was.
+   * An exchange names it by its question. If it cannot be stored, the next answer was given the same.
+   */
+  async function storeAnswer(turns: NewTurn[], given?: ContextReceipt): Promise<Turn[]> {
+    const question = turns.length > 1 ? storableText(turns[0].content) : null;
+    const named = given ?? (question === null ? null : byQuestion.get(question)) ?? undefined;
+    const taken = !named || (unanswered && isSame(unanswered, named)) ? unanswered : undefined;
+    if (taken !== undefined) unanswered = undefined;
+    const receipt = named ?? taken ?? null;
+    if (taken === null) config.logger?.info('memory.receipt.ambiguous');
+    if (question === null && !given) byQuestion.clear();
+    for (const answered of [question, receipt?.question]) byQuestion.delete(answered ?? '');
+    try {
+      return await storeTurns(asyncAdapter, config.scope, turns, receipt, loseReceipt);
+    } catch (error) {
+      if (taken !== undefined) giveOut(taken);
+      else if (receipt) byQuestion.set(receipt.question, receipt);
+      throw error;
     }
   }
 
-  async function collectBestEffortTemporalState(
+  /** For a time before the log held everything: today's rows, as far as their own dates reach back. */
+  async function approximateState(
     asOf: number,
     options?: ContextQueryOptions,
-  ): Promise<{
-    turns: Turn[];
-    workingMemory: WorkingMemory[];
-    knowledge: KnowledgeMemory[];
-    workItems: WorkItem[];
-    workClaims: WorkClaim[];
-    handoffs: HandoffRecord[];
-    associations: Association[];
-    playbooks: Playbook[];
-  }> {
-    const resolvedOptions = resolveContextQueryOptions(options);
-    const view = resolvedOptions.view ?? resolvedOptions.contract?.view;
-    const effectiveScopeLevel = resolveContextScopeLevel(
-      resolvedOptions.contract?.crossScopeLevel ?? config.crossScopeLevel,
-      view,
-    );
+  ): Promise<TemporalContextState> {
+    const level = queryLevel(options) ?? 'scope';
+    const isLocal = level === 'scope';
+    const ended = { includeExpired: true, includeReleased: true };
     const [
       turns,
       workingMemory,
       knowledge,
-      contextWorkItems,
+      workItems,
       playbooks,
       associations,
-      rawWorkClaims,
-      rawHandoffs,
+      workClaims,
+      handoffs,
     ] = await Promise.all([
-      asyncAdapter.getTurnsByTimeRange(config.scope, { end_at: asOf }),
-      asyncAdapter.getWorkingMemoryByTimeRange(config.scope, { end_at: asOf }),
-      effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? asyncAdapter.getActiveKnowledgeCrossScope(config.scope, effectiveScopeLevel)
-        : asyncAdapter.getActiveKnowledgeMemory(config.scope),
-      getContextWorkItems(asyncAdapter, config.scope, asOf, effectiveScopeLevel),
-      effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? asyncAdapter.getActivePlaybooksCrossScope(config.scope, effectiveScopeLevel)
-        : asyncAdapter.getActivePlaybooks(config.scope),
-      asyncAdapter.listAssociations(config.scope),
-      effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? asyncAdapter.listWorkClaimsCrossScope(config.scope, effectiveScopeLevel, {
-            includeExpired: true,
-            includeReleased: true,
-          })
-        : asyncAdapter.listWorkClaims(config.scope, {
-            includeExpired: true,
-            includeReleased: true,
-          }),
-      effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? asyncAdapter.listHandoffsCrossScope(config.scope, effectiveScopeLevel)
-        : asyncAdapter.listHandoffs(config.scope),
+      reads.getTurnsByTimeRange(config.scope, { end_at: asOf }),
+      reads.getWorkingMemoryByTimeRange(config.scope, { end_at: asOf }),
+      isLocal
+        ? asyncAdapter.getActiveKnowledgeMemory(config.scope)
+        : asyncAdapter.getActiveKnowledgeCrossScope(config.scope, level),
+      getContextWorkItems(reads, config.scope, asOf, level),
+      isLocal
+        ? reads.getActivePlaybooks(config.scope)
+        : reads.getActivePlaybooksCrossScope(config.scope, level),
+      reads.listAssociations(config.scope),
+      isLocal
+        ? asyncAdapter.listWorkClaims(config.scope, ended)
+        : asyncAdapter.listWorkClaimsCrossScope(config.scope, level, ended),
+      isLocal
+        ? reads.listHandoffs(config.scope)
+        : reads.listHandoffsCrossScope(config.scope, level),
     ]);
-
-    const visibleKnowledge = (
-      view
-        ? resolveVisibleKnowledge(
-            knowledge.filter((item) => item.created_at <= asOf),
-            config.scope,
-            view,
-          )
-        : knowledge.filter((item) => item.created_at <= asOf)
+    const wasThere = (item: { created_at: number }): boolean => item.created_at <= asOf;
+    return stateInView(
+      {
+        turns,
+        workingMemory,
+        knowledge: knowledge.filter(wasThere),
+        workItems,
+        workClaims: workClaims
+          .filter((claim) => claim.claimed_at <= asOf)
+          .map((claim) => normalizeWorkClaimAt(claim, asOf)),
+        handoffs: handoffs.filter(wasThere).map((handoff) => normalizeHandoffAt(handoff, asOf)),
+        associations: associations.filter(wasThere),
+        playbooks: playbooks.filter(wasThere),
+      },
+      options,
     );
-    const filteredKnowledge = filterKnowledgeByContextRequirements(visibleKnowledge, {
-      knowledgeClasses: resolvedOptions.contract?.knowledgeClasses,
-      minimumTrustScore: resolvedOptions.contract?.minimumTrustScore,
-    }).sort((a, b) => a.created_at - b.created_at || a.id - b.id);
-    const visibleWorkItems = (
-      view ? resolveVisibleWorkItems(contextWorkItems, config.scope, view) : contextWorkItems
-    ).sort((a, b) => a.updated_at - b.updated_at || a.created_at - b.created_at || a.id - b.id);
-    const visiblePlaybooks = (
-      view
-        ? resolveVisiblePlaybooks(
-            playbooks.filter((item) => item.created_at <= asOf),
-            config.scope,
-            view,
-          )
-        : playbooks.filter((item) => item.created_at <= asOf)
-    ).sort((a, b) => a.updated_at - b.updated_at || a.created_at - b.created_at || a.id - b.id);
-    const visibleWorkClaims = (
-      view
-        ? resolveVisibleWorkClaims(
-            rawWorkClaims.map((claim) => normalizeWorkClaimAt(claim, asOf)),
-            config.scope,
-            view,
-          )
-        : rawWorkClaims.map((claim) => normalizeWorkClaimAt(claim, asOf))
-    ).sort((a, b) => a.claimed_at - b.claimed_at || a.id - b.id);
-    const visibleHandoffs = (
-      view
-        ? resolveVisibleHandoffs(
-            rawHandoffs.map((handoff) => normalizeHandoffAt(handoff, asOf)),
-            config.scope,
-            view,
-          )
-        : rawHandoffs.map((handoff) => normalizeHandoffAt(handoff, asOf))
-    ).sort((a, b) => a.created_at - b.created_at || a.id - b.id);
-
-    return {
-      turns: turns
-        .filter((turn) => turn.session_id === config.sessionId)
-        .sort((a, b) => a.created_at - b.created_at || a.id - b.id),
-      workingMemory: workingMemory
-        .filter((item) => item.session_id === config.sessionId)
-        .sort((a, b) => a.created_at - b.created_at || a.id - b.id),
-      knowledge: filteredKnowledge,
-      workItems: visibleWorkItems,
-      workClaims: visibleWorkClaims,
-      handoffs: visibleHandoffs,
-      associations: filterAssociationsForContextState(
-        associations
-          .filter((association) => association.created_at <= asOf)
-          .sort((a, b) => a.created_at - b.created_at || a.id - b.id),
-        options,
-        {
-          knowledge: filteredKnowledge,
-          workItems: visibleWorkItems,
-          workingMemory: workingMemory
-            .filter((item) => item.session_id === config.sessionId)
-            .sort((a, b) => a.created_at - b.created_at || a.id - b.id),
-          playbooks: visiblePlaybooks,
-        },
-      ),
-      playbooks: visiblePlaybooks,
-    };
   }
 
-  function filterAssociationsForContextState(
+  function linksInView(
     associations: Association[],
-    options: ContextQueryOptions | undefined,
-    state: {
-      knowledge: KnowledgeMemory[];
-      workItems: WorkItem[];
-      workingMemory: WorkingMemory[];
-      playbooks: Playbook[];
-    },
+    options: TimedContextQueryOptions | undefined,
+    state: Pick<TemporalContextState, 'knowledge' | 'workItems' | 'workingMemory' | 'playbooks'>,
   ): Association[] {
-    const resolvedOptions = resolveContextQueryOptions(options);
-    const visibleAssociations = resolvedOptions.view
-      ? resolveVisibleAssociations(associations, config.scope, resolvedOptions.view)
-      : associations;
-    const visibleKnowledgeIds = new Set(state.knowledge.map((item) => item.id));
-    const visibleWorkItemIds = new Set(state.workItems.map((item) => item.id));
-    const visibleWorkingMemoryIds = new Set(state.workingMemory.map((item) => item.id));
-    const visiblePlaybookIds = new Set(state.playbooks.map((item) => item.id));
-    const isVisibleEndpoint = (kind: AssociationTargetKind, id: number): boolean => {
-      if (kind === 'knowledge') return visibleKnowledgeIds.has(id);
-      if (kind === 'work_item') return visibleWorkItemIds.has(id);
-      if (kind === 'working_memory') return visibleWorkingMemoryIds.has(id);
-      if (kind === 'playbook') return visiblePlaybookIds.has(id);
-      return false;
+    const { view } = queryOptions(options);
+    const links = view ? visibleOnly(associations, config.scope, view) : associations;
+    const idsOf = (items: { id: number }[]) => new Set(items.map(({ id }) => id));
+    const visible = {
+      knowledge: idsOf(state.knowledge),
+      work_item: idsOf(state.workItems),
+      working_memory: idsOf(state.workingMemory),
+      playbook: idsOf(state.playbooks),
     };
-    return visibleAssociations.filter(
+    return links.filter(
       (association) =>
-        isVisibleEndpoint(association.source_kind, association.source_id) &&
-        isVisibleEndpoint(association.target_kind, association.target_id),
+        visible[association.source_kind]?.has(association.source_id) &&
+        visible[association.target_kind]?.has(association.target_id),
     );
   }
 
-  function filterTemporalStateForContext(
-    state: {
-      turns: Turn[];
-      workingMemory: WorkingMemory[];
-      knowledge: KnowledgeMemory[];
-      workItems: WorkItem[];
-      workClaims: WorkClaim[];
-      handoffs: HandoffRecord[];
-      associations: Association[];
-      playbooks: Playbook[];
-    },
-    options?: ContextQueryOptions,
-  ) {
-    const resolvedOptions = resolveContextQueryOptions(options);
-    const view = resolvedOptions.view ?? resolvedOptions.contract?.view;
-    const turns = state.turns
-      .slice()
-      .filter((turn) => turn.session_id === config.sessionId)
-      .sort((a, b) => a.created_at - b.created_at || a.id - b.id);
-    const workingMemory = state.workingMemory
-      .slice()
-      .filter((item) => item.session_id === config.sessionId)
-      .sort((a, b) => a.created_at - b.created_at || a.id - b.id);
-    const knowledge = filterKnowledgeForContextQuery(state.knowledge, options)
-      .sort((a, b) => a.created_at - b.created_at || a.id - b.id);
-    const workItems = (
-      view ? resolveVisibleWorkItems(state.workItems, config.scope, view) : [...state.workItems]
-    ).sort((a, b) => a.updated_at - b.updated_at || a.created_at - b.created_at || a.id - b.id);
-    const playbooks = (
-      view ? resolveVisiblePlaybooks(state.playbooks, config.scope, view) : [...state.playbooks]
-    ).sort((a, b) => a.updated_at - b.updated_at || a.created_at - b.created_at || a.id - b.id);
-    const workClaims = (
-      view ? resolveVisibleWorkClaims(state.workClaims, config.scope, view) : [...state.workClaims]
-    ).sort((a, b) => a.claimed_at - b.claimed_at || a.id - b.id);
-    const handoffs = (
-      view ? resolveVisibleHandoffs(state.handoffs, config.scope, view) : [...state.handoffs]
-    ).sort((a, b) => a.created_at - b.created_at || a.id - b.id);
-    const associations = filterAssociationsForContextState(
-      [...state.associations].sort((a, b) => a.created_at - b.created_at || a.id - b.id),
+  function stateInView(
+    state: TemporalContextState,
+    options?: TimedContextQueryOptions,
+  ): TemporalContextState {
+    const { view: requested, contract } = queryOptions(options);
+    const view = requested ?? contract?.view;
+    type Dated = { created_at: number; id: number };
+    const updated = <T extends Dated & { updated_at: number }>(a: T, b: T) =>
+      a.updated_at - b.updated_at || created(a, b);
+    const session = <T extends Turn | WorkingMemory>(rows: T[]) =>
+      rows.filter((row) => row.session_id === config.sessionId).sort(created);
+    const visible = <T extends Visible>(rows: T[]) =>
+      view ? visibleOnly(rows, config.scope, view) : rows.slice();
+    const knowledge = factsInView(state.knowledge, options).sort(created);
+    const workingMemory = session(state.workingMemory);
+    const workItems = visible(state.workItems).sort(updated);
+    const playbooks = visible(state.playbooks).sort(updated);
+    const associations = linksInView(
+      state.associations.slice().sort(created),
       options,
       { knowledge, workItems, workingMemory, playbooks },
     );
     return {
-      turns,
+      turns: session(state.turns),
       workingMemory,
       knowledge,
       workItems,
-      workClaims,
-      handoffs,
+      workClaims: visible(state.workClaims).sort(
+        (a, b) => a.claimed_at - b.claimed_at || a.id - b.id,
+      ),
+      handoffs: visible(state.handoffs).sort(created),
       associations,
       playbooks,
     };
   }
 
-  async function getTemporalCutoverAt(): Promise<number | null> {
-    const watermark = await asyncAdapter.getTemporalWatermark('temporal');
-    return watermark?.cutover_at ?? null;
-  }
-
-  async function resolveChangeStreamCursorInternal(
-    cursor?: TemporalIdInput,
-  ): Promise<TemporalId> {
+  async function resolveChangeStreamCursorInternal(cursor?: TemporalIdInput): Promise<TemporalId> {
     if (cursor != null) return normalizeTemporalId(cursor);
-    return (await asyncAdapter.getTemporalWatermark('temporal'))?.last_event_id ?? '0';
-  }
-
-  function isKnowledgeChangeEvent(event: MemoryEventRecord): boolean {
     return (
-      event.entity_kind === 'knowledge_memory' &&
-      event.event_type !== 'knowledge.touched'
+      (await asyncAdapter.getTemporalWatermark('temporal', config.scope))?.last_event_id ?? '0'
     );
   }
 
-  function normalizeKnowledgeChangeSnapshot(knowledge: KnowledgeMemory): KnowledgeMemory {
+  function isKnowledgeChangeEvent(event: MemoryEventRecord): boolean {
+    return event.entity_kind === 'knowledge_memory' && event.event_type !== 'knowledge.touched';
+  }
+
+  function changeSnapshot(knowledge: KnowledgeMemory): KnowledgeMemory {
     return {
       ...knowledge,
       ...normalizeScope(knowledge),
@@ -1372,23 +1101,17 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     const changes: KnowledgeChangeRecord[] = [];
     for (const event of events) {
       if (!isKnowledgeChangeEvent(event)) continue;
-      const after =
-        event.payload.after &&
-        typeof event.payload.after === 'object' &&
-        !Array.isArray(event.payload.after)
-          ? (event.payload.after as KnowledgeMemory)
-          : null;
-      const knowledge =
-        after ??
-        (Number.isInteger(Number(event.entity_id))
-          ? await asyncAdapter.getKnowledgeMemoryById(Number(event.entity_id))
-          : null);
+      const { after } = event.payload;
+      const isRow = typeof after === 'object' && after !== null && !Array.isArray(after);
+      const knowledge = isRow
+        ? (after as KnowledgeMemory)
+        : await asyncAdapter.getKnowledgeMemoryById(Number(event.entity_id));
       if (!knowledge) continue;
       changes.push({
         event_id: event.event_id,
         event_type: event.event_type,
         created_at: event.created_at,
-        knowledge: normalizeKnowledgeChangeSnapshot(knowledge),
+        knowledge: changeSnapshot(knowledge),
       });
     }
     return changes;
@@ -1401,145 +1124,123 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     limit?: number;
   }): Promise<KnowledgeChangeResult> {
     const scopeLevel = options?.scopeLevel ?? config.crossScopeLevel ?? 'scope';
-    const limit = options?.limit ?? 100;
     const since = options?.since ? Math.floor(options.since.valueOf() / 1000) : undefined;
-    const explicitCursor = options?.cursor != null ? normalizeTemporalId(options.cursor) : null;
-
-    if (explicitCursor == null && since == null) {
+    if (options?.cursor == null && since == null) {
       return {
         changes: [],
         nextCursor: await resolveChangeStreamCursorInternal(),
       };
     }
 
-    let cursor = explicitCursor;
-    const changes: KnowledgeChangeRecord[] = [];
-
-    for (;;) {
-      const timeline =
-        scopeLevel === 'scope'
-          ? await asyncAdapter.listMemoryEvents(config.scope, {
-              cursor: cursor ?? undefined,
-              entityKind: 'knowledge_memory',
-              startAt: since,
-              limit,
-            })
-          : await asyncAdapter.listMemoryEventsCrossScope(config.scope, scopeLevel, {
-              cursor: cursor ?? undefined,
-              entityKind: 'knowledge_memory',
-              startAt: since,
-              limit,
-            });
-
-      const timelineCursor =
-        timeline.events[timeline.events.length - 1]?.event_id ??
-        timeline.nextCursor ??
-        cursor ??
-        (since != null ? await resolveChangeStreamCursorInternal() : '0');
-
-      changes.push(...(await materializeKnowledgeChanges(timeline.events)));
-
-      if (explicitCursor != null || timeline.nextCursor == null) {
-        return {
-          changes,
-          nextCursor: timelineCursor,
-        };
-      }
-
-      if (cursor != null && compareTemporalIds(timeline.nextCursor, cursor) <= 0) {
-        throw new ValidationError('Memory validation: change cursor did not advance');
-      }
-
-      cursor = timeline.nextCursor;
+    const entityKind = 'knowledge_memory';
+    const list = (query: MemoryEventQuery): Promise<TimelineResult> =>
+      scopeLevel === 'scope'
+        ? asyncAdapter.listMemoryEvents(config.scope, query)
+        : asyncAdapter.listMemoryEventsCrossScope(config.scope, scopeLevel, query);
+    // From the first change recorded in that second on, whatever dates the callers gave.
+    const before = since == null ? null : await resolvePast(asyncAdapter, config.scope, since - 1);
+    const isNew = (event: MemoryEventRecord): boolean =>
+      before === null || !isCounted(event, before);
+    const cursor = options?.cursor != null ? normalizeTemporalId(options.cursor) : before!.eventId;
+    // Without a limit, all since a time and a page behind a cursor.
+    const limit = options?.limit ?? (options?.cursor == null ? undefined : 100);
+    const events: MemoryEventRecord[] = [];
+    let nextCursor = cursor;
+    for await (const event of eachEvent(list, { cursor, entityKind, limit })) {
+      nextCursor = event.event_id;
+      if (isNew(event) && events.push(event) === limit) break;
     }
+    return { changes: await materializeKnowledgeChanges(events), nextCursor };
   }
 
+  /**
+   * What was there after an event of the log, and how contexts are made of that state or of an
+   * altered copy. The question of a receipt is answered as it was then. Nobody is told of them
+   * unless there is somebody to tell.
+   */
+  async function openPast(
+    cut: LogCut,
+    asOf: number,
+    options?: ContextQueryOptions,
+    told: Pick<MemoryManagerConfig, 'logger' | 'onEvent'> = {},
+    receipt?: ContextReceipt,
+  ) {
+    const { sessionId = config.sessionId, found } = receipt ?? {};
+    await ensureGovernanceLoaded();
+    const query: TimedContextQueryOptions = { ...options, rules: await rulesAt(cut) };
+    const resolved = queryOptions(query);
+    const held = await stateAt(asyncAdapter, config.scope, cut, asOf, {
+      // A context that was made of live memory shows the work items of every session.
+      sessionId: found ? undefined : sessionId,
+      level: queryLevel(query),
+    });
+    const point = { cut, at: asOf };
+    const state = await withBeliefs(held, asyncAdapter, normalizeScope(config.scope), point);
+    // Made of the past state only, so no live semantic data can leak into it.
+    const contextOf = async (then: PastState, relevanceQuery?: string): Promise<MemoryContext> => {
+      const isAsked = found && (relevanceQuery ?? '') === receipt?.question;
+      const inferredRelevanceQuery = then.turns
+        .filter((turn) => turn.session_id === sessionId)
+        .slice(-4)
+        .map((turn) => turn.content)
+        .join('\n')
+        .trim();
+      const store = storeOfPast(then, asOf, isAsked ? ranksThen(state, found) : undefined);
+      const { voiceOf } = config;
+      const shown = then.isRuled ? readable(store, { voiceOf, isLive: false }) : store;
+      return buildMemoryContext(shown, config.scope, {
+        sessionId,
+        relevanceQuery:
+          relevanceQuery ?? (isAsked ? undefined : inferredRelevanceQuery || undefined),
+        similar: isAsked ? found.similar : undefined,
+        ...resolved,
+        crossScopeLevel: resolved.contract?.crossScopeLevel ?? config.crossScopeLevel,
+        // An inferred query is no question that recall could answer.
+        policy: relevanceQuery
+          ? config.contextPolicy
+          : { ...config.contextPolicy, recallTokenBudget: 0 },
+        voiceOf: config.voiceOf,
+        tokenEstimator,
+        now: asOf,
+        listAllExcluded: options?.listAllExcluded,
+        ...told,
+      });
+    };
+    return { state, contextOf, query };
+  }
+
+  /** The context at a time or, if the log is known to hold it, after a given event. Writes nothing. */
   async function buildReplayedContext(
     asOf: number,
     relevanceQuery?: string,
     options?: ContextQueryOptions,
-    replayCutoff?: {
-      throughEventId?: TemporalId | null;
-    },
-  ): Promise<{
-    context: MemoryContext;
-    events: MemoryEventRecord[];
-    state: ReturnType<typeof normalizeReplayedTemporalState> | null;
-    watermarkEventId: TemporalId | null;
-    exact: boolean;
-    cutoverAt: number | null;
-  }> {
-    const cutoverAt = await getTemporalCutoverAt();
-    await ensureGovernanceLoaded();
-    if (cutoverAt == null || asOf < cutoverAt) {
+    throughEventId?: TemporalId,
+  ): Promise<ReplayedContextResult> {
+    const { isLogged, eventId, undated, ...past } = await resolvePast(
+      asyncAdapter,
+      config.scope,
+      asOf,
+    );
+    if (!isLogged && throughEventId === undefined) {
+      await ensureGovernanceLoaded();
+      // Semantic retrieval may consult the live embedding index here, because that index has no
+      // temporal dimension.
       return {
-        // Pre-cutover replay is best-effort only. The historical filters still
-        // apply, but semantic retrieval may consult the live embedding index
-        // because that index has no temporal dimension before the cutover.
+        ...past,
         context: await getContextInternal(relevanceQuery, asOf, options),
-        events: [],
-        state: null,
+        state: await approximateState(asOf, options),
         watermarkEventId: null,
-        exact: false,
-        cutoverAt,
       };
     }
 
-    const resolvedOptions = resolveContextQueryOptions(options);
-    const replayScopeLevel = resolveContextScopeLevel(
-      resolvedOptions.contract?.crossScopeLevel ?? config.crossScopeLevel,
-      resolvedOptions.view ?? resolvedOptions.contract?.view,
-    );
-    const events =
-      replayScopeLevel != null && replayScopeLevel !== 'scope'
-        ? await listAllMemoryEventsCrossScope(asyncAdapter, config.scope, replayScopeLevel, {
-            endAt: asOf,
-            limit: 500,
-          })
-        : await listAllMemoryEvents(asyncAdapter, config.scope, {
-            endAt: asOf,
-            limit: 500,
-          });
-    const filteredEvents =
-      replayCutoff?.throughEventId != null
-        ? events.filter(
-            (event) => compareTemporalIds(event.event_id, replayCutoff.throughEventId!) <= 0,
-          )
-        : events;
-    const replayed = normalizeReplayedTemporalState(
-      foldTemporalState(filteredEvents, { sessionId: config.sessionId }),
-      asOf,
-    );
-    const replayAdapter = createTemporalReplayAdapter(replayed, asOf);
-    const inferredRelevanceQuery = replayed.turns
-      .slice(-4)
-      .map((turn) => turn.content)
-      .join('\n')
-      .trim();
-    const resolvedRelevanceQuery = relevanceQuery ?? (inferredRelevanceQuery || undefined);
-    // Exact replay stays on the replay adapter only, so no live semantic data
-    // can leak into the assembled historical context after temporal cutover.
-    const context = await buildMemoryContext(replayAdapter, config.scope, {
-      sessionId: config.sessionId,
-      relevanceQuery: resolvedRelevanceQuery,
-      crossScopeLevel: resolvedOptions.contract?.crossScopeLevel ?? config.crossScopeLevel,
-      policy: config.contextPolicy,
-      contract: resolvedOptions.contract,
-      invariants: resolvedOptions.invariants,
-      tokenEstimator,
-      view: resolvedOptions.view,
-      viewer: resolvedOptions.viewer,
-      includeCoordinationState: resolvedOptions.includeCoordinationState,
-      logger: config.logger,
-      onEvent,
-    });
+    const cut = throughEventId === undefined ? { eventId, undated } : { eventId: throughEventId };
+    const told = { logger: config.logger, onEvent };
+    const { state, contextOf, query } = await openPast(cut, asOf, options, told);
     return {
-      context,
-      events: filteredEvents,
-      state: replayed,
-      watermarkEventId: replayCutoff?.throughEventId ?? replayed.watermarkEventId,
-      exact: true,
-      cutoverAt,
+      ...past,
+      context: await contextOf(state, relevanceQuery),
+      state: stateInView(state, query),
+      watermarkEventId: await lastEventAt(asyncAdapter, config.scope, cut),
     };
   }
 
@@ -1568,7 +1269,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     trigger: 'soft' | 'hard' | 'manual' | 'session_gap',
     retainedTurnCount: number,
     score: number,
-  ): Promise<CompactionResult | null> {
+  ): Promise<CompactionResult | null | 'taken'> {
     await persistMonitorState('compacting', score, turns);
 
     const result = await withFailurePolicy(
@@ -1582,10 +1283,18 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
           config.summarizer,
           trigger,
           retainedTurnCount,
-          { logger: config.logger, onEvent },
-        ),
+          { logger: config.logger, onEvent, voiceOf: config.voiceOf },
+        ).catch((error: unknown) => {
+          // The summarizer did its work, so this is no failure of it.
+          if (error instanceof TurnsTaken) return 'taken' as const;
+          throw error;
+        }),
       () => null,
     );
+    if (result === 'taken') {
+      await persistMonitorState('idle', score, turns);
+      return result;
+    }
 
     if (!result) {
       await persistMonitorState('idle', score, turns);
@@ -1596,47 +1305,70 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       return null;
     }
 
-    const remainingTurns = await asyncAdapter.getActiveTurns(config.scope, config.sessionId);
-    await persistMonitorState(
-      'idle',
-      score,
-      remainingTurns,
-      Math.floor(Date.now() / 1000),
-    );
+    const remainingTurns = await reads.getActiveTurns(config.scope, config.sessionId);
+    await persistMonitorState('idle', score, remainingTurns, nowSeconds());
     deferredSoftCompaction = false;
 
-    if (config.extractor && autoExtractEnabled) {
-      const extracted = await withFailurePolicy(
+    if (autoExtract) {
+      const { id } = result.workingMemory;
+      await withFailurePolicy(
         'extractor',
-        () =>
-          extractKnowledge(
-            asyncAdapter,
-            result.workingMemory.id,
-            config.scope,
-            config.extractor!,
-            {
-              logger: config.logger,
-              onEvent,
-              policy: config.extractionPolicy,
-              aliasMap: config.aliasMap,
-            },
-          ),
-        () => [] as KnowledgeMemory[],
+        () => learnFromSummary(id),
+        () => undefined,
       );
-      await maybeEmbedKnowledge(extracted);
-        extracted.forEach((knowledge) => emitKnowledgeChange('promoted', knowledge));
+      await learnFromWaiting(WAITING_PER_COMPACTION, id);
     }
-
-    await refreshSessionStateProjection();
 
     return result;
   }
 
-  async function runCompaction(turns: Turn[]): Promise<CompactionResult | null> {
-    const latestWorkingMemory = await asyncAdapter.getLatestWorkingMemory(
+  async function learnFromSummary(workingMemoryId: number, retry = false): Promise<void> {
+    if (!config.extractor) return;
+    const learned = await extractKnowledge(
+      asyncAdapter,
+      workingMemoryId,
       config.scope,
-      config.sessionId,
+      config.extractor,
+      {
+        logger: config.logger,
+        onEvent,
+        policy: config.extractionPolicy,
+        retry,
+        aliasMap: config.aliasMap,
+        voiceOf: config.voiceOf,
+      },
     );
+    await maybeEmbedKnowledge(learned);
+    for (const knowledge of learned) emitKnowledgeChange('promoted', knowledge);
+  }
+
+  /** How often reading each summary has failed since the last maintenance. */
+  const failedReads = new Map<number, number>();
+
+  /** Reads a few older summaries that no extractor got through, or that an upgrade left. */
+  async function learnFromWaiting(limit: number, except?: number): Promise<void> {
+    const waiting = await asyncAdapter.listUnextractedWorkingMemory?.(
+      config.scope,
+      limit + failedReads.size + 1,
+    );
+    const next = (waiting ?? []).filter(
+      ({ id }) => id !== except && (failedReads.get(id) ?? 0) < READS_BEFORE_GIVING_UP,
+    );
+    for (const { id } of next.slice(0, limit)) {
+      try {
+        await circuitBreakers.extractor.execute(() => learnFromSummary(id, true));
+      } catch (error) {
+        failedReads.set(id, (failedReads.get(id) ?? 0) + 1);
+        emitDegradation('extractor', { stage: 'waiting_summary', error: String(error) });
+      }
+    }
+  }
+
+  /** Compacts the active turns if that is due, or if asked for and there is anything to gain. */
+  async function compactOnce(isAsked: boolean): Promise<CompactionResult | null | 'taken'> {
+    const turns = await reads.getActiveTurns(config.scope, config.sessionId);
+    if (isAsked && turns.length === 0) return null;
+    const latestWorkingMemory = await reads.getLatestWorkingMemory(config.scope, config.sessionId);
     const report = assessContext(
       {
         scope: config.scope,
@@ -1646,64 +1378,81 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       },
       config.monitorPolicy,
     );
+    const score = report.score_breakdown.total;
+    const {
+      action,
+      defer_to_idle: canWait,
+      post_compaction_target_turns: target,
+    } = report.recommendation;
+    const atMost = (retained: number): number => Math.min(retained, turns.length - 1);
 
-    const longGapDetected = report.topic_drift_signals.some(
+    const isAfterGap = report.topic_drift_signals.some(
       (signal) => signal.type === 'long_intra_session_gap' && signal.detected,
     );
-    if (longGapDetected && turns.length > 1) {
-      return executeCompaction(
-        turns,
-        'session_gap',
-        Math.max(
-          1,
-          Math.min(
-            config.monitorPolicy?.softRetainTurns ?? DEFAULT_MONITOR_POLICY.softRetainTurns,
-            turns.length - 1,
-          ),
-        ),
-        report.score_breakdown.total,
-      );
+    if (!isAsked && isAfterGap && turns.length > 1) {
+      const { softRetainTurns } = { ...DEFAULT_MONITOR_POLICY, ...config.monitorPolicy };
+      return executeCompaction(turns, 'session_gap', Math.max(1, atMost(softRetainTurns)), score);
     }
-
-    if (report.recommendation.action === 'none') {
-      await persistMonitorState('idle', report.score_breakdown.total, turns);
+    if (action === 'none') {
+      if (isAsked) return null;
+      await persistMonitorState('idle', score, turns);
       deferredSoftCompaction = false;
       return null;
     }
-
-    if (report.recommendation.action === 'soft' && report.recommendation.defer_to_idle) {
-      await persistMonitorState('soft_triggered', report.score_breakdown.total, turns);
+    if (!isAsked && action === 'soft' && canWait) {
+      await persistMonitorState('soft_triggered', score, turns);
       deferredSoftCompaction = true;
       return null;
     }
-
     return executeCompaction(
       turns,
-      report.recommendation.action,
-      Math.max(0, Math.min(report.recommendation.post_compaction_target_turns, turns.length - 1)),
-      report.score_breakdown.total,
+      isAsked ? 'manual' : action,
+      Math.max(0, atMost(target)),
+      score,
     );
   }
 
-  async function insertManagedTurnRecord(
-    role: TurnRole,
-    content: string,
-    actor: string,
-  ): Promise<Turn> {
-    const redactedContent = config.redactText ? config.redactText({ kind: 'turn', text: content }) : content;
-    return asyncAdapter.insertTurn({
+  /**
+   * Where another process has compacted some of the turns meanwhile, what is left is looked at
+   * anew. If that happens every time, the turns stay active and the next one brings it up again.
+   */
+  async function runCompaction(isAsked = false): Promise<CompactionResult | null> {
+    if (isAsked && deferredSoftCompaction) {
+      config.logger?.info('memory.compaction.flushing_deferred');
+    }
+    for (let tries = 3; tries > 0; tries -= 1) {
+      const result = await compactOnce(isAsked);
+      if (result !== 'taken') return result;
+    }
+    return null;
+  }
+
+  function managedTurn(role: TurnRole, content: string, actor: string): NewTurn {
+    const redactedContent = config.redactText
+      ? config.redactText({ kind: 'turn', text: content })
+      : content;
+    return {
       ...config.scope,
       session_id: config.sessionId,
       actor,
       role,
       content: redactedContent,
       token_estimate: tokenEstimator(redactedContent),
-    });
+    };
   }
 
-  async function insertManagedTurn(role: TurnRole, content: string, actor: string): Promise<Turn> {
-    const turn = await insertManagedTurnRecord(role, content, actor);
-    emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+  async function insertManagedTurn(
+    role: TurnRole,
+    content: string,
+    actor: string,
+    receipt?: ContextReceipt,
+  ): Promise<Turn> {
+    const input = managedTurn(role, content, actor);
+    const [turn] =
+      role === 'assistant'
+        ? await storeAnswer([input], receipt)
+        : [await asyncAdapter.insertTurn(input)];
+    emitManagerEvent({
       action: 'process_turn',
       role,
       turnId: turn.id,
@@ -1726,14 +1475,11 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     emitKnowledgeChange,
     emitDegradation,
     maybeEmbedKnowledge,
-    refreshSessionStateProjection,
     getContextInternal,
     buildReplayedContext,
+    openPast: (cut, asOf, receipt) => openPast(cut, asOf, receipt?.options, {}, receipt),
     collectKnowledgeForProfile,
     buildSessionBootstrapPayload,
-    filterTemporalStateForContext,
-    collectBestEffortTemporalState,
-    getTemporalCutoverAt,
     resolveChangeStreamCursorInternal,
     listKnowledgeChangesInternal,
   };
@@ -1742,9 +1488,12 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
   const temporal = createTemporalCapability(internals);
   const playbooks = createPlaybooksCapability(internals);
   const graph = createGraphCapability(internals);
+  const belief = createBeliefCapability(internals);
+  const callbacks = createCallbacksCapability(internals);
   const curationModule = createCurationCapability(internals);
   const curationNamespace = curationModule.namespace;
   const { recordMaintenance } = curationModule;
+  const { getLastRulingId: _internal, ...flatTemporal } = flat(temporal);
 
   return {
     // ---- Namespaces (Phase 6.2) ----
@@ -1754,49 +1503,35 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     playbooks,
     curation: curationNamespace,
     graph,
+    belief,
+    callbacks: callbacks.namespace,
 
     // ---- Top-level daily drivers (NOT deprecated) ----
-    async processTurn(role, content, actor = role === 'assistant' ? 'assistant' : 'user') {
-      const turn = await insertManagedTurn(role, content, actor);
+    async processTurn(role, content, actor = role === 'assistant' ? 'assistant' : 'user', receipt) {
+      const turn = await insertManagedTurn(role, content, actor, receipt);
 
-      if (autoCompact) {
-        const activeTurns = await asyncAdapter.getActiveTurns(config.scope, config.sessionId);
-        await runCompaction(activeTurns);
-      }
-
-      await refreshSessionStateProjection();
+      if (autoCompact) await runCompaction();
 
       return turn;
     },
 
-    async processExchange(userContent, assistantContent, actors) {
-      const [userTurn, assistantTurn] = await asyncAdapter.transaction(async () => {
-        const createdUserTurn = await insertManagedTurnRecord(
-          'user',
-          userContent,
-          actors?.user ?? 'user',
-        );
-        const createdAssistantTurn = await insertManagedTurnRecord(
-          'assistant',
-          assistantContent,
-          actors?.assistant ?? 'assistant',
-        );
-        return [createdUserTurn, createdAssistantTurn] as const;
-      });
-      emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+    async processExchange(userContent, assistantContent, actors, receipt) {
+      const user = managedTurn('user', userContent, actors?.user ?? 'user');
+      // A model that only calls a tool says nothing, and its result is not lost for that.
+      const answer = assistantContent.trim() ? assistantContent : '(no text)';
+      const assistant = managedTurn('assistant', answer, actors?.assistant ?? 'assistant');
+      const [userTurn, assistantTurn] = await storeAnswer([user, assistant], receipt);
+      emitManagerEvent({
         action: 'process_turn',
         role: 'user',
         turnId: userTurn.id,
       });
-      emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+      emitManagerEvent({
         action: 'process_turn',
         role: 'assistant',
         turnId: assistantTurn.id,
       });
-      const compactionResult = autoCompact
-        ? await runCompaction(await asyncAdapter.getActiveTurns(config.scope, config.sessionId))
-        : null;
-      await refreshSessionStateProjection();
+      const compactionResult = autoCompact ? await runCompaction() : null;
       return {
         userTurn,
         assistantTurn,
@@ -1805,14 +1540,18 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
     },
 
     async getContext(relevanceQuery, options) {
-      return getContextInternal(relevanceQuery, undefined, options);
+      return getContextToAnswer(relevanceQuery, options);
+    },
+
+    async recordDecision({ receipt, outcome }) {
+      assertEnum(outcome, ['good', 'bad'], 'outcome');
+      if (unanswered && isSame(unanswered, receipt)) unanswered = undefined;
+      return runBeliefs(asyncAdapter, () => decide(config.scope, receipt, outcome), config.scope);
     },
 
     async getSessionBootstrap(relevanceQuery, options) {
       const context = await getContextInternal(relevanceQuery, undefined, options);
-      const profile = buildProfileFromKnowledge(
-        await collectKnowledgeForProfile(asyncAdapter, options),
-      );
+      const profile = buildProfileFromKnowledge(await collectKnowledgeForProfile(options));
       return buildSessionBootstrapPayload(context, profile);
     },
 
@@ -1828,19 +1567,23 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
 
     async recall(timeRange) {
       return {
-        turns: await asyncAdapter.getTurnsByTimeRange(config.scope, timeRange),
-        workingMemory: await asyncAdapter.getWorkingMemoryByTimeRange(config.scope, timeRange),
+        turns: await reads.getTurnsByTimeRange(config.scope, timeRange),
+        workingMemory: await reads.getWorkingMemoryByTimeRange(config.scope, timeRange),
         knowledge: await asyncAdapter.getKnowledgeByTimeRange(config.scope, timeRange),
-        workItems: await asyncAdapter.getWorkItemsByTimeRange(config.scope, timeRange),
+        workItems: await reads.getWorkItemsByTimeRange(config.scope, timeRange),
       };
     },
 
     async search(query, options) {
       const results = {
-        turns: await asyncAdapter.searchTurns(config.scope, query, options),
-        knowledge: await getHybridKnowledgeResults(query, options, config.crossScopeLevel ?? 'scope'),
+        turns: await reads.searchTurns(config.scope, query, options),
+        knowledge: await getHybridKnowledgeResults(
+          query,
+          options,
+          config.crossScopeLevel ?? 'scope',
+        ),
       };
-      emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+      emitManagerEvent({
         action: 'search',
         query,
         turnResultCount: results.turns.length,
@@ -1855,63 +1598,47 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       };
     },
 
-    async forceCompact() {
-      if (deferredSoftCompaction) {
-        config.logger?.info('memory.compaction.flushing_deferred');
-      }
-      const turns = await asyncAdapter.getActiveTurns(config.scope, config.sessionId);
-      const latestWorkingMemory = await asyncAdapter.getLatestWorkingMemory(
-        config.scope,
-        config.sessionId,
-      );
-      const report = assessContext(
-        {
-          scope: config.scope,
-          session_id: config.sessionId,
-          active_turns: turns,
-          latest_working_memory: latestWorkingMemory,
-        },
-        config.monitorPolicy,
-      );
-      if (report.recommendation.action === 'none') {
-        return null;
-      }
-      return executeCompaction(
-        turns,
-        'manual',
-        Math.max(0, Math.min(report.recommendation.post_compaction_target_turns, turns.length - 1)),
-        report.score_breakdown.total,
-      );
-    },
+    forceCompact: () => runCompaction(true),
 
     async learnFact(fact, factType, confidence = 'high', rationale, options) {
-      const knowledge = await asyncAdapter.insertKnowledgeMemory({
-        ...config.scope,
-        visibility_class: options?.visibilityClass ?? 'private',
-        fact: config.redactText ? config.redactText({ kind: 'fact', text: fact }) : fact,
-        fact_type: factType,
-        knowledge_class: manualKnowledgeClassForFactType(factType),
+      assertNonEmpty(fact, 'fact');
+      const { id: origin, voice } = options?.principal ?? CALLER;
+      const text = config.redactText ? config.redactText({ kind: 'fact', text: fact }) : fact;
+      const read = normalizeExtractedFact({ fact: text, factType, confidence });
+      const claim = rowFor(config.scope, read, {
+        fact: text,
         source: 'manual',
-        confidence,
+        visibility_class: options?.visibilityClass ?? 'private',
         rationale: rationale ?? null,
+        verification_notes: voice === 'operator' || voice === 'person' ? null : KEPT,
       });
-      await maybeEmbedKnowledge([knowledge]);
-      emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+      const occasion = config.sessionId;
+      const statement = {
+        ...{ ref: null, origin, voice, occasion },
+        ...{ stance: 'asserted' as const, saidAt: null },
+      };
+      const [{ row: knowledge, outcome, left = [] }] = await learnStated(asyncAdapter, config.scope, [
+        { read, claim, statement },
+      ]);
+      if (outcome === 'learned' || outcome === 'supported') {
+        await maybeEmbedKnowledge([knowledge], outcome === 'supported');
+      }
+      if (left.length) await maybeEmbedKnowledge(left);
+      emitManagerEvent({
         action: 'learn_fact',
         knowledgeMemoryId: knowledge.id,
         factType,
       });
-      emitKnowledgeChange('learned', knowledge);
+      if (outcome !== 'withheld') emitKnowledgeChange('learned', knowledge);
+      for (const fact of left) emitKnowledgeChange('learned', fact);
       return knowledge;
-    },
-
-    trackWorkItem(title, kind, status, detail, options) {
-      return coordination.trackWorkItem(title, kind, status, detail, options);
     },
 
     async reflect(options) {
       if (!config.structuredClient) {
-        throw new ProviderUnavailableError('reflect requires a structuredClient in MemoryManagerConfig');
+        throw new ProviderUnavailableError(
+          'reflect requires a structuredClient in MemoryManagerConfig',
+        );
       }
       return reflect(
         {
@@ -1938,34 +1665,20 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
         },
       };
       const effectivePolicy = resolveMaintenancePolicy(effectivePolicyInput);
-      const report = await runMaintenance(asyncAdapter, config.scope, effectivePolicy);
-      const activeKnowledge = await asyncAdapter.getActiveKnowledgeMemory(config.scope);
-      const due = getDueReverificationKnowledge(
-        activeKnowledge,
-        effectivePolicy,
-        Math.floor(Date.now() / 1000),
-      );
-      const reverification = { reverifiedKnowledgeIds: [] as number[], demotedKnowledgeIds: [] as number[] };
-      for (const item of due) {
-        const assessment = await curationNamespace.reverifyKnowledge(item.id);
-        reverification.reverifiedKnowledgeIds.push(item.id);
-        if (assessment.state !== 'trusted') {
-          reverification.demotedKnowledgeIds.push(item.id);
-        }
+      await finishTakeover(asyncAdapter, config.scope);
+      if (autoExtract) {
+        failedReads.clear();
+        await learnFromWaiting(WAITING_PER_MAINTENANCE);
       }
-      report.reverifiedKnowledgeIds.push(...reverification.reverifiedKnowledgeIds);
-      report.demotedKnowledgeIds.push(...reverification.demotedKnowledgeIds);
-      report.reverifiedKnowledgeIds = [...new Set(report.reverifiedKnowledgeIds)];
-      report.demotedKnowledgeIds = [...new Set(report.demotedKnowledgeIds)];
+      const report = await runMaintenance(asyncAdapter, config.scope, effectivePolicy);
+      Object.assign(report, await curationNamespace.runReverification());
+      // What was heard may have moved the facts that share a slot with it.
+      await createUpkeep(asyncAdapter, config.scope).date(cadenceOf(effectivePolicy), nowSeconds());
       for (const retiredId of report.retiredKnowledgeIds) {
         const retired = await asyncAdapter.getKnowledgeMemoryById(retiredId);
         if (retired) emitKnowledgeChange('retired', retired);
       }
-      for (const demotedId of report.demotedKnowledgeIds) {
-        const demoted = await asyncAdapter.getKnowledgeMemoryById(demotedId);
-        if (demoted) emitKnowledgeChange('demoted', demoted);
-      }
-      emitMemoryEvent('manager', config.scope, { logger: config.logger, onEvent }, 0, {
+      emitManagerEvent({
         action: 'run_maintenance',
         expiredWorkingMemoryCount: report.expiredWorkingMemoryIds.length,
         retiredKnowledgeCount: report.retiredKnowledgeIds.length,
@@ -1976,8 +1689,7 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
         expiredWorkClaimCount: report.expiredWorkClaimIds.length,
         expiredHandoffCount: report.expiredHandoffIds.length,
       });
-      await refreshSessionStateProjection();
-      recordMaintenance(report, Math.floor(Date.now() / 1000));
+      recordMaintenance(report, nowSeconds());
       return report;
     },
 
@@ -1987,96 +1699,12 @@ export function createMemoryManager(config: MemoryManagerConfig): MemoryManager 
       }
     },
 
-    // ---- @deprecated flat shims → namespace twins (Phase 6.2, D-BREAK) ----
-    // Governance
-    getContextGovernance: (...args) => governanceNamespace.getContextGovernance(...args),
-    setDefaultContextContract: (...args) => governanceNamespace.setDefaultContextContract(...args),
-    putContextContract: (...args) => governanceNamespace.putContextContract(...args),
-    deleteContextContract: (...args) => governanceNamespace.deleteContextContract(...args),
-    putContextInvariant: (...args) => governanceNamespace.putContextInvariant(...args),
-    deleteContextInvariant: (...args) => governanceNamespace.deleteContextInvariant(...args),
-    getContextEscalationPolicy: (...args) => governanceNamespace.getContextEscalationPolicy(...args),
-    setContextEscalationPolicy: (...args) => governanceNamespace.setContextEscalationPolicy(...args),
-    requestContextExpansion: (...args) => governanceNamespace.requestContextExpansion(...args),
-
-    // Temporal
-    getContextAt: (...args) => temporal.getContextAt(...args),
-    getStateAt: (...args) => temporal.getStateAt(...args),
-    getTimeline: (...args) => temporal.getTimeline(...args),
-    diffState: (...args) => temporal.diffState(...args),
-    listMemoryEvents: (...args) => temporal.listMemoryEvents(...args),
-    getSessionBootstrapAt: (...args) => temporal.getSessionBootstrapAt(...args),
-    captureSnapshot: (...args) => temporal.captureSnapshot(...args),
-    streamChanges: (...args) => temporal.streamChanges(...args),
-    resolveChangeStreamCursor: (...args) => temporal.resolveChangeStreamCursor(...args),
-    listKnowledgeChanges: (...args) => temporal.listKnowledgeChanges(...args),
-    pollForChanges: (...args) => temporal.pollForChanges(...args),
-    getFactsAt: (...args) => temporal.getFactsAt(...args),
-    getContextMonitor: (...args) => temporal.getContextMonitor(...args),
-    getRecentCompactionLogs: (...args) => temporal.getRecentCompactionLogs(...args),
-
-    // Coordination
-    updateWorkItem: (...args) => coordination.updateWorkItem(...args),
-    claimWorkItem: (...args) => coordination.claimWorkItem(...args),
-    renewWorkClaim: (...args) => coordination.renewWorkClaim(...args),
-    releaseWorkClaim: (...args) => coordination.releaseWorkClaim(...args),
-    listWorkClaims: (...args) => coordination.listWorkClaims(...args),
-    handoffWorkItem: (...args) => coordination.handoffWorkItem(...args),
-    acceptHandoff: (...args) => coordination.acceptHandoff(...args),
-    rejectHandoff: (...args) => coordination.rejectHandoff(...args),
-    cancelHandoff: (...args) => coordination.cancelHandoff(...args),
-    listPendingHandoffs: (...args) => coordination.listPendingHandoffs(...args),
-
-    // Playbooks
-    createPlaybook: (...args) => playbooks.createPlaybook(...args),
-    createPlaybookFromTask: (...args) => playbooks.createPlaybookFromTask(...args),
-    revisePlaybook: (...args) => playbooks.revisePlaybook(...args),
-    getPlaybook: (...args) => playbooks.getPlaybook(...args),
-    listPlaybooks: (...args) => playbooks.listPlaybooks(...args),
-    searchPlaybooks: (...args) => playbooks.searchPlaybooks(...args),
-    updatePlaybook: (...args) => playbooks.updatePlaybook(...args),
-    recordPlaybookUse: (...args) => playbooks.recordPlaybookUse(...args),
-
-    // Graph
-    addAssociation: (...args) => graph.addAssociation(...args),
-    getAssociations: (...args) => graph.getAssociations(...args),
-    traverseAssociations: (...args) => graph.traverseAssociations(...args),
-    removeAssociation: (...args) => graph.removeAssociation(...args),
-    getGraphReport: (...args) => graph.getGraphReport(...args),
-    discover: (...args) => graph.discover(...args),
-
-    // Curation
-    inspectKnowledge: (...args) => curationNamespace.inspectKnowledge(...args),
-    listKnowledge: (...args) => curationNamespace.listKnowledge(...args),
-    getKnowledgeAudits: (...args) => curationNamespace.getKnowledgeAudits(...args),
-    getDueReverification: (...args) => curationNamespace.getDueReverification(...args),
-    reverifyKnowledge: (...args) => curationNamespace.reverifyKnowledge(...args),
-    runReverification: (...args) => curationNamespace.runReverification(...args),
-    reembedKnowledge: (...args) => curationNamespace.reembedKnowledge(...args),
-    searchEpisodes: (...args) => curationNamespace.searchEpisodes(...args),
-    summarizeEpisode: (...args) => curationNamespace.summarizeEpisode(...args),
-    searchCognitive: (...args) => curationNamespace.searchCognitive(...args),
-    reflectOnKnowledge: (...args) => curationNamespace.reflectOnKnowledge(...args),
-    derive: (...args) => curationNamespace.derive(...args),
-    getCurationSummary: (...args) => curationNamespace.getCurationSummary(...args),
-    getCoreMemory: (...args) => curationNamespace.getCoreMemory(...args),
-    ingestDocument: (...args) => curationNamespace.ingestDocument(...args),
-    getSourceDocument: (...args) => curationNamespace.getSourceDocument(...args),
-    listSourceDocuments: (...args) => curationNamespace.listSourceDocuments(...args),
-    exportAsMarkdown: (...args) => curationNamespace.exportAsMarkdown(...args),
-    promoteResponse: (...args) => curationNamespace.promoteResponse(...args),
-    setAliases: (...args) => curationNamespace.setAliases(...args),
-    getAliases: (...args) => curationNamespace.getAliases(...args),
-    saveAliases: (...args) => curationNamespace.saveAliases(...args),
-    loadAliases: (...args) => curationNamespace.loadAliases(...args),
-    getAliasCandidates: (...args) => curationNamespace.getAliasCandidates(...args),
-    setOntology: (...args) => curationNamespace.setOntology(...args),
-    getOntology: (...args) => curationNamespace.getOntology(...args),
-    saveOntology: (...args) => curationNamespace.saveOntology(...args),
-    loadOntology: (...args) => curationNamespace.loadOntology(...args),
-    exportBundle: (...args) => curationNamespace.exportBundle(...args),
-    importBundle: (...args) => curationNamespace.importBundle(...args),
-    refreshDocuments: (...args) => curationNamespace.refreshDocuments(...args),
+    // Legacy methods and trackWorkItem.
+    ...flat(governanceNamespace),
+    ...flatTemporal,
+    ...flat(coordination),
+    ...flat(playbooks),
+    ...flat(graph),
+    ...flat(curationNamespace),
   };
 }
-

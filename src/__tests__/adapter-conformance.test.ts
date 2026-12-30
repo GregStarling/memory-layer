@@ -46,11 +46,12 @@
  * values are fixed literals (or a seeded PRNG from the harness). Two consecutive
  * runs are byte-identical; the orchestrator runs the suite twice to prove it.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
+import type { WorkClaimQuery } from '../contracts/coordination.js';
 import type { MemoryScope, ScopeLevel } from '../contracts/identity.js';
-import type { NewKnowledgeMemory, NewWorkItem } from '../contracts/types.js';
+import type { NewKnowledgeMemory, NewTurn, NewWorkItem, TurnWordQuery } from '../contracts/types.js';
 import { harnessCases, isSkipped, type HarnessAdapter } from './helpers/verification-harness.js';
 
 // A wide-open time range that admits every seeded row regardless of created_at.
@@ -234,7 +235,7 @@ describe.each(harnessCases())('adapter conformance [%s]', (name, factory) => {
       const results = await db.searchKnowledge(s, 'signal');
       expect(results).toHaveLength(2);
       assertRankContract(results);
-      // The FTS engines (SQLite bm25, pg ts_rank) differentiate by frequency /
+      // The SQL adapters (BM25) differentiate by frequency /
       // length; distinct ranks here is exactly what the constant-1.0 SQLite bug
       // violated. The in-memory scorer legitimately ties single-token hits at
       // 1.0 (documented simpler scorer), so distinctness is engine-gated.
@@ -780,6 +781,339 @@ describe.each(harnessCases())('adapter conformance [%s]', (name, factory) => {
       expect(atTenant.has(sameWsOtherSys.id)).toBe(true);
       expect(atTenant.has(otherWs.id)).toBe(true);
       expect(atTenant.has(otherTenant.id)).toBe(false);
+    });
+  });
+
+  // ── 7. Recall lookups ──────────────────────────────────────────────────────
+  // The adapters share the code of these, so comparing them with each other shows nothing.
+  describe('what is written once for all stores', () => {
+    const ann = { actor_kind: 'agent', actor_id: 'ann' } as const;
+    const ids = (rows: ReadonlyArray<{ id: number }>) => rows.map(({ id }) => id);
+    const mine = { ...scope(), visibility_class: 'private' } as const;
+
+    maybeIt('lists the newest first, and of equals the one with the higher id', async () => {
+      const [one, two, three] = [
+        await db.insertWorkItem(workItem(scope(), 'one')),
+        await db.insertWorkItem(workItem(scope(), 'two')),
+        await db.insertWorkItem(workItem(scope(), 'three')),
+      ];
+      const claim = (item: { id: number }, claimed_at: number) =>
+        db.claimWorkItem({ ...mine, work_item_id: item.id, actor: ann, claimed_at, lease_seconds: 2_000_000_000 - claimed_at });
+      const claims = [await claim(one, 100), await claim(two, 200), await claim(three, 100)];
+      expect(ids(await db.listWorkClaims(scope()))).toEqual([claims[1].id, claims[2].id, claims[0].id]);
+      const offer = (created_at: number) =>
+        db.createHandoff({ ...mine, work_item_id: one.id, from_actor: ann, to_actor: ann, summary: 'yours', created_at });
+      const offers = [await offer(100), await offer(200), await offer(100)];
+      expect(ids(await db.listHandoffs(scope()))).toEqual([offers[1].id, offers[2].id, offers[0].id]);
+      const playbook = (created_at: number) =>
+        db.insertPlaybook({ ...scope(), title: 'a', description: 'b', instructions: 'c', created_at });
+      const playbooks = [await playbook(200), await playbook(100)];
+      expect(ids(await db.getActivePlaybooks(scope()))).toEqual([playbooks[1].id, playbooks[0].id]);
+      const revise = (created_at: number) =>
+        db.insertPlaybookRevision({ ...scope(), playbook_id: playbooks[0].id, instructions: 'd', revision_reason: 'e', created_at });
+      const revisions = [await revise(300), await revise(400), await revise(300)];
+      expect(ids(await db.getPlaybookRevisions(playbooks[0].id))).toEqual([revisions[1].id, revisions[2].id, revisions[0].id]);
+      const link = (target_id: number) =>
+        db.insertAssociation({ ...scope(), source_kind: 'knowledge', source_id: 1, target_kind: 'knowledge', target_id, association_type: 'supports' });
+      const links = [await link(2), await link(3)];
+      expect(ids(await db.listAssociations(scope()))).toEqual([links[1].id, links[0].id]);
+      expect(ids(await db.getAssociationsFrom('knowledge', 1, scope()))).toEqual([links[1].id, links[0].id]);
+    });
+
+    maybeIt('gives the rules of a scope as they were set, in the order in which they first were', async () => {
+      const contract = { tokenBudget: 0 };
+      expect(await db.getGovernanceState!(scope())).toBeNull();
+      await db.upsertContextInvariant!(scope(), { id: 'b', title: 'old', instruction: 'x' });
+      await db.upsertContextInvariant!(scope(), { id: 'a', title: 'a', instruction: 'x', severity: 'critical', scopeLevel: 'tenant' });
+      await db.upsertContextInvariant!(scope(), { id: 'b', title: 'b', instruction: 'x' });
+      await db.upsertNamedContextContract!(scope(), '__proto__', contract);
+      expect(await db.deleteContextInvariant!(scope(), 'c')).toBe(false);
+      expect(await db.deleteNamedContextContract!(scope(), 'gone')).toBe(false);
+      await db.upsertDefaultContextContract!(scope(), null);
+      const state = (await db.getGovernanceState!(scope()))!;
+      expect(state).toStrictEqual({
+        defaultContract: { state: 'cleared' },
+        namedContracts: Object.fromEntries([['__proto__', contract]]),
+        deletedContractNames: ['gone'],
+        invariants: [
+          { id: 'b', title: 'b', instruction: 'x' },
+          { id: 'a', title: 'a', instruction: 'x', severity: 'critical', scopeLevel: 'tenant' },
+        ],
+        deletedInvariantIds: ['c'],
+        escalationPolicy: null,
+      });
+      expect(await db.deleteNamedContextContract!(scope(), '__proto__')).toBe(true);
+      expect(await db.deleteNamedContextContract!(scope(), '__proto__')).toBe(false);
+      expect(await db.deleteContextInvariant!(scope(), 'a')).toBe(true);
+      expect(await db.deleteContextInvariant!(scope(), 'a')).toBe(false);
+      expect(await db.getGovernanceState!(scope({ scope_id: 'scope-2' }))).toBeNull();
+    });
+
+    maybeIt('keeps the time of the last compaction unless the monitor is told another or none', async () => {
+      const monitor = { ...scope(), compaction_state: 'idle', active_turn_count: 1, active_token_estimate: 2, compaction_score: 3 } as const;
+      const told = async (last_compaction_at?: number | null) =>
+        [await db.upsertContextMonitor({ ...monitor, last_compaction_at }), await db.getContextMonitor(scope())].map((held) => held!.last_compaction_at);
+      expect(await told(100)).toEqual([100, 100]);
+      expect(await told()).toEqual([100, 100]);
+      expect(await told(null)).toEqual([null, null]);
+    });
+
+    maybeIt('lists a claim that was released or has lapsed only to who asks for it', async () => {
+      const claim = async (title: string, when = {}) => {
+        const item = await db.insertWorkItem(workItem(scope(), title));
+        return db.claimWorkItem({ ...mine, work_item_id: item.id, actor: ann, ...when });
+      };
+      const lapsed = await claim('lapsed', { claimed_at: 100, lease_seconds: 20 });
+      const released = await claim('released');
+      await db.releaseWorkClaim(released.id, ann);
+      const held = await claim('held');
+      const queries: Array<[WorkClaimQuery | undefined, number[]]> = [
+        [undefined, [held.id]],
+        [{ includeReleased: true }, [released.id, held.id]],
+        [{ includeExpired: true }, [lapsed.id, held.id]],
+        [{ includeReleased: true, includeExpired: true }, [lapsed.id, released.id, held.id]],
+      ];
+      for (const [query, expected] of queries) {
+        expect(ids(await db.listWorkClaims(scope(), query)).sort()).toEqual(expected);
+        expect(ids(await db.listWorkClaimsCrossScope(scope(), 'tenant', query)).sort()).toEqual(expected);
+      }
+    });
+
+    maybeIt('takes an expected version of null as none', async () => {
+      const { id } = await db.insertWorkItem(workItem(scope(), 'one'));
+      const none = { expectedVersion: null as unknown as undefined };
+      expect(await db.updateWorkItem(id, { title: 'two' }, none)).toMatchObject({ title: 'two', version: 2 });
+      await expect(async () => db.updateWorkItem(id, { title: 'three' }, { expectedVersion: 1 })).rejects.toThrow('version mismatch');
+    });
+
+    maybeIt('refuses a title that not every store could keep', async () => {
+      const { id } = await db.insertWorkItem(workItem(scope(), 'one'));
+      for (const title of ['a\0b', 'a\ud800']) {
+        await expect(async () => db.insertWorkItem(workItem(scope(), title))).rejects.toThrow('title');
+        await expect(async () => db.updateWorkItem(id, { title })).rejects.toThrow('title');
+      }
+      expect((await db.getActiveWorkItems(scope())).map(({ title }) => title)).toEqual(['one']);
+    });
+
+    describe('at a given time', () => {
+      const NOW = 1_800_000_000;
+      const setTime = (seconds: number) => vi.setSystemTime(seconds * 1000);
+      beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: NOW * 1000 }));
+      afterEach(() => void vi.useRealTimers());
+
+      maybeIt('dates what it keeps for a scope by its last write', async () => {
+        const monitor = { ...scope(), compaction_state: 'idle', active_turn_count: 1, active_token_estimate: 2, compaction_score: 3 } as const;
+        for (const now of [NOW, NOW + 60]) {
+          setTime(now);
+          expect(await db.upsertContextMonitor(monitor)).toMatchObject({ updated_at: now });
+          expect(await db.getContextMonitor(scope())).toMatchObject({ updated_at: now });
+        }
+      });
+
+      maybeIt('lets a handoff and a claim lapse in the second in which they end, not one later', async () => {
+        const item = await db.insertWorkItem(workItem(scope(), 'one'));
+        const offer = () =>
+          db.createHandoff({ ...mine, work_item_id: item.id, from_actor: ann, to_actor: ann, summary: 'yours', expires_at: NOW + 10 });
+        const [early, late] = [await offer(), await offer()];
+        const claim = await db.claimWorkItem({ ...mine, work_item_id: item.id, actor: ann, lease_seconds: 10 });
+        setTime(NOW + 9);
+        expect(await db.getActiveWorkClaim(item.id)).toMatchObject({ id: claim.id });
+        expect(await db.rejectHandoff(early.id, ann)).toMatchObject({ status: 'rejected', rejected_at: NOW + 9 });
+        setTime(NOW + 10);
+        expect(await db.getActiveWorkClaim(item.id)).toBeNull();
+        expect(await db.renewWorkClaim(claim.id, ann)).toBeNull();
+        expect(await db.acceptHandoff(late.id, ann)).toBeNull();
+        expect(await db.getHandoffById(late.id)).toMatchObject({ status: 'expired', accepted_at: null });
+      });
+    });
+
+    maybeIt('ends a claim that has lapsed when it lapsed, whoever finds out and when', async () => {
+      const item = await db.insertWorkItem(workItem(scope(), 'one'));
+      const lapsed = () => db.claimWorkItem({ ...mine, work_item_id: item.id, actor: ann, claimed_at: 100, lease_seconds: 20 });
+      const ended = { status: 'expired', released_at: 120, release_reason: 'expired' };
+      const first = await lapsed();
+      expect(await db.getWorkClaimById(first.id)).toMatchObject({ ...ended, version: 1 });
+      expect(await db.renewWorkClaim(first.id, ann)).toBeNull();
+      expect(await db.getWorkClaimById(first.id)).toMatchObject({ ...ended, version: 2 });
+      const second = await lapsed();
+      expect(await db.releaseWorkClaim(second.id, ann, 'done')).toMatchObject({ ...ended, version: 2 });
+      expect(await db.renewWorkClaim(first.id, ann)).toBeNull();
+      const third = await lapsed();
+      expect(await db.expireStaleClaims(scope(), 500)).toEqual([third.id]);
+      expect(await db.getWorkClaimById(third.id)).toMatchObject(ended);
+    });
+  });
+
+  describe('recall lookups', () => {
+    const say = (content: string, overrides: Partial<NewTurn> = {}) =>
+      db.insertTurn({
+        ...scope(),
+        session_id: 'session-1',
+        actor: 'greg',
+        role: 'user',
+        content,
+        token_estimate: 5,
+        created_at: 1_700_000_000,
+        ...overrides,
+      });
+    const find = async (query: Partial<TurnWordQuery>) =>
+      (await db.findTurnsByWords!(scope(), { groups: [], limit: 10, ...query })).map((turn) => turn.id);
+
+    maybeIt('findTurnsByWords matches whole words: any of a group, all of the groups, newest first', async () => {
+      const plan = await say('The zebra plan is ready.');
+      const plans = await say('ZEBRA plans: two of them.');
+      const zebra = await say('A zebra crossed.');
+      await say('The planet zebraX is far.');
+      expect(await find({ groups: [['zebra']] })).toEqual([zebra.id, plans.id, plan.id]);
+      expect(await find({ groups: [['zebra'], ['plan', 'plans']] })).toEqual([plans.id, plan.id]);
+      expect(await find({ groups: [['zebra']], limit: 1 })).toEqual([zebra.id]);
+      expect(await find({ groups: [] })).toEqual([]);
+      expect(await find({ groups: [['zebra'], []] })).toEqual([]);
+    });
+
+    maybeIt('findTurnsByWords finds stop words, alone and next to others', async () => {
+      const mine = await say('My zebra is asleep.');
+      const other = await say('The zebra is awake.');
+      expect(await find({ groups: [['my']] })).toEqual([mine.id]);
+      expect(await find({ groups: [['my'], ['zebra']] })).toEqual([mine.id]);
+      expect(await find({ groups: [['is', 'giraffe'], ['zebra']] })).toEqual([other.id, mine.id]);
+    });
+
+    maybeIt('findTurnsByWords takes archived turns, one scope, one role and an end', async () => {
+      const archived = await say('zebra one', { created_at: 1_600_000_000 });
+      const memory = await db.insertWorkingMemory({
+        ...scope(),
+        session_id: 'session-1',
+        summary: 'one zebra',
+        key_entities: [],
+        topic_tags: [],
+        turn_id_start: archived.id,
+        turn_id_end: archived.id,
+        turn_count: 1,
+        compaction_trigger: 'manual',
+      });
+      const log = await db.insertCompactionLog({
+        ...scope(),
+        session_id: 'session-1',
+        trigger_type: 'manual',
+        working_memory_id: memory.id,
+        turn_id_start: archived.id,
+        turn_id_end: archived.id,
+        turns_compacted: 1,
+        tokens_compacted_estimate: 5,
+        active_turn_count_before: 1,
+        active_turn_count_after: 0,
+        duration_ms: 1,
+        model_call_made: false,
+      });
+      await db.archiveTurn(archived.id, 1_600_000_100, log.id);
+      const answer = await say('zebra two', { role: 'assistant', actor: 'assistant' });
+      await say('zebra elsewhere', scope({ scope_id: 'scope-2' }));
+      await say('zebra elsewhere', scope({ tenant_id: 'tenant-2' }));
+      expect(await find({ groups: [['zebra']] })).toEqual([answer.id, archived.id]);
+      expect(await find({ groups: [['zebra']], role: 'user' })).toEqual([archived.id]);
+      expect(await find({ groups: [['zebra']], endAt: 1_650_000_000 })).toEqual([archived.id]);
+    });
+
+    maybeIt('findTurnsByWords reads other alphabets', async () => {
+      const russian = await say('Лена живёт в Казани.');
+      const german = await say('Die Prüfung ist in Zürich.');
+      expect(await find({ groups: [['лена']] })).toEqual([russian.id]);
+      expect(await find({ groups: [['zürich'], ['prüfung']] })).toEqual([german.id]);
+    });
+
+    maybeIt('findTurnsByWords takes words as words, not as query syntax', async () => {
+      const turn = await say('zebraland');
+      for (const word of ['zebra*', 'x" OR "zebraland', "x' | 'zebraland", "'; --", 'zebra.*', '(', '\\']) {
+        await expect(find({ groups: [[word]] })).resolves.toEqual([]);
+      }
+      expect(await find({ groups: [['zebraland', "'"]] })).toEqual([turn.id]);
+    });
+
+    maybeIt('getTurnsBeside returns the nearest turns of the same session, whatever lies between', async () => {
+      const mine: number[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        mine.push((await say(`mine ${i}`)).id);
+        await say('another session', { session_id: 'session-2' });
+        await say('same session id, another scope', scope({ scope_id: 'scope-2' }));
+      }
+      const beside = async (count: number) =>
+        (await db.getTurnsBeside!(scope(), { id: mine[2], session_id: 'session-1' }, count)).map(({ id }) => id);
+      expect(await beside(1)).toEqual([mine[3]]);
+      expect(await beside(9)).toEqual([mine[3], mine[4]]);
+      expect(await beside(-1)).toEqual([mine[1]]);
+      expect(await beside(-9)).toEqual([mine[1], mine[0]]);
+    });
+
+    maybeIt('findRulings tells what a caller took back, by the turn and by the claim, and nothing of maintenance', async () => {
+      const s = scope();
+      const [whole, stretch, other] = [await say('one'), await say('Hm. The lake is cold.'), await say('three')];
+      const retire = async (fact: string, overrides: Partial<NewKnowledgeMemory>, reason?: 'caller' | 'maintenance') => {
+        const row = await db.insertKnowledgeMemory(kFact(s, fact, overrides));
+        if (row.source_turn_ids.includes(stretch.id))
+          await db.insertKnowledgeEvidence({ ...s, knowledge_memory_id: row.id, turn_id: stretch.id, source_type: 'user_turn', support_polarity: 'supports', excerpt: 'The lake is cold.', start_offset: 4, end_offset: 21 });
+        await db.retireKnowledgeMemory(row.id, undefined, reason && { reason });
+      };
+      await retire('one', { source_turn_ids: [whole.id] });
+      await retire('the lake is cold', { source_turn_ids: [stretch.id] }, 'caller');
+      await retire('grew old', { source_turn_ids: [other.id] }, 'maintenance');
+      const found = async (where: MemoryScope, ...keys: string[]) =>
+        (await db.findRulings!(where, keys)).map(({ act, ref_id, start_offset, end_offset }) => [act, act === 'withdraw' ? ref_id : 0, start_offset, end_offset]);
+      expect(await found(s, `turn:${whole.id}`)).toEqual([['withdraw', whole.id, -1, -1]]);
+      expect(await found(s, `turn:${stretch.id}`)).toEqual([['withdraw', stretch.id, 4, 21]]);
+      expect(await found(s, 'the lake is cold')).toEqual([['reject', 0, -1, -1]]);
+      expect(await found(s, `turn:${other.id}`, 'grew old', 'none')).toEqual([]);
+      expect(await found(scope({ tenant_id: 'tenant-2' }), `turn:${whole.id}`, 'the lake is cold')).toEqual([]);
+      expect(await found(s)).toEqual([]);
+    });
+
+    maybeIt('findRetiredWithoutReason tells what an older version retired behind these turns, and nothing else', async () => {
+      const s = scope();
+      const [one, two] = [await say('one'), await say('two')];
+      const put = (fact: string, overrides: Partial<NewKnowledgeMemory>, where = s) =>
+        db.insertKnowledgeMemory(kFact(where, fact, { source_turn_ids: [one.id], ...overrides }));
+      await put('put away', { retired_at: 1700000500 });
+      await put('put away behind both', { retired_at: 1700000500, source_turn_ids: [two.id, one.id] });
+      await put('in force', {});
+      await put('of another scope', { retired_at: 1700000500 }, scope({ scope_id: 'scope-2' }));
+      for (const reason of ['caller', 'maintenance'] as const) await db.retireKnowledgeMemory((await put(reason, {})).id, undefined, { reason });
+      const replaced = await put('replaced', {});
+      await db.supersedeKnowledgeMemory(replaced.id, (await put('its successor', {})).id);
+      const found = async (...ids: number[]) => (await db.findRetiredWithoutReason!(s, ids)).map(({ fact }) => fact);
+      expect(await found(one.id)).toEqual(['put away', 'put away behind both']);
+      expect(await found(two.id)).toEqual(['put away behind both']);
+      expect(await found()).toEqual([]);
+    });
+
+    maybeIt('lets the evidence of a candidate go with it', async () => {
+      const s = scope();
+      const turn = await say('one');
+      const summary = await db.insertWorkingMemory({ ...s, session_id: 's', summary: 'one', key_entities: [], topic_tags: [], turn_id_start: turn.id, turn_id_end: turn.id, turn_count: 1, compaction_trigger: 'manual' });
+      const fact = await db.insertKnowledgeMemory(kFact(s, 'one'));
+      const candidate = await db.insertKnowledgeCandidate({ ...s, working_memory_id: summary.id, fact: 'one', fact_type: 'reference', knowledge_class: 'project_fact', normalized_fact: 'one', confidence: 'high', source_summary: true, source_turns: true, grounding_strength: 'strong', evidence_count: 1, trust_score: 0.5, created_at: 1000 });
+      const evidence = { ...s, knowledge_memory_id: fact.id, source_type: 'user_turn', support_polarity: 'supports', excerpt: 'one' } as const;
+      await db.insertKnowledgeEvidenceBatch([evidence, { ...evidence, knowledge_candidate_id: candidate.id }]);
+      expect(await db.deleteExpiredKnowledgeCandidates(s, 1001)).toEqual([candidate.id]);
+      expect((await db.listKnowledgeEvidenceForKnowledge(fact.id)).map((row) => row.knowledge_candidate_id)).toEqual([null]);
+    });
+
+    maybeIt('keeps seven digits of a trust score', async () => {
+      const { id } = await db.insertKnowledgeMemory(kFact(scope(), 'one', { trust_score: 0.123456789 }));
+      expect((await db.getKnowledgeMemoryById(id))!.trust_score).toBeCloseTo(0.123456789, 7);
+    });
+
+    maybeIt('lists the events of one visibility class', async () => {
+      const s = scope();
+      for (const visibility_class of ['private', 'workspace', 'tenant'] as const) await db.insertKnowledgeMemory(kFact(s, visibility_class, { visibility_class }));
+      await say('a turn has no class, so it is private');
+      const listed = async (visibilityClass: 'private' | 'workspace' | 'shared_collaboration') =>
+        (await db.listMemoryEvents(s, { visibilityClass })).events.map(({ event_type }) => event_type);
+      expect(await listed('workspace')).toEqual(['knowledge.created']);
+      expect(await listed('private')).toEqual(['knowledge.created', 'turn.created']);
+      expect(await listed('shared_collaboration')).toEqual([]);
+      const near = scope({ scope_id: 'scope-2' });
+      expect((await db.listMemoryEventsCrossScope(near, 'workspace', { visibilityClass: 'workspace' })).events).toHaveLength(1);
+      expect((await db.listMemoryEventsCrossScope(near, 'workspace', { visibilityClass: 'private' })).events).toEqual([]);
     });
   });
 });

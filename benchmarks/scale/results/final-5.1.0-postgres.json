@@ -1,0 +1,87 @@
+{
+  "commit": "3e54869",
+  "startedAt": "2026-12-29T12:31:01Z",
+  "machine": {
+    "loadAtStart": [
+      1.93408203125,
+      2.41796875,
+      2.68408203125
+    ]
+  },
+  "server": {
+    "fsync": "off",
+    "full_page_writes": "off",
+    "server_version": "16.13 (Homebrew)",
+    "synchronous_commit": "off"
+  },
+  "queries": {
+    "size": 100000,
+    "indexing": 237,
+    "getContext": {
+      "p50": 661.3,
+      "p95": 676.5,
+      "max": 828.4
+    },
+    "search": {
+      "p50": 28.4,
+      "p95": 30.2,
+      "max": 59.7
+    },
+    "searchTurns": {
+      "p50": 0.2,
+      "p95": 0.4,
+      "max": 1.8
+    },
+    "commonWords": {
+      "p50": 14.6,
+      "p95": 41.4,
+      "max": 97.8
+    },
+    "differencesFromSQLite": 120,
+    "withOtherForms": 2
+  },
+  "vectors": {
+    "vectors": 100000,
+    "recallAt8": 1,
+    "smallTenantGets": 10,
+    "search": {
+      "p50": 39,
+      "p95": 42.7,
+      "max": 60.5
+    }
+  },
+  "sizes": {
+    "100000": {
+      "ops": {
+        "getContext": {
+          "p50": 661.3,
+          "p95": 676.5,
+          "max": 828.4,
+          "status": "ok",
+          "n": 200
+        },
+        "search": {
+          "p50": 28.4,
+          "p95": 30.2,
+          "max": 59.7,
+          "status": "ok",
+          "n": 200
+        },
+        "searchTurns": {
+          "p50": 0.2,
+          "p95": 0.4,
+          "max": 1.8,
+          "status": "ok",
+          "n": 200
+        },
+        "commonWords": {
+          "p50": 14.6,
+          "p95": 41.4,
+          "max": 97.8,
+          "status": "ok",
+          "n": 50
+        }
+      }
+    }
+  }
+}

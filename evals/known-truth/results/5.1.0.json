@@ -1,0 +1,18 @@
+{
+  "conversations": 1752,
+  "trustedRows": 1232,
+  "trustedRowsNotAboutOneValue": 79,
+  "listingAnotherStatement": 927,
+  "listingTheOpposite": 363,
+  "oldLaw": {
+    "tooLittleSupport": 220,
+    "deniedAsOftenAsSaid": 134
+  },
+  "d1Law": {
+    "noPersonSaidIt": 219,
+    "deniedLater": 119,
+    "replacedLater": 72,
+    "claimsOwedTrust": 1842,
+    "claimsMissing": 1138
+  }
+}

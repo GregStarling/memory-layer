@@ -1,3 +1,6 @@
+import type { BeliefProgram } from './belief.js';
+import type { MemoryScope, ScopeLevel } from './identity.js';
+import type { RankProgram } from './ranking.js';
 import type { StorageAdapter } from './storage.js';
 
 /**
@@ -33,12 +36,18 @@ type MappedAsyncStorageAdapter = {
  *
  * This type is DERIVED from {@link StorageAdapter} — the single source of
  * truth (Phase 6.1). Every member is the sync signature with a Promise-wrapped
- * return, with one deliberate exception modeled explicitly: `transaction`,
+ * return, with deliberate exceptions modeled explicitly: `transaction`,
  * whose body is itself async here (`() => Promise<T>`) rather than the sync
- * `() => T` of the base contract. Adding/removing/retyping a method on
+ * `() => T` of the base contract, and the two that run a program, whose type
+ * parameter the mapping would lose. Adding/removing/retyping a method on
  * `StorageAdapter` therefore updates this contract automatically; any genuine
  * async-only divergence must be added to the explicit intersection below.
  */
-export type AsyncStorageAdapter = Omit<MappedAsyncStorageAdapter, 'transaction'> & {
+export type AsyncStorageAdapter = Omit<
+  MappedAsyncStorageAdapter,
+  'transaction' | 'runBeliefProgram' | 'runRankProgram'
+> & {
   transaction<T>(fn: () => Promise<T>): Promise<T>;
+  runBeliefProgram?<T>(program: BeliefProgram<T>, scope: MemoryScope): Promise<T>;
+  runRankProgram?<T>(scope: MemoryScope, level: ScopeLevel, program: RankProgram<T>): Promise<T>;
 };

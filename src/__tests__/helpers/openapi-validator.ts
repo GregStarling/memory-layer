@@ -279,6 +279,13 @@ export function validateAgainstSchema(
     return validateAgainstSchema(doc, resolved, value, pathLabel);
   }
   if (!isRecord(schema)) return [];
+  if (Array.isArray(schema.anyOf)) {
+    const tried = schema.anyOf.map((one) => validateAgainstSchema(doc, one, value, pathLabel));
+    return tried.some((found) => found.length === 0) ? [] : tried[0];
+  }
+  if (schema.type === 'null') {
+    return value === null ? [] : [`${pathLabel}: expected null, got ${describe(value)}`];
+  }
   const errors: string[] = [];
   const type = schema.type;
   const nullable = schema.nullable === true;

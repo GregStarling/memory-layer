@@ -5,7 +5,6 @@ import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import type { StorageAdapter } from '../contracts/storage.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { KnowledgeMemory } from '../contracts/types.js';
-import type { MemoryContext } from '../core/context.js';
 import { getFactsAt } from '../core/temporal.js';
 import { makeScope } from './test-helpers.js';
 
@@ -22,37 +21,6 @@ function makeKnowledge(
     confidence: 'high',
     ...overrides,
   });
-}
-
-function emptyContext(): MemoryContext {
-  return {
-    mode: 'full',
-    activeTurns: [],
-    workingMemory: null,
-    trustedCoreMemory: [],
-    taskRelevantKnowledge: [],
-    provisionalKnowledge: [],
-    disputedKnowledge: [],
-    relevantKnowledge: [],
-    durableKnowledge: [],
-    recentSummaries: [],
-    currentObjective: null,
-    sessionState: {
-      currentObjective: null,
-      blockers: [],
-      assumptions: [],
-      pendingDecisions: [],
-      activeTools: [],
-      recentOutputs: [],
-    },
-    activeObjectives: [],
-    activeState: [],
-    unresolvedWork: [],
-    openWorkItems: [],
-    activePlaybooks: [],
-    associationGraph: { nodes: [], edges: [] },
-    debugTrace: null,
-  };
 }
 
 describe('getFactsAt', () => {
@@ -151,32 +119,25 @@ describe('getFactsAt', () => {
     expect(result.facts[0].fact).toBe('No window fact');
   });
 
-  it('delegates to getContextAt for non-windowed facts when fallback is enabled', async () => {
-    const noWindowFact = makeKnowledge(syncAdapter, scope, {
-      fact: 'No window fact',
-    });
+  it('takes non-windowed facts that were there by then, without asking for a context', async () => {
+    makeKnowledge(syncAdapter, scope, { fact: 'No window fact', created_at: 120 });
+    makeKnowledge(syncAdapter, scope, { fact: 'Later fact', created_at: 160 });
     makeKnowledge(syncAdapter, scope, {
       fact: 'Windowed fact',
       valid_from: 100,
       valid_until: 200,
     });
 
-    const mockContext = emptyContext();
-    mockContext.trustedCoreMemory = [{ ...noWindowFact } as KnowledgeMemory];
-
-    const mockGetContextAt = vi.fn().mockResolvedValue(mockContext);
-
-    const result = await getFactsAt(adapter, mockGetContextAt, {
+    const getContextAt = vi.fn();
+    const result = await getFactsAt(adapter, getContextAt, {
       timestamp: 150,
       scope,
       fallbackToReplay: true,
     });
 
     expect(result.usedFastPath).toBe(false);
-    expect(mockGetContextAt).toHaveBeenCalledWith(150);
-    expect(result.facts).toHaveLength(2);
-    const factTexts = result.facts.map((f) => f.fact).sort();
-    expect(factTexts).toEqual(['No window fact', 'Windowed fact']);
+    expect(getContextAt).not.toHaveBeenCalled();
+    expect(result.facts.map((f) => f.fact).sort()).toEqual(['No window fact', 'Windowed fact']);
   });
 
   it('filters by knowledgeClass when specified', async () => {

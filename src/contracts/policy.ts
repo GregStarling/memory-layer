@@ -15,24 +15,32 @@ export interface MaintenancePolicy {
   completedWorkItemTtlSeconds?: number;
   knowledgeStaleAfterSeconds?: number;
   minKnowledgeAccessCount?: number;
+  /**
+   * With more facts than this, disputed ones, guesses and provisional ones go. A conclusion from what
+   * is trusted or was stored on purpose neither counts nor goes.
+   */
   maxActiveKnowledgeItems?: number;
   consolidateKnowledge?: boolean;
   trustedCoreRetentionDays?: number;
   provisionalRetentionDays?: number;
   disputedRetentionDays?: number;
   reverificationCadenceDays?: number;
-  classRetentionOverrides?: Partial<Record<
-    | 'identity'
-    | 'preference'
-    | 'constraint'
-    | 'procedure'
-    | 'strategy'
-    | 'anti_pattern'
-    | 'project_fact'
-    | 'episodic_fact',
-    number
-  >>;
+  classRetentionOverrides?: Partial<
+    Record<
+      | 'identity'
+      | 'preference'
+      | 'constraint'
+      | 'procedure'
+      | 'strategy'
+      | 'anti_pattern'
+      | 'project_fact'
+      | 'episodic_fact',
+      number
+    >
+  >;
+  /** @deprecated Has no effect: a fact is not worth less because time has passed. */
   requireReconfirmationForProjectFacts?: boolean;
+  /** @deprecated Has no effect: evidence is kept. */
   preserveEvidenceForTrustedKnowledge?: boolean;
 }
 
@@ -59,26 +67,44 @@ export interface MonitorPolicy {
 export interface ExtractionPolicy {
   autoExtractAfterCompaction?: boolean;
   maxFactsPerExtraction?: number;
+  /** @deprecated Has no effect: a fact is stored once. */
   deduplicateFacts?: boolean;
   touchDuplicates?: boolean;
   minConfidenceForPromotion?: 'high' | 'medium';
   conflictStrategy?: ConflictStrategy;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   requireGroundingForTrusted?: boolean;
+  /** With 1 or less, a fact of the caller's own extractor needs no evidence. No other value matters. */
   minimumEvidenceCountForTrusted?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   assistantClaimPenalty?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   toolEvidenceBoost?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   explicitStatementBoost?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   contradictionDisputeThreshold?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   trustPromotionThreshold?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   trustProvisionalThreshold?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   humanFeedbackBoost?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   executionSuccessBoost?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   executionFailurePenalty?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   noGroundingPenalty?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   contradictionTrustPenalty?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   reverificationExplicitnessBoost?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   reverificationContradictionPenalty?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   contradictionSeverityMediumThreshold?: number;
+  /** @deprecated Has no effect: how a fact stands follows from who said it. */
   contradictionSeverityHighThreshold?: number;
 }
 
@@ -123,7 +149,14 @@ export interface ContextPolicy {
   taskRelevantLimit?: number;
   diversityPenalty?: number;
   maxPerFactType?: number;
+  /** @deprecated Has no effect: reading changes nothing, and what an answer was given counts as used. */
   touchSelectedKnowledge?: boolean;
+  /**
+   * Room for what was said, word for word, that bears on the question. At most a
+   * quarter of `tokenBudget` is used. 0 turns recall off. Default 800.
+   * @experimental
+   */
+  recallTokenBudget?: number;
 }
 
 export const DEFAULT_MONITOR_POLICY: Required<Omit<MonitorPolicy, 'customPatterns'>> & {
@@ -216,6 +249,7 @@ export const DEFAULT_CONTEXT_POLICY: Required<ContextPolicy> = {
   diversityPenalty: 0.2,
   maxPerFactType: 8,
   touchSelectedKnowledge: true,
+  recallTokenBudget: 800,
 };
 
 export const DEFAULT_MAINTENANCE_POLICY: Required<MaintenancePolicy> = {

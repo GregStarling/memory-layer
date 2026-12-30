@@ -4,8 +4,6 @@ import { ValidationError } from '../contracts/errors.js';
 import {
   ASSOCIATION_TYPES,
   KNOWLEDGE_CLASSES,
-  type AssociationType,
-  type KnowledgeClass,
 } from '../contracts/types.js';
 
 export const SCOPE_CONFIG_KEYS = {
@@ -30,42 +28,27 @@ function requireString(value: unknown, path: string): string {
   return value.trim();
 }
 
-function requireBoolean(value: unknown, path: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw invalidField(path);
-  }
+type Read<T> = (value: unknown, path: string) => T;
+
+const flag: Read<boolean> = (value, path) => {
+  if (typeof value !== 'boolean') throw invalidField(path);
   return value;
-}
+};
 
-function requireEnum<T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-  path: string,
-): T {
-  const normalized = requireString(value, path);
-  if (!allowed.includes(normalized as T)) {
-    throw invalidField(path);
-  }
-  return normalized as T;
-}
+const oneOf = <T extends string>(allowed: readonly T[]): Read<T> => (value, path) => {
+  const name = requireString(value, path) as T;
+  if (!allowed.includes(name)) throw invalidField(path);
+  return name;
+};
 
-function requireStringArray(value: unknown, path: string): string[] {
-  if (!Array.isArray(value)) {
-    throw invalidField(path);
-  }
-  return value.map((entry, index) => requireString(entry, `${path}[${index}]`));
-}
+const arrayOf = <T>(read: Read<T>): Read<T[]> => (value, path) => {
+  if (!Array.isArray(value)) throw invalidField(path);
+  return value.map((entry, i) => read(entry, `${path}[${i}]`));
+};
 
-function requireEnumArray<T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-  path: string,
-): T[] {
-  if (!Array.isArray(value)) {
-    throw invalidField(path);
-  }
-  return value.map((entry, index) => requireEnum(entry, allowed, `${path}[${index}]`));
-}
+const strings = arrayOf(requireString);
+const relation = oneOf(ASSOCIATION_TYPES);
+const baseClass = oneOf(KNOWLEDGE_CLASSES);
 
 export function normalizeAliasMap(value: unknown, path = 'aliases'): AliasMap {
   if (!isRecord(value)) {
@@ -74,98 +57,54 @@ export function normalizeAliasMap(value: unknown, path = 'aliases'): AliasMap {
   const normalized: AliasMap = {};
   for (const [canonical, aliases] of Object.entries(value)) {
     const canonicalName = requireString(canonical, `${path}.<key>`);
-    const aliasValues = requireStringArray(aliases, `${path}.${canonicalName}`);
+    const aliasValues = strings(aliases, `${path}.${canonicalName}`);
     normalized[canonicalName] = [...new Set(aliasValues)];
   }
   return normalized;
 }
 
+type Field = <T>(name: string, read: Read<T>) => T;
+
+/** Read each entry with its own field names, keeping the full path in validation errors. */
+function entries<T>(parse: (field: Field) => T) {
+  return arrayOf((entry, path) => {
+    if (!isRecord(entry)) throw invalidField(path);
+    return parse((key, read) => read(entry[key], `${path}.${key}`));
+  });
+}
+
+const entities = entries((field) => ({
+  name: field('name', requireString),
+  description: field('description', requireString),
+  extendsClass: field('extendsClass', (v, at) => v == null ? undefined : baseClass(v, at)),
+  allowedRelationships: field('allowedRelationships', arrayOf(relation)),
+}));
+
+const constraints = entries((field) => ({
+  sourceType: field('sourceType', requireString),
+  targetType: field('targetType', requireString),
+  relationshipType: field('relationshipType', relation),
+  bidirectional: field('bidirectional', flag),
+}));
+
+const rules = entries((field) => ({
+  id: field('id', requireString),
+  description: field('description', requireString),
+  appliesTo: field('appliesTo', strings),
+  severity: field('severity', oneOf(['error', 'warning'] as const)),
+}));
+
 export function normalizeOntologyConfig(value: unknown, path = 'ontology'): OntologyConfig {
-  if (!isRecord(value)) {
-    throw invalidField(path);
-  }
-
-  if (!Array.isArray(value.entityTypes)) {
-    throw invalidField(`${path}.entityTypes`);
-  }
-  if (!Array.isArray(value.relationshipConstraints)) {
-    throw invalidField(`${path}.relationshipConstraints`);
-  }
-  if (!Array.isArray(value.validationRules)) {
-    throw invalidField(`${path}.validationRules`);
-  }
-
+  if (!isRecord(value)) throw invalidField(path);
+  for (const key of ['entityTypes', 'relationshipConstraints', 'validationRules'])
+    if (!Array.isArray(value[key])) throw invalidField(`${path}.${key}`);
   return {
-    entityTypes: value.entityTypes.map((entry, index) => {
-      if (!isRecord(entry)) {
-        throw invalidField(`${path}.entityTypes[${index}]`);
-      }
-      return {
-        name: requireString(entry.name, `${path}.entityTypes[${index}].name`),
-        description: requireString(
-          entry.description,
-          `${path}.entityTypes[${index}].description`,
-        ),
-        extendsClass:
-          entry.extendsClass == null
-            ? undefined
-            : requireEnum(
-                entry.extendsClass,
-                KNOWLEDGE_CLASSES,
-                `${path}.entityTypes[${index}].extendsClass`,
-              ) as KnowledgeClass,
-        allowedRelationships: requireEnumArray(
-          entry.allowedRelationships,
-          ASSOCIATION_TYPES,
-          `${path}.entityTypes[${index}].allowedRelationships`,
-        ) as AssociationType[],
-      };
-    }),
-    relationshipConstraints: value.relationshipConstraints.map((entry, index) => {
-      if (!isRecord(entry)) {
-        throw invalidField(`${path}.relationshipConstraints[${index}]`);
-      }
-      return {
-        sourceType: requireString(
-          entry.sourceType,
-          `${path}.relationshipConstraints[${index}].sourceType`,
-        ),
-        targetType: requireString(
-          entry.targetType,
-          `${path}.relationshipConstraints[${index}].targetType`,
-        ),
-        relationshipType: requireEnum(
-          entry.relationshipType,
-          ASSOCIATION_TYPES,
-          `${path}.relationshipConstraints[${index}].relationshipType`,
-        ) as AssociationType,
-        bidirectional: requireBoolean(
-          entry.bidirectional,
-          `${path}.relationshipConstraints[${index}].bidirectional`,
-        ),
-      };
-    }),
-    validationRules: value.validationRules.map((entry, index) => {
-      if (!isRecord(entry)) {
-        throw invalidField(`${path}.validationRules[${index}]`);
-      }
-      return {
-        id: requireString(entry.id, `${path}.validationRules[${index}].id`),
-        description: requireString(
-          entry.description,
-          `${path}.validationRules[${index}].description`,
-        ),
-        appliesTo: requireStringArray(
-          entry.appliesTo,
-          `${path}.validationRules[${index}].appliesTo`,
-        ),
-        severity: requireEnum(
-          entry.severity,
-          ['error', 'warning'] as const,
-          `${path}.validationRules[${index}].severity`,
-        ),
-      };
-    }),
+    entityTypes: entities(value.entityTypes, `${path}.entityTypes`),
+    relationshipConstraints: constraints(
+      value.relationshipConstraints,
+      `${path}.relationshipConstraints`,
+    ),
+    validationRules: rules(value.validationRules, `${path}.validationRules`),
   };
 }
 
@@ -173,13 +112,17 @@ export function serializeAliases(aliasMap: AliasMap): string {
   return JSON.stringify(normalizeAliasMap(aliasMap));
 }
 
-export function parseAliases(value: string | null): AliasMap | undefined {
+function parseConfig<T>(value: string | null, normalize: (data: unknown) => T): T | undefined {
   if (value == null) return undefined;
   try {
-    return normalizeAliasMap(JSON.parse(value));
+    return normalize(JSON.parse(value));
   } catch {
     return undefined;
   }
+}
+
+export function parseAliases(value: string | null): AliasMap | undefined {
+  return parseConfig(value, normalizeAliasMap);
 }
 
 export function serializeOntology(ontology: OntologyConfig): string {
@@ -187,10 +130,5 @@ export function serializeOntology(ontology: OntologyConfig): string {
 }
 
 export function parseOntology(value: string | null): OntologyConfig | undefined {
-  if (value == null) return undefined;
-  try {
-    return normalizeOntologyConfig(JSON.parse(value));
-  } catch {
-    return undefined;
-  }
+  return parseConfig(value, normalizeOntologyConfig);
 }

@@ -23,7 +23,7 @@ import { assertScenario, average, ratio, tagEvalOutput } from './shared.mjs';
 const SCOPE_BASE = { tenant_id: 'eval', system_id: 'memory-quality' };
 
 // ---- coreMemoryTokenBudget: 20 distinct corpora ----
-const CORE_CORPORA = [
+export const CORE_CORPORA = [
   ['The system uses TypeScript.', 'Prefers dark mode.', 'Must support offline mode.', 'Decided to use SQLite.', 'Project is MemoryLayer.'],
   ['The API is REST.', 'Prefers terse output.', 'Must encrypt at rest.', 'Chose Postgres.', 'Service is context-api.'],
   ['Runs on Node.js.', 'Prefers vim.', 'Never deploy on Friday.', 'Adopted feature flags.', 'Team is Platform Core.'],
@@ -65,7 +65,7 @@ async function evalCoreBudget() {
 }
 
 // ---- tagFilteringAccuracy: 20 distinct facts, known tag membership ----
-const TAG_FACTS = [
+export const TAG_FACTS = [
   { fact: 'API responses must be under 200ms.', backend: true },
   { fact: 'Database writes must be batched.', backend: true },
   { fact: 'The login button should be blue.', backend: false },

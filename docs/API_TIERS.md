@@ -47,10 +47,10 @@ framework/provider integrations (Claude, OpenAI, LangChain, Vercel AI, MCP,
 middleware); the server transports; and the summarizer/extractor/embedding
 providers.
 
-### Tier 3 — Advanced / low-level building blocks (6.0.0 removal candidates)
+### Tier 3 — Advanced / low-level building blocks (retained in 6.0.0)
 
 Powerful but rarely imported directly — the primitives the higher tiers are
-built from. These are the audit list for the next breaking major (6.0.0):
+built from. The following exports remain available in 6.0.0.
 token estimators (`estimateTokens`, `createModelTokenEstimator`,
 `createTiktokenEstimator`, `createSessionId`), the event emitter, `createMemorySync`,
 the circuit breaker, orchestrator internals (`compactTurns`, `commitCompaction`,
@@ -61,7 +61,7 @@ summarizer/extractor prompt scaffolding.
 They remain exported this major (D-BREAK) because in-repo evals/examples/tests
 import several of them (`compactTurns`, `extractKnowledge`, `createStreamCollector`,
 `wrapSyncAdapter`, `createRegexExtractor`, `createModelTokenEstimator`, …). Grep
-before cutting any of them in 6.0.0.
+before removing any of them in a future major release.
 
 ### Removed in 6.5
 
@@ -72,7 +72,19 @@ before cutting any of them in 6.0.0.
 ### Deprecated in 6.5
 
 - `CreateMemoryOptions.qualityTier` — see [Quality profiles](#quality-profiles-qualitymode-vs-qualitytier).
-  Still accepted this major; removed in 6.0.0.
+  Still accepted in 6.0.0. Use `qualityMode` for new code.
+
+## Experimental
+
+Marked `@experimental` in the source: their shape may change in a minor release.
+
+| What | Where |
+|---|---|
+| `memory.belief`, its types and errors, the `/v1/beliefs` routes, the belief tools and commands | [BELIEF.md](BELIEF.md) |
+| `memory.callbacks`, `keep`, `answerFrom` and `experimentalAutoRecheck` | [README](../README.md#when-an-answer-changes) |
+| `context.receipt`, `voiceOf`, the voice of a key or server | [BELIEF.md](BELIEF.md), [SECURITY.md](SECURITY.md#who-is-speaking) |
+| The storage methods behind them, all optional for an adapter | `src/contracts/storage.ts` |
+| `ai-memory-layer/experience` | [EXPERIENCE_COMPILER.md](EXPERIENCE_COMPILER.md) |
 
 ## Quality profiles: `qualityMode` vs `qualityTier`
 
@@ -188,7 +200,8 @@ What **is** implemented today:
    feed a candidate (`derivePlaybookCandidates` in `core/derived.ts`):
    - reflection patterns with `occurrences >= 3`, and
    - clusters of **≥ 3 trusted `procedure`-class facts** sharing a subject.
-3. When `derive()` is called with a `materialize` adapter, each candidate is
+3. When `derive()` is called with a `materialize` adapter (`{ adapter, scope }`,
+   or `{ asyncAdapter, scope }` for Postgres, which returns a promise), each candidate is
    written back as a **`candidate`-state `project_fact`** tagged
    `derived:playbook_candidate` (with `source_turn_ids` provenance) — it re-enters
    the trust pipeline as a normal knowledge candidate.

@@ -40,40 +40,6 @@ export function resolveEntityName(
 }
 
 /**
- * Replace alias occurrences in a fact string with their canonical names.
- * Returns the updated string and any resolutions that were applied.
- */
-function resolveFactText(
-  text: string,
-  reverseLookup: Map<string, string>,
-): { text: string; resolutions: AliasResolution[] } {
-  const resolutions: AliasResolution[] = [];
-
-  // Sort aliases by length (longest first) to avoid partial replacement
-  const aliases = [...reverseLookup.entries()].sort(
-    (a, b) => b[0].length - a[0].length,
-  );
-
-  let result = text;
-  for (const [alias, canonical] of aliases) {
-    // Skip identity mappings (canonical → canonical)
-    if (alias === canonical.toLowerCase()) continue;
-    // Use adaptive word boundaries: \b only when the alias edge is a word char
-    const escaped = escapeRegExp(alias);
-    const start = /^\w/.test(alias) ? '\\b' : '(?<![\\w])';
-    const end = /\w$/.test(alias) ? '\\b' : '(?![\\w])';
-    const pattern = new RegExp(`${start}${escaped}${end}`, 'gi');
-    const before = result;
-    result = result.replace(pattern, canonical);
-    if (result !== before) {
-      resolutions.push({ original: alias, canonical });
-    }
-  }
-
-  return { text: result, resolutions };
-}
-
-/**
  * Apply alias resolution to extracted facts before deduplication.
  * Replaces alias variants with canonical names in fact text, subject, and value fields.
  */
@@ -86,55 +52,55 @@ export function resolveAliases(
   }
 
   const reverseLookup = buildReverseLookup(aliasMap);
-  const allResolutions: AliasResolution[] = [];
+  const applied: AliasResolution[] = [];
+  // Compile once for the whole batch, longest aliases first.
+  const patterns = [...reverseLookup]
+    .filter(([alias, name]) => alias !== name.toLowerCase())
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([original, canonical]) => {
+      const start = /^\w/.test(original) ? '\\b' : '(?<![\\w])';
+      const end = /\w$/.test(original) ? '\\b' : '(?![\\w])';
+      const pattern = new RegExp(
+        `${start}${escapeRegExp(original)}${end}`,
+        'gi',
+      );
+      return { original, canonical, pattern };
+    });
 
-  const resolved = facts.map((fact) => {
-    const factResult = resolveFactText(fact.fact, reverseLookup);
-    const normalizedResult = resolveFactText(fact.normalizedFact, reverseLookup);
-
-    const resolvedSubject = fact.subject
-      ? resolveEntityName(fact.subject, reverseLookup)
-      : fact.subject;
-    const resolvedValue = fact.value
-      ? resolveFactText(fact.value, reverseLookup)
-      : null;
-
-    allResolutions.push(
-      ...factResult.resolutions,
-      ...normalizedResult.resolutions,
-      ...(resolvedValue?.resolutions ?? []),
-    );
-
-    // Re-normalize after alias replacement to maintain dedup consistency
-    const resolvedNormalized = normalizeFactText(normalizedResult.text);
-
-    // Preserve slotKey format by replacing alias tokens within existing key
-    let resolvedSlotKey = fact.slotKey;
-    if (fact.slotKey) {
-      const slotResult = resolveFactText(fact.slotKey, reverseLookup);
-      resolvedSlotKey = normalizeFactText(slotResult.text);
+  function resolve(text: string, record = true): string {
+    for (const { original, canonical, pattern } of patterns) {
+      const result = text.replace(pattern, canonical);
+      if (record && result !== text) applied.push({ original, canonical });
+      text = result;
     }
+    return text;
+  }
 
-    return {
-      ...fact,
-      fact: factResult.text,
-      normalizedFact: resolvedNormalized,
-      subject: resolvedSubject,
-      value: resolvedValue?.text ?? fact.value,
-      slotKey: resolvedSlotKey,
-    };
-  });
+  const resolved = facts.map((fact) => ({
+    ...fact,
+    fact: resolve(fact.fact),
+    // Re-normalize after alias replacement to maintain dedup consistency
+    normalizedFact: normalizeFactText(resolve(fact.normalizedFact)),
+    subject: fact.subject
+      ? resolveEntityName(fact.subject, reverseLookup)
+      : fact.subject,
+    value: fact.value ? resolve(fact.value) : fact.value,
+    // Preserve slotKey format by replacing alias tokens within existing key
+    slotKey: fact.slotKey
+      ? normalizeFactText(resolve(fact.slotKey, false))
+      : fact.slotKey,
+  }));
 
   // Deduplicate resolutions
   const seen = new Set<string>();
-  const uniqueResolutions = allResolutions.filter((r) => {
-    const key = `${r.original}:${r.canonical}`;
+  const resolutions = applied.filter(({ original, canonical }) => {
+    const key = `${original}:${canonical}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 
-  return { facts: resolved, resolutions: uniqueResolutions };
+  return { facts: resolved, resolutions };
 }
 
 function escapeRegExp(str: string): string {
@@ -176,7 +142,7 @@ function levenshteinDistance(a: string, b: string): number {
     for (let j = 1; j <= n; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       curr[j] = Math.min(
-        prev[j] + 1,     // deletion
+        prev[j] + 1, // deletion
         curr[j - 1] + 1, // insertion
         prev[j - 1] + cost, // substitution
       );
@@ -201,19 +167,22 @@ function chooseSuggestedCanonical(a: string, b: string): string {
  * Uses fact_subject, fact_value, and entity-type facts.
  */
 function collectEntityNames(knowledge: KnowledgeMemory[]): string[] {
-  const names = new Set<string>();
-  for (const km of knowledge) {
-    if (km.fact_type === 'entity' && km.fact_value) {
-      names.add(km.fact_value);
-    }
-    if (km.knowledge_class === 'identity' && km.fact_value) {
-      names.add(km.fact_value);
-    }
-    if (km.fact_subject && km.fact_subject !== 'user' && km.fact_subject !== 'system' && km.fact_subject !== 'entity') {
-      names.add(km.fact_subject);
-    }
-  }
-  return [...names];
+  const names = knowledge.flatMap((km) => {
+    const {
+      fact_type: type,
+      knowledge_class: held,
+      fact_value: value,
+      fact_subject: subject,
+    } = km;
+    const isEntity = type === 'entity' || held === 'identity';
+    return [
+      ...(isEntity && value ? [value] : []),
+      ...(subject && !['user', 'system', 'entity'].includes(subject)
+        ? [subject]
+        : []),
+    ];
+  });
+  return [...new Set(names)];
 }
 
 export interface DiscoverAliasCandidatesOptions {
@@ -249,13 +218,12 @@ export function discoverAliasCandidates(
   }
 
   // Build set of already-known alias pairs for exclusion
-  const knownPairs = new Set<string>();
-  if (options.existingAliases) {
-    const reverse = buildReverseLookup(options.existingAliases);
-    for (const [alias, canonical] of reverse) {
-      knownPairs.add(pairKey(alias, canonical.toLowerCase()));
-    }
-  }
+  const known = buildReverseLookup(options.existingAliases ?? {});
+  const knownPairs = new Set(
+    [...known].map(([alias, canonical]) =>
+      pairKey(alias, canonical.toLowerCase()),
+    ),
+  );
 
   const candidates: AliasCandidate[] = [];
 
@@ -273,7 +241,8 @@ export function discoverAliasCandidates(
       // Length-ratio pre-filter: normalized similarity cannot exceed
       // min(len)/max(len), so skip pairs that can never meet threshold.
       const maxLen = Math.max(a.length, b.length);
-      if (maxLen > 0 && Math.min(a.length, b.length) / maxLen < threshold) continue;
+      if (maxLen > 0 && Math.min(a.length, b.length) / maxLen < threshold)
+        continue;
 
       const similarity = normalizedStringSimilarity(a, b);
       if (similarity >= threshold) {

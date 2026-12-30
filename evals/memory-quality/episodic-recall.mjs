@@ -24,7 +24,7 @@ function nowSec() {
   return Math.floor(Date.now() / 1000);
 }
 
-const SCOPE = {
+export const SCOPE = {
   tenant_id: 'eval',
   system_id: 'memory-quality',
   workspace_id: 'episodic-recall',
@@ -33,7 +33,7 @@ const SCOPE = {
 
 // 20 materially-distinct sessions with disjoint vocabulary so a topic query
 // retrieves its own session, not the distractors.
-const EPISODES = [
+export const EPISODES = [
   { id: 'deploy-session', kw: 'deploy the API to staging', user: 'Deploy the API to staging', assistant: 'Deployed. Staging health checks pass.', summary: 'Deployed API to staging.', fact: 'The staging environment runs on port 8080.' },
   { id: 'billing-session', kw: 'update the billing invoice template', user: 'Update the billing invoice template', assistant: 'Updated the billing invoice template.', summary: 'Updated billing invoice template.', fact: 'Invoices are generated on the first of the month.' },
   { id: 'search-session', kw: 'rebuild the search index', user: 'Rebuild the search index', assistant: 'Search index rebuilt.', summary: 'Rebuilt the search index.', fact: 'Search runs on OpenSearch.' },
@@ -81,7 +81,7 @@ function createMockReflectClient() {
   };
 }
 
-function seedEpisodes(adapter) {
+export function seedEpisodes(adapter) {
   const base = nowSec() - 100000;
   let turnId = 0;
   EPISODES.forEach((ep, epIndex) => {

@@ -4,7 +4,12 @@ export type MemoryErrorCode =
   | 'scope_mismatch'
   | 'conflict'
   | 'provider_unavailable'
-  | 'not_implemented';
+  | 'not_implemented'
+  | 'schema_upgrade_required'
+  | 'adoption_in_progress'
+  | 'proposal_only'
+  | 'history_unavailable'
+  | 'unsupported_async_transaction';
 
 export interface MemoryErrorOptions {
   cause?: unknown;
@@ -63,6 +68,41 @@ export class ProviderUnavailableError extends MemoryDomainError {
 export class NotImplementedError extends MemoryDomainError {
   constructor(message: string, options: MemoryErrorOptions = {}) {
     super(message, 'not_implemented', 501, options);
+  }
+}
+
+/** The database has an older schema than this operation needs. @experimental */
+export class SchemaUpgradeRequiredError extends MemoryDomainError {
+  constructor(message: string, options: MemoryErrorOptions = {}) {
+    super(message, 'schema_upgrade_required', 503, options);
+  }
+}
+
+/** The tenant's rows from before the upgrade are still being read in. Try again. @experimental */
+export class AdoptionInProgressError extends MemoryDomainError {
+  constructor(message: string, options: MemoryErrorOptions = {}) {
+    super(message, 'adoption_in_progress', 503, options);
+  }
+}
+
+/** The caller's voice may propose this but not decide it. @experimental */
+export class ProposalOnlyError extends MemoryDomainError {
+  constructor(message: string, options: MemoryErrorOptions = {}) {
+    super(message, 'proposal_only', 403, options);
+  }
+}
+
+/** Nothing was recorded that could answer for that time. @experimental */
+export class HistoryUnavailableError extends MemoryDomainError {
+  constructor(message: string, options: MemoryErrorOptions = {}) {
+    super(message, 'history_unavailable', 409, options);
+  }
+}
+
+/** A synchronous store cannot roll back an async transaction body. @experimental */
+export class UnsupportedAsyncTransactionError extends MemoryDomainError {
+  constructor(message: string, options: MemoryErrorOptions = {}) {
+    super(message, 'unsupported_async_transaction', 500, options);
   }
 }
 

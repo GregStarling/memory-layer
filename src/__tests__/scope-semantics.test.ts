@@ -65,7 +65,8 @@ function makeKnowledge(
 }
 
 describe('scope semantics', () => {
-  it.each([
+  // Register the full title, including labels longer than the reporter preview.
+  for (const { item, level, expected, label } of [
     {
       level: 'scope' as ScopeLevel,
       item: baseScope,
@@ -96,9 +97,11 @@ describe('scope semantics', () => {
       expected: false,
       label: 'tenant rejects records from another tenant',
     },
-  ])('$label', ({ item, level, expected }) => {
-    expect(matchesScopeLevel(item, baseScope, level)).toBe(expected);
-  });
+  ]) {
+    it(`${label}`, () => {
+      expect(matchesScopeLevel(item, baseScope, level)).toBe(expected);
+    });
+  }
 
   it.each([
     {

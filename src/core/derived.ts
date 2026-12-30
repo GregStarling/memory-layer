@@ -1,13 +1,22 @@
+import { storableText } from '../adapters/shared/input.js';
+import { isBaseVisible } from '../adapters/shared/visibility.js';
+import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { MemoryScope } from '../contracts/identity.js';
+import { call } from '../contracts/native-sync.js';
+import type { Calls } from '../contracts/native-sync.js';
 import type { StorageAdapter } from '../contracts/storage.js';
-import type { KnowledgeMemory } from '../contracts/types.js';
+import type { KnowledgeMemory, NewKnowledgeMemory } from '../contracts/types.js';
+import type { KnowledgeReflectionResult, ReflectionFact } from '../contracts/reflection.js';
 import type {
-  KnowledgeReflectionResult,
-  ReflectionFact,
-  ReflectionPattern,
-} from '../contracts/reflection.js';
-import type { BuiltInDerivedOutputType, DerivedOutput, DerivedOutputType, DeriveOptions } from '../contracts/derived.js';
+  BuiltInDerivedOutputType,
+  DerivedOutput,
+  DerivedOutputType,
+  DeriveOptions,
+} from '../contracts/derived.js';
 import { ValidationError } from '../contracts/errors.js';
+import { conclude, learning, learningNow } from './learn.js';
+import type { Store } from './learn.js';
+import { groupBy } from './cluster.js';
 
 /**
  * Registry of derivation handlers. Each handler inspects reflection results
@@ -36,7 +45,12 @@ function derivePlaybookCandidates(input: DerivationInput): DerivedOutput[] {
       .filter((i) => i < reflectionResult.newFacts.length)
       .map((i) => reflectionResult.newFacts[i]);
 
-    const sourceIds = collectSourceIds(relatedFacts, reflectionResult.sourceMemoryIds);
+    const seenIn = activeKnowledge
+      .filter(
+        ({ fact_subject: of }) => pattern.name === `recurring_${of?.toLowerCase() ?? 'unknown'}`,
+      )
+      .map((fact) => fact.id);
+    const sourceIds = seenIn.length > 0 ? seenIn : collectSourceIds(relatedFacts, reflectionResult);
 
     outputs.push({
       type: 'playbook_candidate',
@@ -52,9 +66,7 @@ function derivePlaybookCandidates(input: DerivationInput): DerivedOutput[] {
     (km) => km.knowledge_class === 'procedure' && km.knowledge_state === 'trusted',
   );
   if (procedures.length >= 3) {
-    // Group by subject
-    const bySubject = groupBySubject(procedures);
-    for (const [subject, items] of bySubject) {
+    for (const [subject, items] of bySubject(procedures)) {
       if (items.length < 3) continue;
       outputs.push({
         type: 'playbook_candidate',
@@ -81,9 +93,7 @@ function deriveCodingRules(input: DerivationInput): DerivedOutput[] {
       km.evidence_count >= 2,
   );
 
-  // Group related constraints by subject
-  const bySubject = groupBySubject(constraints);
-  for (const [subject, items] of bySubject) {
+  for (const [subject, items] of bySubject(constraints)) {
     if (items.length < 2) continue;
     outputs.push({
       type: 'coding_rule',
@@ -110,41 +120,30 @@ function deriveCodingRules(input: DerivationInput): DerivedOutput[] {
   return outputs;
 }
 
-function deriveAntiPatterns(input: DerivationInput): DerivedOutput[] {
-  const outputs: DerivedOutput[] = [];
-  const { activeKnowledge } = input;
-
-  // Negated constraints and disputed facts suggest anti-patterns
+function deriveAntiPatterns({ activeKnowledge }: DerivationInput): DerivedOutput[] {
   const negatedConstraints = activeKnowledge.filter(
-    (km) => km.is_negated && km.knowledge_class === 'constraint' && km.knowledge_state === 'trusted',
+    (km) =>
+      km.is_negated && km.knowledge_class === 'constraint' && km.knowledge_state === 'trusted',
   );
-
-  for (const km of negatedConstraints) {
-    outputs.push({
-      type: 'anti_pattern',
+  const disputed = activeKnowledge.filter(
+    (km) => km.knowledge_state === 'disputed' && km.contradiction_score > 0.5,
+  );
+  return [
+    ...negatedConstraints.map((km) => ({
+      type: 'anti_pattern' as const,
       content: km.fact,
       confidence: Math.min(0.8, km.trust_score),
       sourceKnowledgeIds: [km.id],
       rationale: `Negated constraint indicates a known anti-pattern to avoid.`,
-    });
-  }
-
-  // Disputed knowledge with high contradiction scores
-  const disputed = activeKnowledge.filter(
-    (km) => km.knowledge_state === 'disputed' && km.contradiction_score > 0.5,
-  );
-
-  for (const km of disputed) {
-    outputs.push({
-      type: 'anti_pattern',
+    })),
+    ...disputed.map((km) => ({
+      type: 'anti_pattern' as const,
       content: `Disputed: ${km.fact}${km.dispute_reason ? ` (${km.dispute_reason})` : ''}`,
       confidence: Math.min(0.7, km.contradiction_score),
       sourceKnowledgeIds: [km.id],
       rationale: `High contradiction score (${km.contradiction_score.toFixed(2)}) indicates a pattern that has caused problems.`,
-    });
-  }
-
-  return outputs;
+    })),
+  ];
 }
 
 function deriveProjectSummaries(input: DerivationInput): DerivedOutput[] {
@@ -159,26 +158,20 @@ function deriveProjectSummaries(input: DerivationInput): DerivedOutput[] {
   if (trustedFacts.length < 3) return outputs;
 
   // Group by knowledge class for a structured summary
-  const byClass = new Map<string, KnowledgeMemory[]>();
-  for (const km of trustedFacts) {
-    const list = byClass.get(km.knowledge_class) ?? [];
-    list.push(km);
-    byClass.set(km.knowledge_class, list);
-  }
+  const byClass = groupBy(trustedFacts, (km) => [km.knowledge_class]);
 
-  const summaryParts: string[] = [];
-  for (const [cls, items] of [...byClass.entries()].sort()) {
-    const topItems = items
-      .sort((a, b) => b.trust_score - a.trust_score)
-      .slice(0, 5);
-    summaryParts.push(`${cls}:\n${topItems.map((km) => `  - ${km.fact}`).join('\n')}`);
-  }
+  const shown = [...byClass.entries()].sort().map(([cls, items]) => {
+    const best = [...items].sort((a, b) => b.trust_score - a.trust_score).slice(0, 5);
+    return { cls, best };
+  });
 
   outputs.push({
     type: 'project_summary',
-    content: summaryParts.join('\n'),
+    content: shown
+      .map(({ cls, best }) => `${cls}:\n${best.map((km) => `  - ${km.fact}`).join('\n')}`)
+      .join('\n'),
     confidence: Math.min(0.85, 0.5 + trustedFacts.length * 0.02),
-    sourceKnowledgeIds: trustedFacts.slice(0, 20).map((km) => km.id),
+    sourceKnowledgeIds: shown.flatMap(({ best }) => best.map((km) => km.id)),
     rationale: `Summary derived from ${trustedFacts.length} trusted facts across ${byClass.size} knowledge classes.`,
   });
 
@@ -226,6 +219,14 @@ export interface MaterializeOptions {
   scope: MemoryScope;
 }
 
+/** The same on an asynchronous store, such as Postgres. @experimental */
+export interface AsyncMaterializeOptions {
+  asyncAdapter: AsyncStorageAdapter;
+  scope: MemoryScope;
+}
+
+type Wanted = Pick<DeriveOptions, 'outputTypes' | 'maxOutputs'>;
+
 /**
  * Produce typed draft outputs from reflection results and active knowledge.
  *
@@ -236,15 +237,28 @@ export interface MaterializeOptions {
  *
  * When `materialize` is provided, outputs are inserted into the storage
  * adapter as candidate-state knowledge facts, entering the trust pipeline
- * for downstream confirmation or rejection.
+ * for downstream confirmation or rejection. With an `asyncAdapter` they are
+ * promised, and come once they are stored.
  */
 export function derive(
   reflectionResult: KnowledgeReflectionResult,
   activeKnowledge: KnowledgeMemory[],
-  options?: Pick<DeriveOptions, 'outputTypes' | 'maxOutputs'>,
+  options?: Wanted,
   materialize?: MaterializeOptions,
-): DerivedOutput[] {
-  const outputTypes = options?.outputTypes ?? (['playbook_candidate', 'coding_rule', 'anti_pattern', 'project_summary'] as DerivedOutputType[]);
+): DerivedOutput[];
+export function derive(
+  reflectionResult: KnowledgeReflectionResult,
+  activeKnowledge: KnowledgeMemory[],
+  options: Wanted | undefined,
+  materialize: AsyncMaterializeOptions,
+): Promise<DerivedOutput[]>;
+export function derive(
+  reflectionResult: KnowledgeReflectionResult,
+  activeKnowledge: KnowledgeMemory[],
+  options?: Wanted,
+  materialize?: MaterializeOptions | AsyncMaterializeOptions,
+): DerivedOutput[] | Promise<DerivedOutput[]> {
+  const outputTypes = options?.outputTypes ?? (Object.keys(builtInHandlers) as DerivedOutputType[]);
   const maxOutputs = options?.maxOutputs ?? 20;
   if (!Number.isFinite(maxOutputs) || maxOutputs <= 0) {
     throw new ValidationError("Memory validation: 'maxOutputs' must be a positive finite number");
@@ -264,71 +278,73 @@ export function derive(
   allOutputs.sort((a, b) => b.confidence - a.confidence);
   const results = deduplicateOutputs(allOutputs).slice(0, maxOutputs);
 
-  // Materialize into trust pipeline as candidates when adapter is provided.
-  // Derivation type and source provenance are preserved via fact_subject
-  // (derivation type) and source_turn_ids (source knowledge IDs) so the
-  // candidate remains identifiable after insertion.
-  if (materialize) {
-    for (const output of results) {
-      materialize.adapter.insertKnowledgeMemory({
-        ...materialize.scope,
-        fact: output.content,
-        fact_type: 'entity',
-        knowledge_class: 'project_fact',
-        knowledge_state: 'candidate',
-        source: 'manual',
-        confidence: output.confidence >= 0.7 ? 'high' : 'medium',
-        confidence_score: output.confidence,
-        trust_score: 0,
-        rationale: output.rationale,
-        fact_subject: `derived:${output.type}`,
-        source_turn_ids: output.sourceKnowledgeIds,
-        tags: [`derived:${output.type}`],
-      });
-    }
+  if (!materialize) return results;
+  const { scope } = materialize;
+  const storing = (store: Store) => storeOutputs(store, scope, results);
+  if ('asyncAdapter' in materialize) {
+    return learning(materialize.asyncAdapter, scope, storing).then(() => results);
   }
-
+  learningNow(materialize.adapter, scope, storing);
   return results;
+}
+
+/** So many facts at most are named as what one conclusion rests on. */
+const MOST_PREMISES = 1000;
+
+/**
+ * Stores conclusions as candidates that stand as long as every fact they were drawn from does.
+ * What one names that is not there, or may not be read, leaves it a guess of a model.
+ */
+function* storeOutputs(store: Store, scope: MemoryScope, outputs: DerivedOutput[]): Calls<void> {
+  const tooMany = outputs.find((output) => output.sourceKnowledgeIds.length > MOST_PREMISES);
+  if (tooMany) {
+    throw new ValidationError(
+      `Memory validation: a conclusion may rest on ${MOST_PREMISES} facts at most, ` +
+        `and this '${tooMany.type}' names ${tooMany.sourceKnowledgeIds.length}`,
+    );
+  }
+  for (const output of outputs) {
+    const about = `derived:${output.type}`;
+    const claim: NewKnowledgeMemory = {
+      ...scope,
+      fact: storableText(output.content),
+      fact_type: 'entity',
+      knowledge_class: 'project_fact',
+      knowledge_state: 'candidate',
+      source: 'manual',
+      confidence: output.confidence >= 0.7 ? 'high' : 'medium',
+      confidence_score: output.confidence,
+      rationale: output.rationale,
+      fact_subject: about,
+      source_turn_ids: output.sourceKnowledgeIds,
+      tags: [about],
+    };
+    const premises: number[] = [];
+    const named = new Set(output.sourceKnowledgeIds);
+    for (const id of named) {
+      const row = yield* call(store.getKnowledgeMemoryById(id));
+      if (row && isBaseVisible(row.visibility_class, row, scope)) premises.push(id);
+    }
+    yield* conclude(store, claim, premises, about, premises.length === named.size);
+  }
 }
 
 // --- Helpers ---
 
-function groupBySubject(knowledge: KnowledgeMemory[]): Map<string, KnowledgeMemory[]> {
-  const groups = new Map<string, KnowledgeMemory[]>();
-  for (const km of knowledge) {
-    const subject = km.fact_subject ?? 'general';
-    const list = groups.get(subject) ?? [];
-    list.push(km);
-    groups.set(subject, list);
-  }
-  return groups;
-}
+const bySubject = (knowledge: KnowledgeMemory[]): Map<string, KnowledgeMemory[]> =>
+  groupBy(knowledge, (km) => [km.fact_subject ?? 'general']);
 
-function collectSourceIds(facts: ReflectionFact[], fallbackIds: number[]): number[] {
-  const ids = new Set<number>();
-  for (const fact of facts) {
-    for (const id of fact.sourceMemoryIds) {
-      ids.add(id);
-    }
-  }
-  if (ids.size === 0) {
-    for (const id of fallbackIds.slice(0, 10)) {
-      ids.add(id);
-    }
-  }
-  return [...ids];
+/** What is not known to come from some of the facts was made from all that were read. */
+function collectSourceIds(
+  facts: ReflectionFact[],
+  { sourceMemoryIds }: KnowledgeReflectionResult,
+): number[] {
+  const ids = new Set(facts.flatMap((fact) => fact.sourceMemoryIds));
+  return ids.size > 0 ? [...ids] : sourceMemoryIds;
 }
 
 function deduplicateOutputs(outputs: DerivedOutput[]): DerivedOutput[] {
-  const seen = new Set<string>();
-  const deduped: DerivedOutput[] = [];
-
-  for (const output of outputs) {
-    const key = `${output.type}\u0000${output.content.trim().toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(output);
-  }
-
-  return deduped;
+  const keyOf = ({ type, content }: DerivedOutput) =>
+    `${type}\u0000${content.trim().toLowerCase()}`;
+  return [...groupBy(outputs, (output) => [keyOf(output)]).values()].map(([first]) => first);
 }

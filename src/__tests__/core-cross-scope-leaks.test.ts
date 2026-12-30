@@ -5,17 +5,14 @@ import {
   createInMemoryAdapterWithEmbeddings,
 } from '../adapters/memory/index.js';
 import { createMemoryManager } from '../core/manager.js';
-import {
-  createTemporalReplayAdapter,
-  type ReplayedTemporalState,
-} from '../core/temporal.js';
+import { storeOfPast, type PastState } from '../core/temporal.js';
 import { makeScope } from './test-helpers.js';
 import type { KnowledgeMemory } from '../contracts/types.js';
 import type { MemoryScope } from '../contracts/identity.js';
 
 function emptyReplayState(
   knowledge: KnowledgeMemory[],
-): ReplayedTemporalState {
+): PastState {
   return {
     turns: [],
     workingMemory: [],
@@ -25,8 +22,6 @@ function emptyReplayState(
     handoffs: [],
     associations: [],
     playbooks: [],
-    sessionStates: [],
-    watermarkEventId: null,
   };
 }
 
@@ -129,7 +124,7 @@ describe('CoreLeaks F4 cross-scope visibility gates', () => {
 
     it('excludes a private fact from a different scope on every cross-scope read path', async () => {
       const { privateFact, workspaceFact } = seedReplay();
-      const replay = createTemporalReplayAdapter(
+      const replay = storeOfPast(
         emptyReplayState([privateFact, workspaceFact]),
         1_000,
       );
@@ -140,9 +135,6 @@ describe('CoreLeaks F4 cross-scope visibility gates', () => {
       expect(activeIds).toContain(workspaceFact.id);
       expect(activeIds).not.toContain(privateFact.id);
 
-      const sinceIds = (await replay.getKnowledgeSince(scopeB, 'workspace', 0)).map((k) => k.id);
-      expect(sinceIds).not.toContain(privateFact.id);
-
       const searchIds = (
         await replay.searchKnowledgeCrossScope(scopeB, 'workspace', 'gamma delta')
       ).map((r) => r.item.id);
@@ -152,7 +144,7 @@ describe('CoreLeaks F4 cross-scope visibility gates', () => {
 
     it('replay search rank stays within the (0,1] SearchResult contract', async () => {
       const { workspaceFact } = seedReplay();
-      const replay = createTemporalReplayAdapter(emptyReplayState([workspaceFact]), 1_000);
+      const replay = storeOfPast(emptyReplayState([workspaceFact]), 1_000);
 
       // Multi-term full-coverage query: the pre-fix local scoreText added a 0.25
       // phrase bonus ON TOP of coverage 1.0, reaching 1.25 and breaking the

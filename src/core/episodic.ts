@@ -1,3 +1,4 @@
+import { boundedLimit, limitFor } from '../adapters/shared/input.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type {
@@ -18,6 +19,9 @@ import {
   REFLECT_SYNTHESIS_SYSTEM_PROMPT,
   formatTurnsForSummarization,
 } from '../summarizers/prompts.js';
+import { jsonIn } from './answers.js';
+import { mergeTurnsById } from './manager-support.js';
+import { readable } from './readable.js';
 import { emitMemoryEvent, type TelemetryOptions } from './telemetry.js';
 
 export interface EpisodicDeps {
@@ -39,30 +43,23 @@ interface SessionGroup {
 }
 
 function groupBySession(
-  turns: SearchResult<Turn>[],
+  turns: Turn[],
   workingMemories: WorkingMemory[],
 ): SessionGroup[] {
-  const sessionMap = new Map<string, SessionGroup>();
-
-  for (const { item } of turns) {
-    let group = sessionMap.get(item.session_id);
-    if (!group) {
-      group = { sessionId: item.session_id, turns: [], workingMemories: [] };
-      sessionMap.set(item.session_id, group);
-    }
-    group.turns.push(item);
-  }
-
-  for (const wm of workingMemories) {
-    let group = sessionMap.get(wm.session_id);
-    if (!group) {
-      group = { sessionId: wm.session_id, turns: [], workingMemories: [] };
-      sessionMap.set(wm.session_id, group);
-    }
-    group.workingMemories.push(wm);
-  }
-
-  return Array.from(sessionMap.values());
+  const groups = new Map<string, SessionGroup>();
+  const groupOf = (sessionId: string): SessionGroup => {
+    const group = groups.get(sessionId) ?? {
+      sessionId,
+      turns: [],
+      workingMemories: [],
+    };
+    groups.set(sessionId, group);
+    return group;
+  };
+  for (const turn of turns) groupOf(turn.session_id).turns.push(turn);
+  for (const wm of workingMemories)
+    groupOf(wm.session_id).workingMemories.push(wm);
+  return [...groups.values()];
 }
 
 /**
@@ -73,33 +70,44 @@ function inTimeRange(
   createdAt: number,
   range: { start_at?: number; end_at?: number } | undefined,
 ): boolean {
-  if (!range) return true;
-  if (range.start_at != null && createdAt < range.start_at) return false;
-  if (range.end_at != null && createdAt > range.end_at) return false;
-  return true;
+  return !(
+    createdAt < (range?.start_at ?? -Infinity) ||
+    createdAt > (range?.end_at ?? Infinity)
+  );
 }
 
 function buildSourceRefs(
   turns: Turn[],
   workingMemories: WorkingMemory[],
 ): EpisodeSourceReference[] {
-  const sources: EpisodeSourceReference[] = [];
-  for (const t of turns) {
-    sources.push({
-      type: 'turn',
-      id: t.id,
-      excerpt: t.content.length > 200 ? t.content.slice(0, 200) : t.content,
-    });
-  }
-  for (const wm of workingMemories) {
-    sources.push({
-      type: 'working_memory',
-      id: wm.id,
-      excerpt: wm.summary.length > 200 ? wm.summary.slice(0, 200) : wm.summary,
-    });
-  }
-  return sources;
+  const sourceOf = (
+    type: EpisodeSourceReference['type'],
+    id: number,
+    text: string,
+  ) => ({
+    type,
+    id,
+    excerpt: text.slice(0, 200),
+  });
+  return [
+    ...turns.map(({ id, content }) => sourceOf('turn', id, content)),
+    ...workingMemories.map(({ id, summary }) =>
+      sourceOf('working_memory', id, summary),
+    ),
+  ];
 }
+
+const idsOf = (sources: EpisodeSourceReference[]): string =>
+  `Available source IDs: ${JSON.stringify(sources.map(({ type, id }) => ({ type, id })))}`;
+
+/** The working memory of a prompt, under its heading. */
+export const summarySection = (workingMemories: WorkingMemory[]): string[] =>
+  workingMemories.length > 0
+    ? [
+        '\nWorking memory summaries:',
+        ...workingMemories.map((wm) => `[wm:${wm.id}] ${wm.summary}`),
+      ]
+    : [];
 
 function buildDetailPrompt(detailLevel: EpisodeDetailLevel): string {
   switch (detailLevel) {
@@ -112,117 +120,105 @@ function buildDetailPrompt(detailLevel: EpisodeDetailLevel): string {
   }
 }
 
-function extractJsonPayload(text: string): string {
-  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    return trimmed;
-  }
-  const objectStart = text.indexOf('{');
-  const objectEnd = text.lastIndexOf('}');
-  if (objectStart !== -1 && objectEnd > objectStart) {
-    return text.slice(objectStart, objectEnd + 1);
-  }
-  throw new Error('Episodic recall: response did not contain JSON');
-}
-
-interface SourceValidationResult {
-  sources: EpisodeSourceReference[];
-  /** Number of LLM-supplied refs dropped as unknown/hallucinated/malformed. */
-  rejectedCount: number;
-  /**
-   * True when the LLM supplied an array but zero entries matched advertised
-   * sources, so we fell back to server-derived sources. Signals stronger
-   * drift than partial rejection.
-   */
-  fellBackToServerSources: boolean;
-}
-
 /**
- * Validate LLM-supplied source references against the set of sources
- * actually provided to the model. Returns only the matching entries;
- * unknown/hallucinated refs are dropped. If the validated set is empty,
- * returns the server-derived sources so callers always see a grounded list.
+ * The sources that a model names, of those that it was given; all that it was given if it names
+ * none of them. What it names beside them is reported, so that operators can watch it drift. The
+ * excerpts are ours, not the model's.
  */
-function validateLlmSources(
-  rawSources: unknown,
-  advertised: EpisodeSourceReference[],
-): SourceValidationResult {
-  if (!Array.isArray(rawSources)) {
-    return { sources: advertised, rejectedCount: 0, fellBackToServerSources: false };
-  }
-
-  const allowed = new Map<string, EpisodeSourceReference>();
-  for (const s of advertised) {
-    allowed.set(`${s.type}:${s.id}`, s);
-  }
-
-  const validated: EpisodeSourceReference[] = [];
-  const seen = new Set<string>();
-  let rejectedCount = 0;
-  for (const candidate of rawSources) {
-    if (!candidate || typeof candidate !== 'object') { rejectedCount++; continue; }
-    const c = candidate as { type?: unknown; id?: unknown; excerpt?: unknown };
-    const type =
-      c.type === 'working_memory' ? 'working_memory' : c.type === 'knowledge' ? 'knowledge' : c.type === 'turn' ? 'turn' : null;
-    if (!type) { rejectedCount++; continue; }
-    if (typeof c.id !== 'number' || !Number.isInteger(c.id) || Number.isNaN(c.id)) { rejectedCount++; continue; }
-    const key = `${type}:${c.id}`;
-    if (!allowed.has(key)) { rejectedCount++; continue; }
-    if (seen.has(key)) { rejectedCount++; continue; }
-    seen.add(key);
-    // Prefer the server-side excerpt (ground truth) over the model's.
-    const grounded = allowed.get(key)!;
-    validated.push({
-      type: grounded.type,
-      id: grounded.id,
-      excerpt: grounded.excerpt,
-    });
-  }
-
-  if (validated.length === 0) {
-    return { sources: advertised, rejectedCount, fellBackToServerSources: true };
-  }
-  return { sources: validated, rejectedCount, fellBackToServerSources: false };
-}
-
-/**
- * Emit an observability signal when LLM source validation rejected any refs.
- * Operators can use this to correlate source hallucination rates across
- * models and alert on sudden regressions.
- */
-function emitSourceValidationEvent(
+function groundedSources(
   deps: EpisodicDeps,
   stage: 'recap' | 'reflect',
-  result: SourceValidationResult,
-  advertisedCount: number,
-): void {
-  if (result.rejectedCount === 0 && !result.fellBackToServerSources) return;
-  emitMemoryEvent('manager', deps.scope, deps.telemetry, 0, {
-    action: 'episodic_source_validation',
-    stage,
-    rejectedCount: result.rejectedCount,
-    advertisedCount,
-    fellBackToServerSources: result.fellBackToServerSources,
-  });
+  named: unknown,
+  given: EpisodeSourceReference[],
+): EpisodeSourceReference[] {
+  if (!Array.isArray(named)) return given;
+  const byKey = new Map(
+    given.map((source) => [`${source.type}:${source.id}`, source]),
+  );
+  const kept = new Set<EpisodeSourceReference>();
+  for (const candidate of named) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const { type, id } = candidate as { type?: unknown; id?: unknown };
+    if (type !== 'turn' && type !== 'knowledge' && type !== 'working_memory')
+      continue;
+    if (!Number.isInteger(id)) continue;
+    const source = byKey.get(`${type}:${id}`);
+    if (source) kept.add(source);
+  }
+  const rejectedCount = named.length - kept.size;
+  if (rejectedCount > 0 || kept.size === 0) {
+    emitMemoryEvent('manager', deps.scope, deps.telemetry, 0, {
+      action: 'episodic_source_validation',
+      stage,
+      rejectedCount,
+      advertisedCount: given.length,
+      fellBackToServerSources: kept.size === 0,
+    });
+  }
+  return kept.size > 0 ? [...kept] : given;
 }
+
+const textsIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map(String) : [];
 
 function parseRecap(
   deps: EpisodicDeps,
   text: string,
   sources: EpisodeSourceReference[],
 ): EpisodeRecap {
-  const raw = JSON.parse(extractJsonPayload(text));
-  const validation = validateLlmSources(raw.sources, sources);
-  emitSourceValidationEvent(deps, 'recap', validation, sources.length);
+  const raw = jsonIn(text, 'Episodic recall');
+  const grounded = groundedSources(deps, 'recap', raw.sources, sources);
   return {
     objective: String(raw.objective ?? ''),
-    actions: Array.isArray(raw.actions) ? raw.actions.map(String) : [],
-    outcomes: Array.isArray(raw.outcomes) ? raw.outcomes.map(String) : [],
-    artifacts: Array.isArray(raw.artifacts) ? raw.artifacts.map(String) : [],
-    unresolvedItems: Array.isArray(raw.unresolvedItems) ? raw.unresolvedItems.map(String) : [],
-    sourceType: raw.sourceType === 'declarative' ? 'declarative' : raw.sourceType === 'mixed' ? 'mixed' : 'episodic',
-    sources: validation.sources,
+    actions: textsIn(raw.actions),
+    outcomes: textsIn(raw.outcomes),
+    artifacts: textsIn(raw.artifacts),
+    unresolvedItems: textsIn(raw.unresolvedItems),
+    sourceType:
+      raw.sourceType === 'declarative' || raw.sourceType === 'mixed'
+        ? raw.sourceType
+        : 'episodic',
+    sources: grounded,
   };
+}
+
+/**
+ * The turns with words of the query, and the summaries of their sessions, along with the summaries
+ * that contain the query themselves. Text search knows no time, so the window is applied to what it finds.
+ */
+async function matching(
+  adapter: AsyncStorageAdapter,
+  scope: MemoryScope,
+  {
+    query,
+    limit = 10,
+    timeRange,
+  }: Pick<EpisodeSearchOptions, 'query' | 'limit' | 'timeRange'>,
+): Promise<{ turnHits: SearchResult<Turn>[]; wmList: WorkingMemory[] }> {
+  const hits = await adapter.searchTurns(scope, query, {
+    limit: limitFor(boundedLimit(limit) * 5),
+  });
+  const turnHits = hits.filter(({ item }) =>
+    inTimeRange(item.created_at, timeRange),
+  );
+  const sessions = [...new Set(turnHits.map(({ item }) => item.session_id))];
+  const ofTurns = await Promise.all(
+    sessions.map((session) =>
+      adapter.getWorkingMemoryBySession(session, scope),
+    ),
+  );
+  const others = timeRange
+    ? await adapter.getWorkingMemoryByTimeRange(scope, timeRange)
+    : await adapter.getActiveWorkingMemory(scope);
+  const found = others.filter(
+    ({ session_id: session, summary }) =>
+      !sessions.includes(session) &&
+      summary.toLowerCase().includes(query.toLowerCase()),
+  );
+  const wmList = [...ofTurns.flat(), ...found].filter((wm) =>
+    inTimeRange(wm.created_at, timeRange),
+  );
+  return { turnHits, wmList };
 }
 
 export async function searchEpisodes(
@@ -233,66 +229,36 @@ export async function searchEpisodes(
   const detailLevel = options.detailLevel ?? 'overview';
   const limit = options.limit ?? 10;
 
-  // Search turns by query, then filter by the requested time window if any.
-  // The underlying adapter FTS API has no time bound, so the filter is
-  // applied post-query. The query is the primary relevance signal; the time
-  // window only narrows the result set it applies to.
-  const rawTurnHits = await adapter.searchTurns(scope, options.query, { limit: limit * 5 });
-  const turnHits = options.timeRange
-    ? rawTurnHits.filter((h) => inTimeRange(h.item.created_at, options.timeRange))
-    : rawTurnHits;
-
-  // Gather working memory — scope to sessions with query-matching turn hits.
-  const hitSessionIds = new Set(turnHits.map((h) => h.item.session_id));
-  const wmPromises = Array.from(hitSessionIds).map(
-    (sid) => adapter.getWorkingMemoryBySession(sid, scope),
+  const { turnHits, wmList } = await matching(
+    readable(adapter),
+    scope,
+    options,
   );
-  let wmList: WorkingMemory[] = (await Promise.all(wmPromises)).flat();
-
-  // Additionally pull compacted sessions whose working-memory SUMMARY matches
-  // the query. When a timeRange is set, restrict the candidate pool to the
-  // window via getWorkingMemoryByTimeRange; otherwise scan active WM. In both
-  // paths we still require a query match so unrelated sessions in the window
-  // do not leak through.
-  const queryLower = options.query.toLowerCase();
-  const candidateWm = options.timeRange
-    ? await adapter.getWorkingMemoryByTimeRange(scope, options.timeRange)
-    : await adapter.getActiveWorkingMemory(scope);
-  for (const wm of candidateWm) {
-    if (!hitSessionIds.has(wm.session_id) && wm.summary.toLowerCase().includes(queryLower)) {
-      hitSessionIds.add(wm.session_id);
-      wmList.push(wm);
-    }
-  }
-
-  // Ensure every WM we hand to the summarizer is within the window when set.
-  if (options.timeRange) {
-    wmList = wmList.filter((wm) => inTimeRange(wm.created_at, options.timeRange));
-  }
-
-  const groups = groupBySession(turnHits, wmList);
+  const groups = groupBySession(
+    turnHits.map(({ item }) => item),
+    wmList,
+  );
   const summaries: EpisodeSummary[] = [];
 
   for (const group of groups.slice(0, limit)) {
-    // Partially compacted sessions have both archived and active turns;
-    // summarizing from only one drops earlier context. Always merge both
-    // sets (deduped by turn id) so recaps cover the full session history.
-    let turns = group.turns;
-    if (group.workingMemories.length > 0) {
-      const minStart = Math.min(...group.workingMemories.map((wm) => wm.turn_id_start));
-      const maxEnd = Math.max(...group.workingMemories.map((wm) => wm.turn_id_end));
-      const archived = await adapter.getArchivedTurnRange(group.sessionId, minStart, maxEnd, scope);
-      if (archived.length > 0) {
-        const byId = new Map<number, Turn>();
-        for (const t of archived) byId.set(t.id, t);
-        for (const t of turns) byId.set(t.id, t);
-        turns = Array.from(byId.values()).sort((a, b) => a.id - b.id);
-      }
+    const { workingMemories } = group;
+    let { turns } = group;
+    if (workingMemories.length > 0) {
+      const start = Math.min(...workingMemories.map((wm) => wm.turn_id_start));
+      const end = Math.max(...workingMemories.map((wm) => wm.turn_id_end));
+      const archived = await readable(adapter).getArchivedTurnRange(
+        group.sessionId,
+        start,
+        end,
+        scope,
+      );
+      // What was compacted is part of the session too.
+      turns = mergeTurnsById(archived, turns);
     }
 
     const summary = await summarizeEpisode(deps, {
       turns,
-      workingMemories: group.workingMemories,
+      workingMemories,
       sessionId: group.sessionId,
       detailLevel,
       client,
@@ -318,18 +284,15 @@ export async function summarizeEpisode(
   const { turns, workingMemories, sessionId, detailLevel, client } = input;
   const sources = buildSourceRefs(turns, workingMemories);
 
-  const wmContext = workingMemories.length > 0
-    ? '\n\nWorking memory summaries:\n' + workingMemories.map((wm) => `[wm:${wm.id}] ${wm.summary}`).join('\n')
-    : '';
-
   const userPrompt = [
     buildDetailPrompt(detailLevel),
     '',
     'Conversation turns:',
     formatTurnsForSummarization(turns),
-    wmContext,
     '',
-    `Available source IDs: ${JSON.stringify(sources.map((s) => ({ type: s.type, id: s.id })))}`,
+    ...summarySection(workingMemories),
+    '',
+    idsOf(sources),
   ].join('\n');
 
   const responseText = await client.generate({
@@ -339,17 +302,15 @@ export async function summarizeEpisode(
     expectedFormat: 'object',
   });
 
-  const recap = parseRecap(deps, responseText, sources);
-
   const turnIds = turns.map((t) => t.id);
-  const start = turnIds.length > 0 ? Math.min(...turnIds) : 0;
-  const end = turnIds.length > 0 ? Math.max(...turnIds) : 0;
-
   return {
     sessionId,
-    recap,
+    recap: parseRecap(deps, responseText, sources),
     detailLevel,
-    turnRange: { start, end },
+    turnRange: {
+      start: turnIds.length > 0 ? Math.min(...turnIds) : 0,
+      end: turnIds.length > 0 ? Math.max(...turnIds) : 0,
+    },
     createdAt: Math.floor(Date.now() / 1000),
   };
 }
@@ -362,98 +323,54 @@ export async function reflect(
   const detailLevel = options.detailLevel ?? 'overview';
   const limit = options.limit ?? 10;
   const includeEpisodic = options.includeEpisodic !== false;
-  const includeDeclarative = options.includeDeclarative !== false;
 
-  const allSources: EpisodeSourceReference[] = [];
-  const contextParts: string[] = [];
-  let hasEpisodic = false;
-  let hasDeclarative = false;
+  const { turnHits, wmList } = includeEpisodic
+    ? await matching(readable(adapter), scope, options)
+    : { turnHits: [], wmList: [] };
+  const turns = turnHits.map((h) => h.item);
+  const hits =
+    options.includeDeclarative !== false
+      ? await adapter.searchKnowledge(scope, options.query, { limit })
+      : [];
+  const facts = hits.map((hit) => hit.item);
 
-  if (includeEpisodic) {
-    const rawTurnHits = await adapter.searchTurns(scope, options.query, { limit: limit * 5 });
-    const turnHits = options.timeRange
-      ? rawTurnHits.filter((h) => inTimeRange(h.item.created_at, options.timeRange))
-      : rawTurnHits;
-
-    // Start WM set scoped to sessions with query-matching turn hits.
-    const hitSessionIds = new Set(turnHits.map((h) => h.item.session_id));
-    const wmPromises = Array.from(hitSessionIds).map(
-      (sid) => adapter.getWorkingMemoryBySession(sid, scope),
-    );
-    let wmList: WorkingMemory[] = (await Promise.all(wmPromises)).flat();
-
-    // Also pull compacted sessions whose WM SUMMARY matches the query.
-    // When a timeRange is set, restrict the candidate pool to the window;
-    // otherwise scan active WM. In both paths we still require a query
-    // match so unrelated sessions do not leak into the reflection.
-    const queryLower = options.query.toLowerCase();
-    const candidateWm = options.timeRange
-      ? await adapter.getWorkingMemoryByTimeRange(scope, options.timeRange)
-      : await adapter.getActiveWorkingMemory(scope);
-    for (const wm of candidateWm) {
-      if (!hitSessionIds.has(wm.session_id) && wm.summary.toLowerCase().includes(queryLower)) {
-        hitSessionIds.add(wm.session_id);
-        wmList.push(wm);
-      }
-    }
-
-    // Keep only WM inside the window when time-bounded.
-    if (options.timeRange) {
-      wmList = wmList.filter((wm) => inTimeRange(wm.created_at, options.timeRange));
-    }
-
-    if (turnHits.length > 0 || wmList.length > 0) {
-      hasEpisodic = true;
-      const turns = turnHits.map((h) => h.item);
-      allSources.push(...buildSourceRefs(turns, wmList));
-
-      if (turns.length > 0) {
-        contextParts.push('Episodic memory (conversation turns):');
-        contextParts.push(formatTurnsForSummarization(turns));
-      }
-
-      if (wmList.length > 0) {
-        contextParts.push('\nWorking memory summaries:');
-        for (const wm of wmList) {
-          contextParts.push(`[wm:${wm.id}] ${wm.summary}`);
-        }
-      }
-    }
-  }
-
-  if (includeDeclarative) {
-    const knowledgeHits = await adapter.searchKnowledge(scope, options.query, { limit });
-    if (knowledgeHits.length > 0) {
-      hasDeclarative = true;
-      contextParts.push('\nDeclarative memory (trusted knowledge):');
-      for (const hit of knowledgeHits) {
-        const k = hit.item;
-        allSources.push({ type: 'knowledge', id: k.id, excerpt: k.fact });
-        contextParts.push(`[knowledge:${k.id}] (${k.knowledge_state}, trust=${k.trust_score}) ${k.fact}`);
-      }
-    }
-  }
-
-  let sourceType: 'episodic' | 'declarative' | 'mixed';
-  if (hasEpisodic && hasDeclarative) {
-    sourceType = 'mixed';
-  } else if (hasDeclarative) {
-    sourceType = 'declarative';
-  } else {
-    sourceType = 'episodic';
-  }
+  const allSources: EpisodeSourceReference[] = [
+    ...buildSourceRefs(turns, wmList),
+    ...facts.map(({ id, fact }) => ({
+      type: 'knowledge' as const,
+      id,
+      excerpt: fact,
+    })),
+  ];
+  const contextParts = [
+    ...(turns.length > 0
+      ? [
+          'Episodic memory (conversation turns):',
+          formatTurnsForSummarization(turns),
+        ]
+      : []),
+    ...summarySection(wmList),
+    ...(facts.length > 0
+      ? [
+          '\nDeclarative memory (trusted knowledge):',
+          ...facts.map(
+            (k) =>
+              `[knowledge:${k.id}] (${k.knowledge_state}, trust=${k.trust_score}) ${k.fact}`,
+          ),
+        ]
+      : []),
+  ];
+  const hasEpisodic = turns.length > 0 || wmList.length > 0;
 
   // Gather episode summaries for context
-  const episodes: EpisodeSummary[] = [];
-  if (includeEpisodic) {
-    const episodeSummaries = await searchEpisodes(deps, {
-      query: options.query,
-      detailLevel,
-      limit: Math.min(limit, 5),
-      timeRange: options.timeRange,
-    });
-    episodes.push(...episodeSummaries);
-  }
+  const episodes = includeEpisodic
+    ? await searchEpisodes(deps, {
+        query: options.query,
+        detailLevel,
+        limit: Math.min(limit, 5),
+        timeRange: options.timeRange,
+      })
+    : [];
 
   const userPrompt = [
     `Query: ${options.query}`,
@@ -461,7 +378,7 @@ export async function reflect(
     '',
     ...contextParts,
     '',
-    `Available source IDs: ${JSON.stringify(allSources.map((s) => ({ type: s.type, id: s.id })))}`,
+    idsOf(allSources),
   ].join('\n');
 
   const responseText = await client.generate({
@@ -471,14 +388,13 @@ export async function reflect(
     expectedFormat: 'object',
   });
 
-  const raw = JSON.parse(extractJsonPayload(responseText));
-  const validation = validateLlmSources(raw.sources, allSources);
-  emitSourceValidationEvent(deps, 'reflect', validation, allSources.length);
-
+  const raw = jsonIn(responseText, 'Episodic recall');
+  const grounded = groundedSources(deps, 'reflect', raw.sources, allSources);
   return {
     synthesis: String(raw.synthesis ?? ''),
-    sourceType,
-    sources: validation.sources,
+    sourceType:
+      facts.length === 0 ? 'episodic' : hasEpisodic ? 'mixed' : 'declarative',
+    sources: grounded,
     episodes,
     detailLevel,
   };

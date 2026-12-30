@@ -4,20 +4,9 @@
  * N compactions of the SAME seeded scope/session run concurrently, each through
  * its own connection with the SAME turn snapshot and `retainedTurnCount = 0`.
  *
- * HONEST outcome (verified against the adapter source, not assumed):
- *   - `commitCompaction` runs the whole compaction as ONE transaction
- *     (`runAtomicStorage` → `adapter.transaction`), but there is NO advisory
- *     lock and `archiveTurn`'s UPDATE has NO turn-status guard, so the system
- *     does NOT serialize the compaction LOGIC and does NOT dedup.
- *   - The only ordering comes incidentally from the `projection_watermarks` row
- *     lock every event write takes: it makes the transactions execute one at a
- *     time and, because a waiter holds only its own fresh rows, guarantees NO
- *     deadlock. It does NOT turn later calls into no-ops.
- *
- * So we assert the guarantees that actually hold — no lost turns, internal
- * consistency of each compaction's rows, all calls succeed — and we assert the
- * (honest) duplicate coverage rather than inventing a "compacted once" claim.
- * See the report for the reviewer note on this de-facto serialization.
+ * The `memory_head` row of the tenant, which every write locks first, makes the transactions run
+ * one at a time without a deadlock. Each looks again at its turns: the first archives them, and the
+ * others find them archived and answer with the compaction that did it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -121,45 +110,40 @@ describeConcurrency('Concurrency — parallel compaction on one scope', () => {
     );
     expect(danglingCompactionRefs).toBe(0);
 
-    // Honest invariant: the system does NOT dedup — one logical compaction
-    // became N. Each committed compaction produced exactly one working_memory
-    // and one compaction_log row, and every compaction_log covers the full
-    // seeded range.
+    // One summary and one log for the turns, whoever came first.
     const workingMemoryRows = await countRows(
       env.controlPool,
       `SELECT COUNT(*)::int AS n FROM working_memory WHERE session_id = $1`,
       [SESSION_ID],
     );
-    expect(workingMemoryRows).toBe(N);
+    expect(workingMemoryRows).toBe(1);
     const compactionLogRows = await countRows(
       env.controlPool,
       `SELECT COUNT(*)::int AS n FROM compaction_log WHERE session_id = $1`,
       [SESSION_ID],
     );
-    expect(compactionLogRows).toBe(N);
+    expect(compactionLogRows).toBe(1);
     const fullCoverageLogs = await countRows(
       env.controlPool,
       `SELECT COUNT(*)::int AS n FROM compaction_log WHERE session_id = $1 AND turns_compacted = $2`,
       [SESSION_ID, TURN_COUNT],
     );
-    expect(fullCoverageLogs).toBe(N);
+    expect(fullCoverageLogs).toBe(1);
 
-    // Event log is internally consistent: one working_memory.created per
-    // compaction, and one turn.archived per (turn × compaction) — the honest
-    // over-archival that follows from no dedup.
+    // The event log agrees: one working_memory.created, and one turn.archived per turn.
     const wmEvents = await countRows(
       env.controlPool,
       `SELECT COUNT(*)::int AS n FROM memory_event_log
        WHERE session_id = $1 AND event_type = 'working_memory.created'`,
       [SESSION_ID],
     );
-    expect(wmEvents).toBe(N);
+    expect(wmEvents).toBe(1);
     const archivedEvents = await countRows(
       env.controlPool,
       `SELECT COUNT(*)::int AS n FROM memory_event_log
        WHERE session_id = $1 AND event_type = 'turn.archived'`,
       [SESSION_ID],
     );
-    expect(archivedEvents).toBe(N * TURN_COUNT);
+    expect(archivedEvents).toBe(TURN_COUNT);
   });
 });

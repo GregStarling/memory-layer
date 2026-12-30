@@ -57,7 +57,7 @@ describe('knowledge growth', () => {
     expect(created.length).toBeGreaterThan(0);
     expect(created.some((fact) => fact.fact_type === 'preference')).toBe(true);
     expect(created.every((fact) => fact.source_turn_ids.length > 0)).toBe(true);
-    expect(created.some((fact) => fact.verification_status === 'corroborated')).toBe(true);
+    expect(created.every((fact) => fact.verification_status === 'unverified')).toBe(true);
     expect(adapter.getRecentKnowledgeMemoryAudits(scope)).not.toHaveLength(0);
   });
 
@@ -97,6 +97,7 @@ describe('knowledge growth', () => {
       fact_type: 'preference',
       source: 'manual',
       confidence: 'high',
+      created_at: 1_700_000_000,
     });
     const wm = adapter.insertWorkingMemory({
       ...scope,

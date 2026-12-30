@@ -1,9 +1,5 @@
-import { normalizeScope } from '../../contracts/identity.js';
-import {
-  ProviderUnavailableError,
-  ResourceNotFoundError,
-  ScopeMismatchError,
-} from '../../contracts/errors.js';
+import { matchesScope, type MemoryScope } from '../../contracts/identity.js';
+import { ProviderUnavailableError } from '../../contracts/errors.js';
 import type {
   NewPlaybook,
   Playbook,
@@ -13,43 +9,33 @@ import type {
 } from '../../contracts/types.js';
 import {
   createPlaybookFromTask,
-  findRelevantPlaybooks,
+  redactContent,
+  requireOwn,
   revisePlaybook,
   type CreatePlaybookFromTaskInput,
 } from '../playbook.js';
-import type { CapabilityContext } from './context.js';
+import { readable } from '../readable.js';
+import { workRedactor, type CapabilityContext } from './context.js';
 
 /**
  * Playbooks namespace (Phase 6.2): reusable procedure documents — CRUD,
  * task-synthesis, revision history, and relevance search.
  */
 export interface PlaybooksCapability {
-  createPlaybook(
-    input: Omit<NewPlaybook, 'tenant_id' | 'system_id' | 'scope_id' | 'workspace_id' | 'collaboration_id'>,
-  ): Promise<Playbook>;
+  createPlaybook(input: Omit<NewPlaybook, keyof MemoryScope>): Promise<Playbook>;
   createPlaybookFromTask(input: CreatePlaybookFromTaskInput): Promise<Playbook>;
   revisePlaybook(
     playbookId: number,
     newInstructions: string,
     revisionReason: string,
     sourceSessionId?: string | null,
-  ): Promise<{ playbook: Playbook; revision: PlaybookRevision }>;
+  ): Promise<{ playbook: Playbook; revision: PlaybookRevision | null }>;
   getPlaybook(id: number): Promise<Playbook | null>;
   listPlaybooks(): Promise<Playbook[]>;
   searchPlaybooks(query: string, options?: SearchOptions): Promise<SearchResult<Playbook>[]>;
   updatePlaybook(
     id: number,
-    patch: {
-      title?: string;
-      description?: string;
-      instructions?: string;
-      references?: string[];
-      templates?: string[];
-      scripts?: string[];
-      assets?: string[];
-      tags?: string[];
-      status?: Playbook['status'];
-    },
+    patch: Omit<Parameters<CapabilityContext['asyncAdapter']['updatePlaybook']>[1], 'rationale'>,
   ): Promise<Playbook | null>;
   recordPlaybookUse(id: number): Promise<void>;
 }
@@ -57,85 +43,69 @@ export interface PlaybooksCapability {
 export type PlaybooksContext = Pick<CapabilityContext, 'asyncAdapter' | 'config'>;
 
 export function createPlaybooksCapability(ctx: PlaybooksContext): PlaybooksCapability {
-  const { asyncAdapter, config } = ctx;
+  const { asyncAdapter: adapter, config } = ctx;
+  const { scope, structuredClient: client, voiceOf } = config;
+  const reads = readable(adapter, config);
+  const redact = workRedactor(config);
+  const isOwn = (book: Playbook) => matchesScope(book, scope);
 
   return {
     async createPlaybook(input) {
-      return asyncAdapter.insertPlaybook({ ...input, ...config.scope });
+      return adapter.insertPlaybook({
+        ...redactContent(input, redact),
+        ...scope,
+      });
     },
 
     async createPlaybookFromTask(input) {
-      if (!config.structuredClient) {
+      if (!client)
         throw new ProviderUnavailableError(
           'createPlaybookFromTask requires a structuredClient in MemoryManagerConfig',
         );
-      }
-      return createPlaybookFromTask(
-        { adapter: asyncAdapter, scope: config.scope, client: config.structuredClient },
-        input,
+      return createPlaybookFromTask({
+        adapter,
+        scope,
+        client,
+        voiceOf,
+        redact,
+      }, input);
+    },
+
+    revisePlaybook(id, instructions, reason, session) {
+      return revisePlaybook(
+        adapter,
+        scope,
+        id,
+        instructions,
+        reason,
+        session,
+        redact,
       );
     },
 
-    async revisePlaybook(playbookId, newInstructions, revisionReason, sourceSessionId) {
-      return revisePlaybook(asyncAdapter, config.scope, playbookId, newInstructions, revisionReason, sourceSessionId);
-    },
-
     async getPlaybook(id) {
-      const playbook = await asyncAdapter.getPlaybookById(id);
-      if (!playbook) return null;
-      const norm = normalizeScope(config.scope);
-      if (
-        playbook.tenant_id !== norm.tenant_id ||
-        playbook.system_id !== norm.system_id ||
-        playbook.workspace_id !== norm.workspace_id ||
-        playbook.collaboration_id !== norm.collaboration_id ||
-        playbook.scope_id !== norm.scope_id
-      ) {
-        return null;
-      }
-      return playbook;
+      const playbook = await reads.getPlaybookById(id);
+      return playbook && isOwn(playbook) ? playbook : null;
     },
 
     async listPlaybooks() {
-      return asyncAdapter.getActivePlaybooks(config.scope);
+      return reads.getActivePlaybooks(scope);
     },
 
     async searchPlaybooks(query, options) {
-      return findRelevantPlaybooks(asyncAdapter, config.scope, query, options);
+      return reads.searchPlaybooks(scope, query, options);
     },
 
     async updatePlaybook(id, patch) {
-      const playbook = await asyncAdapter.getPlaybookById(id);
-      if (!playbook) return null;
-      const norm = normalizeScope(config.scope);
-      if (
-        playbook.tenant_id !== norm.tenant_id ||
-        playbook.system_id !== norm.system_id ||
-        playbook.workspace_id !== norm.workspace_id ||
-        playbook.collaboration_id !== norm.collaboration_id ||
-        playbook.scope_id !== norm.scope_id
-      ) {
-        return null;
-      }
-      return asyncAdapter.updatePlaybook(id, patch);
+      const playbook = await adapter.getPlaybookById(id);
+      if (!playbook || !isOwn(playbook)) return null;
+      await adapter.updatePlaybook(id, redactContent(patch, redact));
+      return reads.getPlaybookById(id);
     },
 
     async recordPlaybookUse(id) {
-      const playbook = await asyncAdapter.getPlaybookById(id);
-      if (!playbook) {
-        throw new ResourceNotFoundError(`Playbook ${id} not found`);
-      }
-      const norm = normalizeScope(config.scope);
-      if (
-        playbook.tenant_id !== norm.tenant_id ||
-        playbook.system_id !== norm.system_id ||
-        playbook.workspace_id !== norm.workspace_id ||
-        playbook.collaboration_id !== norm.collaboration_id ||
-        playbook.scope_id !== norm.scope_id
-      ) {
-        throw new ScopeMismatchError(`Playbook ${id} does not belong to the requested scope`);
-      }
-      return asyncAdapter.recordPlaybookUse(id);
+      requireOwn(await adapter.getPlaybookById(id), scope, id);
+      return adapter.recordPlaybookUse(id);
     },
   };
 }

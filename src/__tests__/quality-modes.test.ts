@@ -94,7 +94,7 @@ describe('quality modes', () => {
     expect(recommendedKnowledge[0]?.knowledge_state).toBe('provisional');
   });
 
-  it('high-fidelity mode retains constraints more safely than fast adoption', async () => {
+  it('takes trust from a taught constraint in no mode because time has passed', async () => {
     const fast = createMemory({
       adapter: 'memory',
       qualityMode: 'fast_adoption',
@@ -130,7 +130,7 @@ describe('quality modes', () => {
     const fastKnowledge = (await fast.recall({ start_at: 0 })).knowledge;
     const highKnowledge = (await high.recall({ start_at: 0 })).knowledge;
 
-    expect(fastKnowledge[0]?.knowledge_state).not.toBe('trusted');
+    expect(fastKnowledge[0]?.knowledge_state).toBe('trusted');
     expect(highKnowledge[0]?.knowledge_state).toBe('trusted');
   });
 

@@ -1,8 +1,16 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createInMemoryAdapter } from '../adapters/memory/index.js';
+import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
 import { refreshDocuments } from '../core/corpus-refresh.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import type { StorageAdapter } from '../contracts/storage.js';
+import type { SourceDocument } from '../contracts/types.js';
+import { admit } from '../core/belief/admit.js';
+import { OPERATOR } from '../contracts/belief.js';
 
 const scope: MemoryScope = {
   tenant_id: 'test',
@@ -17,6 +25,19 @@ describe('corpus-refresh', () => {
     adapter = createInMemoryAdapter();
   });
 
+  /** A fact that the document says. */
+  function readIn(doc: SourceDocument, fact: string) {
+    const statement = {
+      ref: { kind: 'document', id: doc.id }, origin: doc.content_hash, voice: 'document',
+      occasion: null, stance: 'asserted', saidAt: doc.created_at,
+    } as const;
+    const claim = {
+      ...scope, fact, fact_type: 'entity', knowledge_class: 'project_fact', source: 'manual', confidence: 'high',
+    } as const;
+    const said = { scope, principal: OPERATOR, statement, claim, role: 'for' } as const;
+    return adapter.runBeliefProgram!(() => admit(said), scope).row!;
+  }
+
   function ingestFakeDocument(title: string, hash: string, factTexts: string[]) {
     const now = Math.floor(Date.now() / 1000);
     const doc = adapter.insertSourceDocument({
@@ -25,18 +46,7 @@ describe('corpus-refresh', () => {
       content_hash: hash,
       token_estimate: 100,
     });
-    const facts = factTexts.map((fact) =>
-      adapter.insertKnowledgeMemory({
-        ...scope,
-        fact,
-        fact_type: 'entity',
-        knowledge_class: 'project_fact',
-        source: 'manual',
-        confidence: 'high',
-        created_at: now,
-        last_accessed_at: now,
-      }),
-    );
+    const facts = factTexts.map((fact) => readIn(doc, fact));
     adapter.updateSourceDocument(doc.id, {
       status: 'processed',
       fact_count: facts.length,
@@ -60,7 +70,7 @@ describe('corpus-refresh', () => {
     // Fact should still be trusted
     const facts = adapter.getActiveKnowledgeMemory(scope);
     expect(facts.length).toBe(1);
-    expect(facts[0].knowledge_state).toBe('trusted');
+    expect(facts[0].knowledge_state).toBe('provisional');
   });
 
   it('detects changed documents and resets them to pending', () => {
@@ -142,60 +152,82 @@ describe('corpus-refresh', () => {
 
     // Existing fact untouched
     const facts = adapter.getActiveKnowledgeMemory(scope);
-    expect(facts[0].knowledge_state).toBe('trusted');
+    expect(facts[0].knowledge_state).toBe('provisional');
   });
 
-  it('does not invalidate non-manual facts in the time window', () => {
-    const now = Math.floor(Date.now() / 1000);
-
-    // Create a document
-    const doc = adapter.insertSourceDocument({
-      ...scope,
-      title: 'doc.md',
-      content_hash: 'hash-old',
-      token_estimate: 50,
+  it('leaves alone what was learned beside the document, or is said by somebody else as well', () => {
+    const { doc, facts } = ingestFakeDocument('doc.md', 'hash-old', ['Only here', 'Here and elsewhere']);
+    const other = ingestFakeDocument('other.md', 'hash-other', ['Here and elsewhere']);
+    expect(other.facts[0].id).toBe(facts[1].id);
+    const beside = adapter.insertKnowledgeMemory({
+      ...scope, fact: 'Learned meanwhile', fact_type: 'entity', knowledge_class: 'project_fact',
+      source: 'manual', confidence: 'high', created_at: doc.created_at,
     });
 
-    // Create a manual fact (from document) and a user_stated fact (not from document)
-    adapter.insertKnowledgeMemory({
-      ...scope,
-      fact: 'Manual fact from doc',
-      fact_type: 'entity',
-      knowledge_class: 'project_fact',
-      source: 'manual',
-      confidence: 'high',
-      created_at: now,
-      last_accessed_at: now,
-    });
-    adapter.insertKnowledgeMemory({
-      ...scope,
-      fact: 'User stated fact',
-      fact_type: 'preference',
-      knowledge_class: 'preference',
-      source: 'user_stated',
-      confidence: 'high',
-      created_at: now,
-      last_accessed_at: now,
-    });
+    const result = refreshDocuments(adapter, scope, [{ title: 'doc.md', contentHash: 'hash-new' }]);
 
-    adapter.updateSourceDocument(doc.id, {
-      status: 'processed',
-      fact_count: 1,
-      processed_at: now + 1,
-    });
-
-    const result = refreshDocuments(adapter, scope, [
-      { title: 'doc.md', contentHash: 'hash-new' },
-    ]);
-
-    // Only the manual fact should be invalidated
     expect(result.invalidatedFactCount).toBe(1);
+    const states = [...facts, beside].map(({ id }) => adapter.getKnowledgeMemoryById(id)!.knowledge_state);
+    expect(states).toEqual(['candidate', 'provisional', 'trusted']);
+  });
 
-    const userFact = adapter.getActiveKnowledgeMemory(scope).find(
-      (f) => f.fact === 'User stated fact',
+  const byHost = (fact: string) =>
+    ({ ...scope, fact, fact_type: 'entity', knowledge_class: 'project_fact', source: 'manual', confidence: 'high' }) as const;
+  const stateOf = ({ id }: { id: number }) => adapter.getKnowledgeMemoryById(id)!.knowledge_state;
+
+  it('finds what a file of 5.1.0 read in a document, and not what was taught in the same second', () => {
+    const work = mkdtempSync(join(tmpdir(), 'refresh-'));
+    const path = join(work, '5.1.0.db');
+    writeFileSync(path, gunzipSync(readFileSync(new URL('upgrade/fixtures/5.1.0.db.gz', import.meta.url))));
+    const store = createSQLiteAdapter(path);
+    try {
+      const billing = { tenant_id: 'acme', system_id: 'support', scope_id: 'billing' };
+      const statesNow = () => store.getActiveKnowledgeMemory(billing).map(({ fact, knowledge_state }) => [fact, knowledge_state]);
+      const before = statesNow();
+      const read = 'must be restarted after a schema change';
+      expect(before).toContainEqual([read, 'trusted']);
+      expect(before).toContainEqual(['Invoices are exported as CSV.', 'trusted']);
+
+      const result = refreshDocuments(store, billing, [{ title: 'Runbook', contentHash: 'changed' }]);
+
+      expect(result.invalidatedFactCount).toBe(1);
+      const changed = ([fact, state]: string[]) => [fact, fact === read ? 'candidate' : state];
+      expect(statesNow().sort()).toEqual(before.map(changed).sort());
+    } finally {
+      store.close();
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('finds the facts that a host stored itself while it read the document', () => {
+    const before = adapter.insertKnowledgeMemory(byHost('Stored before'));
+    const doc = adapter.insertSourceDocument({ ...scope, title: 'doc.md', content_hash: 'old', token_estimate: 1 });
+    const read = adapter.insertKnowledgeMemory(byHost('Read in it'));
+    adapter.updateSourceDocument(doc.id, { status: 'processed', fact_count: 1, processed_at: doc.created_at });
+    const after = adapter.insertKnowledgeMemory(byHost('Stored after'));
+
+    refreshDocuments(adapter, scope, [{ title: 'doc.md', contentHash: 'new' }]);
+
+    expect([before, read, after].map(stateOf)).toEqual(['trusted', 'candidate', 'trusted']);
+  });
+
+  it('leaves alone what a callback read that another document or a person says as well', () => {
+    const texts = ['Only here', 'In both', 'Said by a person'];
+    const rows = texts.map((fact) => adapter.insertKnowledgeMemory(byHost(fact)));
+    for (const title of ['one.md', 'two.md'])
+      adapter.insertSourceDocument({ ...scope, title, content_hash: 'old', token_estimate: 1 });
+    const refresh = (title: string, contentHash: string, read: typeof rows) =>
+      refreshDocuments(adapter, scope, [{ title, contentHash, content: 'c' }], () => read);
+    refresh('one.md', 'new', rows);
+    refresh('two.md', 'new', [rows[1]]);
+    const statement = { ref: null, origin: 'ana', voice: 'person', occasion: null, stance: 'asserted', saidAt: null } as const;
+    adapter.runBeliefProgram!(
+      () => admit({ scope, principal: OPERATOR, statement, claim: byHost(texts[2]), role: 'for' }),
+      scope,
     );
-    expect(userFact).toBeDefined();
-    expect(userFact!.knowledge_state).toBe('trusted');
+
+    expect(refresh('one.md', 'newer', []).invalidatedFactCount).toBe(1);
+    expect(rows.map(stateOf)).toEqual(['candidate', 'trusted', 'trusted']);
   });
 
   it('handles documents that were never processed (no processed_at)', () => {
@@ -236,7 +268,7 @@ describe('corpus-refresh', () => {
     expect(restored?.processed_at).not.toBeNull();
 
     for (const fact of facts) {
-      expect(adapter.getKnowledgeMemoryById(fact.id)?.knowledge_state).toBe('trusted');
+      expect(adapter.getKnowledgeMemoryById(fact.id)?.knowledge_state).toBe(fact.knowledge_state);
     }
   });
 

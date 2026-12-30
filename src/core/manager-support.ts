@@ -1,4 +1,8 @@
-import { normalizeScope, type MemoryScope, type ScopeLevel } from '../contracts/identity.js';
+import {
+  normalizeScope,
+  type MemoryScope,
+  type ScopeLevel,
+} from '../contracts/identity.js';
 import {
   NotImplementedError,
   ResourceNotFoundError,
@@ -16,9 +20,8 @@ import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { StorageAdapter } from '../contracts/storage.js';
 import type {
   AssociationTargetKind,
-  FactType,
-  KnowledgeMemory,
   Turn,
+  WorkingMemory,
 } from '../contracts/types.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import { getNativeSyncAdapter } from '../contracts/native-sync.js';
@@ -32,14 +35,20 @@ import type { MemoryManagerConfig } from './manager-config.js';
  * closure or creating an import cycle (Phase 6.2).
  */
 
-export function resolveAdapter(config: MemoryManagerConfig): AsyncStorageAdapter {
-  if (config.asyncAdapter) {
-    return config.asyncAdapter;
-  }
-  if (config.adapter) {
-    return wrapSyncAdapter(config.adapter);
-  }
-  throw new ValidationError("MemoryManagerConfig requires either 'adapter' or 'asyncAdapter'");
+/** Plain JavaScript can give an asynchronous store, such as Postgres, as `adapter`. */
+const isAsync = (store: object): store is AsyncStorageAdapter =>
+  (store as AsyncStorageAdapter).transaction?.constructor.name ===
+  'AsyncFunction';
+
+export function resolveAdapter({
+  adapter,
+  asyncAdapter,
+}: MemoryManagerConfig): AsyncStorageAdapter {
+  if (asyncAdapter) return asyncAdapter;
+  if (adapter) return isAsync(adapter) ? adapter : wrapSyncAdapter(adapter);
+  throw new ValidationError(
+    "MemoryManagerConfig requires either 'adapter' or 'asyncAdapter'",
+  );
 }
 
 export function resolveSyncAdapter(
@@ -47,30 +56,15 @@ export function resolveSyncAdapter(
   asyncAdapter: AsyncStorageAdapter,
   operation: string,
 ): StorageAdapter {
-  const syncAdapter = config.adapter ?? getNativeSyncAdapter(asyncAdapter);
+  const given =
+    config.adapter && !isAsync(config.adapter) ? config.adapter : undefined;
+  const syncAdapter = given ?? getNativeSyncAdapter(asyncAdapter);
   if (!syncAdapter) {
     throw new NotImplementedError(
       `${operation} is not available on this deployment (requires sync adapter access)`,
     );
   }
   return syncAdapter;
-}
-
-export function manualKnowledgeClassForFactType(
-  factType: FactType,
-): KnowledgeMemory['knowledge_class'] {
-  switch (factType) {
-    case 'preference':
-      return 'preference';
-    case 'constraint':
-      return 'constraint';
-    case 'decision':
-      return 'procedure';
-    case 'entity':
-      return 'identity';
-    default:
-      return 'project_fact';
-  }
 }
 
 export function mergeContextContract(
@@ -90,12 +84,7 @@ export function mergeContextInvariants(
   override: ContextInvariant[] | undefined,
 ): ContextInvariant[] {
   const merged = [...(base ?? []), ...(override ?? [])];
-  if (merged.length === 0) return [];
-  const deduped = new Map<string, ContextInvariant>();
-  for (const invariant of merged) {
-    deduped.set(invariant.id, invariant);
-  }
-  return [...deduped.values()];
+  return [...new Map(merged.map((rule) => [rule.id, rule])).values()];
 }
 
 export function normalizeContextEscalationPolicy(
@@ -117,11 +106,15 @@ export function cloneContextContract(
   if (!contract) return null;
   return {
     ...contract,
-    knowledgeClasses: contract.knowledgeClasses ? [...contract.knowledgeClasses] : undefined,
+    knowledgeClasses: contract.knowledgeClasses
+      ? [...contract.knowledgeClasses]
+      : undefined,
   };
 }
 
-export function cloneContextInvariant(invariant: ContextInvariant): ContextInvariant {
+export function cloneContextInvariant(
+  invariant: ContextInvariant,
+): ContextInvariant {
   return { ...invariant };
 }
 
@@ -134,33 +127,20 @@ export function cloneContextEscalationPolicy(
   };
 }
 
-export function viewRank(view: ContextViewPolicy | undefined): number {
-  switch (view) {
-    case 'operator_supervisor':
-      return 4;
-    case 'workspace_shared':
-      return 3;
-    case 'local_plus_shared_collaboration':
-      return 2;
-    case 'local_only':
-    default:
-      return 1;
-  }
-}
+const views: ContextViewPolicy[] = [
+  'local_only',
+  'local_plus_shared_collaboration',
+  'workspace_shared',
+  'operator_supervisor',
+];
+const levels: ScopeLevel[] = ['scope', 'workspace', 'system', 'tenant'];
 
-export function scopeLevelRank(level: ScopeLevel | undefined): number {
-  switch (level) {
-    case 'tenant':
-      return 4;
-    case 'system':
-      return 3;
-    case 'workspace':
-      return 2;
-    case 'scope':
-    default:
-      return 1;
-  }
-}
+// The local default and unrecognized values have the least authority.
+export const viewRank = (view?: ContextViewPolicy): number =>
+  1 + Math.max(0, views.indexOf(view ?? 'local_only'));
+
+export const scopeLevelRank = (level?: ScopeLevel): number =>
+  1 + Math.max(0, levels.indexOf(level ?? 'scope'));
 
 /**
  * Resolve an association endpoint (source or target) and verify it exists
@@ -176,79 +156,36 @@ export async function assertAssociationEndpointInScope(
   id: number,
   role: 'source' | 'target',
 ): Promise<void> {
-  const scopedMatch = (record: {
-    tenant_id: string;
-    system_id: string;
-    workspace_id: string;
-    collaboration_id: string;
-    scope_id: string;
-  }) =>
-    record.tenant_id === norm.tenant_id &&
-    record.system_id === norm.system_id &&
-    record.workspace_id === norm.workspace_id &&
-    record.collaboration_id === norm.collaboration_id &&
-    record.scope_id === norm.scope_id;
-
-  if (kind === 'knowledge') {
-    const km = await adapter.getKnowledgeMemoryById(id);
-    if (!km) {
-      throw new ResourceNotFoundError(`addAssociation: ${role} knowledge ${id} does not exist`);
-    }
-    if (!scopedMatch(km)) {
-      throw new ScopeMismatchError(
-        `addAssociation: ${role} knowledge ${id} is not in the current scope`,
+  let record: ReturnType<typeof normalizeScope> | null;
+  switch (kind) {
+    case 'knowledge':
+      record = await adapter.getKnowledgeMemoryById(id);
+      break;
+    case 'playbook':
+      record = await adapter.getPlaybookById(id);
+      break;
+    case 'working_memory':
+      record = await adapter.getWorkingMemoryById(id);
+      break;
+    case 'work_item':
+      record = await adapter.getWorkItemById(id);
+      break;
+    default:
+      throw new ValidationError(
+        `addAssociation: unknown ${role} kind '${kind as string}'`,
       );
-    }
-    return;
   }
-  if (kind === 'playbook') {
-    const pb = await adapter.getPlaybookById(id);
-    if (!pb) {
-      throw new ResourceNotFoundError(`addAssociation: ${role} playbook ${id} does not exist`);
-    }
-    if (!scopedMatch(pb)) {
-      throw new ScopeMismatchError(
-        `addAssociation: ${role} playbook ${id} is not in the current scope`,
-      );
-    }
-    return;
+  const node = `addAssociation: ${role} ${kind} ${id}`;
+  // Work items are not told apart: a missing one and one of another scope read the same.
+  const hidden =
+    kind === 'work_item' ? 'does not exist in the current scope' : undefined;
+  if (!record)
+    throw new ResourceNotFoundError(`${node} ${hidden ?? 'does not exist'}`);
+  if (!entityMatchesScope(record, norm)) {
+    throw new ScopeMismatchError(
+      `${node} ${hidden ?? 'is not in the current scope'}`,
+    );
   }
-  if (kind === 'working_memory') {
-    const wm = await adapter.getWorkingMemoryById(id);
-    if (!wm) {
-      throw new ResourceNotFoundError(
-        `addAssociation: ${role} working_memory ${id} does not exist`,
-      );
-    }
-    if (!scopedMatch(wm)) {
-      throw new ScopeMismatchError(
-        `addAssociation: ${role} working_memory ${id} is not in the current scope`,
-      );
-    }
-    return;
-  }
-  if (kind === 'work_item') {
-    const match = await adapter.getWorkItemById(id);
-    if (!match) {
-      throw new ResourceNotFoundError(
-        `addAssociation: ${role} work_item ${id} does not exist in the current scope`,
-      );
-    }
-    if (
-      match.tenant_id !== norm.tenant_id ||
-      match.system_id !== norm.system_id ||
-      match.workspace_id !== norm.workspace_id ||
-      match.collaboration_id !== norm.collaboration_id ||
-      match.scope_id !== norm.scope_id
-    ) {
-      throw new ScopeMismatchError(
-        `addAssociation: ${role} work_item ${id} does not exist in the current scope`,
-      );
-    }
-    return;
-  }
-  // Exhaustiveness: AssociationTargetKind has no other members.
-  throw new ValidationError(`addAssociation: unknown ${role} kind '${kind as string}'`);
 }
 
 /**
@@ -263,34 +200,46 @@ export function mergeTurnsById(archived: Turn[], active: Turn[]): Turn[] {
   return Array.from(byId.values()).sort((a, b) => a.id - b.id);
 }
 
-export function knowledgeMatchesScope(knowledge: KnowledgeMemory, scope: MemoryScope): boolean {
-  const normalized = normalizeScope(scope);
-  return (
-    knowledge.tenant_id === normalized.tenant_id &&
-    knowledge.system_id === normalized.system_id &&
-    knowledge.workspace_id === normalized.workspace_id &&
-    knowledge.collaboration_id === normalized.collaboration_id &&
-    knowledge.scope_id === normalized.scope_id
+/** All that was said in a session, compacted or not, with its summaries. */
+export async function sessionHistory(
+  adapter: AsyncStorageAdapter,
+  scope: MemoryScope,
+  sessionId: string,
+): Promise<{ turns: Turn[]; workingMemories: WorkingMemory[] }> {
+  const active = await adapter.getActiveTurns(scope, sessionId);
+  const workingMemories = await adapter.getWorkingMemoryBySession(
+    sessionId,
+    scope,
   );
+  if (workingMemories.length === 0) return { turns: active, workingMemories };
+  const start = Math.min(
+    ...workingMemories.map((summary) => summary.turn_id_start),
+  );
+  const end = Math.max(
+    ...workingMemories.map((summary) => summary.turn_id_end),
+  );
+  const archived = await adapter.getArchivedTurnRange(
+    sessionId,
+    start,
+    end,
+    scope,
+  );
+  return { turns: mergeTurnsById(archived, active), workingMemories };
 }
 
+export const knowledgeMatchesScope = entityMatchesScope;
+
 export function entityMatchesScope(
-  entity: {
-    tenant_id: string;
-    system_id: string;
-    workspace_id: string;
-    collaboration_id: string;
-    scope_id: string;
-  },
+  entity: ReturnType<typeof normalizeScope>,
   scope: MemoryScope,
 ): boolean {
-  const normalized = normalizeScope(scope);
+  const target = normalizeScope(scope);
   return (
-    entity.tenant_id === normalized.tenant_id &&
-    entity.system_id === normalized.system_id &&
-    entity.workspace_id === normalized.workspace_id &&
-    entity.collaboration_id === normalized.collaboration_id &&
-    entity.scope_id === normalized.scope_id
+    entity.tenant_id === target.tenant_id &&
+    entity.system_id === target.system_id &&
+    entity.workspace_id === target.workspace_id &&
+    entity.collaboration_id === target.collaboration_id &&
+    entity.scope_id === target.scope_id
   );
 }
 

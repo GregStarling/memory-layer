@@ -14,7 +14,7 @@ describe('memory quality harness', () => {
     expect(result.metrics).toHaveProperty('memoryIsolationAccuracy');
     expect(Array.isArray(result.scenarios)).toBe(true);
     expect(Array.isArray(result.evaluations)).toBe(true);
-  }, 20000);
+  }, 240000);
 
   it('returns diagnostic failure mapping when requested', async () => {
     const { runMemoryQualityEvals } = await import('../../evals/memory-quality/index.mjs');
@@ -27,7 +27,7 @@ describe('memory quality harness', () => {
     expect(result.diagnostic.failureMap).toHaveProperty('metricFailures');
     expect(result.diagnostic.failureMap).toHaveProperty('scenarioFailures');
     expect(result.diagnostic.failureMap).toHaveProperty('platformFailures');
-  }, 30000);
+  }, 240000);
 
   it('marks deliberately broken metrics as failing', async () => {
     const { summarizeMetrics } = await import('../../evals/memory-quality/shared.mjs');

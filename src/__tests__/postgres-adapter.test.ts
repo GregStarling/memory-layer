@@ -247,9 +247,10 @@ describe('postgres adapter transactions', () => {
     expect(knowledge.confidence).toBe('low');
     expect(candidate.source_summary).toBe(true);
     expect(candidate.source_turns).toBe(false);
-    expect(knowledgeInsert?.values?.[16]).toBe('low');
-    expect(candidateInsert?.values?.[12]).toBe(true);
-    expect(candidateInsert?.values?.[13]).toBe(false);
+    expect(JSON.parse(String(knowledgeInsert?.values?.[0]))).toMatchObject([{ confidence: 'low' }]);
+    expect(JSON.parse(String(candidateInsert?.values?.[0]))).toMatchObject([
+      { source_summary: true, source_turns: false },
+    ]);
   });
 
   it('stores and searches embeddings through pgvector queries', async () => {
@@ -263,7 +264,7 @@ describe('postgres adapter transactions', () => {
         if (text.startsWith('SELECT embedding')) {
           return { rows: [{ embedding: '[1,0,0]' }] };
         }
-        if (text.includes('ORDER BY ke.embedding <=>')) {
+        if (text.includes('(ke.embedding::vector(3)) <=>')) {
           return { rows: [{ knowledge_memory_id: 5, similarity: 0.92 }] };
         }
         return { rows: [] };
@@ -293,7 +294,7 @@ describe('postgres adapter transactions', () => {
     );
 
     expect(queries.some((query) => query.includes('INSERT INTO knowledge_embeddings'))).toBe(true);
-    expect(queries.some((query) => query.includes('ORDER BY ke.embedding <=>'))).toBe(true);
+    expect(queries.some((query) => query.includes('ORDER BY (ke.embedding::vector(3)) <=>'))).toBe(true);
     expect(Array.from(stored ?? [])).toEqual([1, 0, 0]);
     expect(similar[0]).toEqual({ knowledgeMemoryId: 5, similarity: 0.92 });
   });

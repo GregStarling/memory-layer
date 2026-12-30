@@ -4,6 +4,7 @@ import { createClaudeSummarizer } from '../summarizers/claude.js';
 import { createOpenAISummarizer } from '../summarizers/openai.js';
 import {
   formatTurnsForSummarization,
+  parseExtractionResponse,
   parseSummarizerResponse,
   SUMMARIZATION_PROMPT_VERSION,
   SUMMARIZATION_SYSTEM_PROMPT,
@@ -57,6 +58,35 @@ describe('summarizer helpers', () => {
       key_entities: ['memory'],
       topic_tags: ['context'],
     });
+  });
+
+  it('shows the numbers of the turns, and keeps what is cited from them where it is whole', async () => {
+    const parts = [{ text: 'short', turnIds: [1] }, { text: 'no numbers' }, null];
+    const reply = { summary: 'short', key_entities: [], topic_tags: [], parts };
+    let shown = '';
+    const client = {
+      async generate({ userPrompt }: { userPrompt: string }) {
+        shown = userPrompt;
+        return JSON.stringify(reply);
+      },
+    };
+    expect((await createOpenAISummarizer({ client })([makeTurn('hello')])).parts).toEqual([parts[0]]);
+    expect(shown).toBe('#1 [user] user-1: hello');
+    for (const wrong of ['all of them', [], undefined]) {
+      expect(parseSummarizerResponse(JSON.stringify({ ...reply, parts: wrong }))).not.toHaveProperty('parts');
+    }
+  });
+
+  it('finds the answer among brackets that belong to the words around it, and takes no part of one for it', () => {
+    const summary = '{"summary":"All [is] {good}.","key_entities":[],"topic_tags":[]}';
+    const facts = '[{"fact":"Uses Redis","factType":"reference"}]';
+    const around = ['', 'Based on turns [1] and [2]:\n', '[summary] ', 'It says {name}, and [note: ', '```json\n'];
+    for (const before of around) {
+      expect(parseSummarizerResponse(`${before}${summary}\nHope [this] helps`).summary, before).toBe('All [is] {good}.');
+      expect(parseExtractionResponse(`${before}${facts}\nHope [this] helps`), before).toMatchObject([{ fact: 'Uses Redis' }]);
+    }
+    expect(() => parseSummarizerResponse(summary.slice(0, -2))).toThrow('did not contain JSON');
+    expect(() => parseExtractionResponse(`${facts.slice(0, -1)},{"fact":"Us`)).toThrow('did not contain JSON');
   });
 
   it('exposes a non-empty system prompt', () => {

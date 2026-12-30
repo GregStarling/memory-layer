@@ -6,7 +6,7 @@ import { createMemoryManager, type MemoryManagerConfig } from '../core/manager.j
 import { estimateTokens } from '../core/tokens.js';
 import { createCircuitBreaker } from '../core/circuit-breaker.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import type { CapabilityContext, TemporalContextState } from '../core/capabilities/context.js';
+import type { CapabilityContext } from '../core/capabilities/context.js';
 import { createCoordinationCapability } from '../core/capabilities/coordination.js';
 import { createGovernanceCapability } from '../core/capabilities/governance.js';
 import { createTemporalCapability } from '../core/capabilities/temporal.js';
@@ -40,17 +40,6 @@ function makeConfig(): { config: MemoryManagerConfig; asyncAdapter: AsyncStorage
   return { config, asyncAdapter: wrapSyncAdapter(memory) };
 }
 
-const EMPTY_TEMPORAL_STATE: TemporalContextState = {
-  turns: [],
-  workingMemory: [],
-  knowledge: [],
-  workItems: [],
-  workClaims: [],
-  handoffs: [],
-  associations: [],
-  playbooks: [],
-};
-
 /**
  * A minimal CapabilityContext for isolation tests: real base (adapter/config)
  * plus stub internal services. Capabilities under test exercise methods that
@@ -71,7 +60,6 @@ function stubContext(config: MemoryManagerConfig, asyncAdapter: AsyncStorageAdap
     emitKnowledgeChange: () => {},
     emitDegradation: () => {},
     maybeEmbedKnowledge: async () => {},
-    refreshSessionStateProjection: async () => {},
     getContextInternal: async () => {
       throw new Error('stub getContextInternal');
     },
@@ -80,9 +68,6 @@ function stubContext(config: MemoryManagerConfig, asyncAdapter: AsyncStorageAdap
     },
     collectKnowledgeForProfile: async () => [],
     buildSessionBootstrapPayload: () => ({}) as never,
-    filterTemporalStateForContext: (state) => state,
-    collectBestEffortTemporalState: async () => EMPTY_TEMPORAL_STATE,
-    getTemporalCutoverAt: async () => null,
     resolveChangeStreamCursorInternal: async () => '0',
     listKnowledgeChangesInternal: async () => ({ changes: [], nextCursor: '0' }),
   };
@@ -91,11 +76,7 @@ function stubContext(config: MemoryManagerConfig, asyncAdapter: AsyncStorageAdap
 describe('capability namespaces — independent construction (isolation)', () => {
   it('coordination constructs from an adapter and tracks/lists work items', async () => {
     const { config, asyncAdapter } = makeConfig();
-    const coordination = createCoordinationCapability({
-      asyncAdapter,
-      config,
-      refreshSessionStateProjection: async () => {},
-    });
+    const coordination = createCoordinationCapability({ asyncAdapter, config });
     const item = await coordination.trackWorkItem('isolated objective');
     expect(item.title).toBe('isolated objective');
     const claims = await coordination.listWorkClaims();
@@ -152,10 +133,10 @@ describe('capability namespaces — independent construction (isolation)', () =>
 });
 
 describe('capability namespaces — flat shim ⇆ namespace equivalence (D-BREAK)', () => {
-  it('exposes all six namespaces on the manager', () => {
+  it('exposes all seven namespaces on the manager', () => {
     const { config } = makeConfig();
     const manager = createMemoryManager(config);
-    for (const ns of ['coordination', 'governance', 'temporal', 'playbooks', 'curation', 'graph'] as const) {
+    for (const ns of ['coordination', 'governance', 'temporal', 'playbooks', 'curation', 'graph', 'belief'] as const) {
       expect(typeof manager[ns]).toBe('object');
     }
   });

@@ -36,7 +36,7 @@ import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { MemoryEventRecord } from '../contracts/temporal.js';
 import type { NewKnowledgeMemory } from '../contracts/types.js';
 import { compareTemporalIds } from '../contracts/temporal.js';
-import { foldTemporalState, normalizeReplayedTemporalState } from '../core/temporal.js';
+import { foldTemporalState, normalizeReplayedTemporalState } from './helpers/fold.js';
 import {
   LOCAL_FACTORIES,
   isSkipped,

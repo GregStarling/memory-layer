@@ -20,7 +20,7 @@ import { assertScenario, ratio, tagEvalOutput } from './shared.mjs';
  * language, storage, auth, UI, testing, and process domains — not one template
  * with a word swapped.
  */
-const FALSE_MEMORY_CASES = [
+export const FALSE_MEMORY_CASES = [
   {
     name: 'docker_vs_local',
     turns: [

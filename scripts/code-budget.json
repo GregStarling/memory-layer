@@ -1,0 +1,27 @@
+{
+  "base": { "commit": "3e54869", "charsPerLine": 32.72 },
+  "target": 36000,
+  "ceilings": {
+    "src": 510,
+    "src/adapters": 39,
+    "src/adapters/memory": 744,
+    "src/adapters/postgres": 4342,
+    "src/adapters/shared": 1122,
+    "src/adapters/shared/domain": 1270,
+    "src/adapters/shared/records": 1149,
+    "src/adapters/sqlite": 3451,
+    "src/cli": 1023,
+    "src/composition": 874,
+    "src/contracts": 3280,
+    "src/core": 12798,
+    "src/core/belief": 6795,
+    "src/core/capabilities": 2269,
+    "src/core/claims": 1576,
+    "src/core/experience": 1723,
+    "src/embeddings": 357,
+    "src/integrations": 646,
+    "src/server": 1915,
+    "src/server/operations": 2970,
+    "src/summarizers": 566
+  }
+}

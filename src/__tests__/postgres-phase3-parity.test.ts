@@ -687,6 +687,24 @@ describeIntegration('Postgres Phase 3 adapter parity', () => {
     expect(pb.created_at).toBe(1_600_000_123);
     expect(pb.updated_at).toBe(1_600_000_123);
     expect((await adapter.getPlaybookById(pb.id))?.created_at).toBe(1_600_000_123);
+
+    const revision = await adapter.insertPlaybookRevision({
+      ...s,
+      playbook_id: pb.id,
+      instructions: 'i2',
+      revision_reason: 'r',
+      created_at: floatTs + 10,
+    });
+    expect(revision.created_at).toBe(1_600_000_133);
+    expect(await adapter.getPlaybookById(pb.id)).toMatchObject({
+      revision_count: 1,
+      updated_at: 1_600_000_133,
+    });
+    const { events } = await adapter.listMemoryEvents(s, { entityKind: 'playbook' });
+    expect(events.at(-1)).toMatchObject({
+      payload: { after: { updated_at: 1_600_000_133 } },
+      created_at: 1_600_000_133,
+    });
   });
 
   // ── F5: caller created_at round-trips as an integer on insertKnowledgeMemory ─

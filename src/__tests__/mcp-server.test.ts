@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { createMcpServerHandler, startMcpServer, MCP_TOOLS } from '../server/mcp-server.js';
 import { OPERATIONS, CORE_MCP_TOOL_NAMES, ALL_MCP_TOOL_NAMES } from '../server/operations/registry.js';
 import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
@@ -45,7 +45,7 @@ describe('MCP server handler', () => {
   it('lists all expected tools', () => {
     // The full/admin set (Phase 6.3): every registered tool is advertised.
     handler = createMcpServerHandler({ adminTools: true });
-    expect(handler.tools.length).toBe(62);
+    expect(handler.tools.length).toBe(76);
     const names = handler.tools.map((t) => t.name);
     expect(names).toContain('memory_store_turn');
     expect(names).toContain('memory_store_exchange');
@@ -142,7 +142,7 @@ describe('MCP server handler', () => {
 
   it('advertises the full set when adminTools is enabled (config flag)', () => {
     handler = createMcpServerHandler({ adminTools: true });
-    expect(handler.tools.length).toBe(62);
+    expect(handler.tools.length).toBe(76);
     const names = handler.tools.map((t) => t.name);
     expect(names).toContain('memory_get_context_config');
     expect(names).toContain('memory_run_maintenance');
@@ -152,7 +152,7 @@ describe('MCP server handler', () => {
     vi.stubEnv('MEMORY_MCP_ADMIN_TOOLS', '1');
     try {
       handler = createMcpServerHandler();
-      expect(handler.tools.length).toBe(62);
+      expect(handler.tools.length).toBe(76);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -215,7 +215,7 @@ describe('MCP server handler', () => {
   });
 
   it('manages context governance via tool calls', async () => {
-    handler = createMcpServerHandler();
+    handler = createMcpServerHandler({ adminTools: true });
 
     const configResult = await handler.callTool('memory_put_context_contract', {
       name: 'executor',
@@ -258,7 +258,7 @@ describe('MCP server handler', () => {
   });
 
   it('deletes contracts and invariants via tool calls', async () => {
-    handler = createMcpServerHandler();
+    handler = createMcpServerHandler({ adminTools: true });
 
     // Create a contract and invariant
     await handler.callTool('memory_put_context_contract', {
@@ -296,7 +296,7 @@ describe('MCP server handler', () => {
   });
 
   it('returns deleted: false for nonexistent governance resources', async () => {
-    handler = createMcpServerHandler();
+    handler = createMcpServerHandler({ adminTools: true });
 
     const deleteContract = await handler.callTool('memory_delete_context_contract', {
       name: 'nonexistent',
@@ -312,7 +312,7 @@ describe('MCP server handler', () => {
   });
 
   it('returns error for invalid governance input', async () => {
-    handler = createMcpServerHandler();
+    handler = createMcpServerHandler({ adminTools: true });
 
     // Invalid contract view
     const badContract = await handler.callTool('memory_put_context_contract', {
@@ -386,7 +386,7 @@ describe('MCP server handler', () => {
   });
 
   it('runs maintenance without error', async () => {
-    handler = createMcpServerHandler();
+    handler = createMcpServerHandler({ adminTools: true });
 
     const result = await handler.callTool('memory_run_maintenance', {});
     expect(result.isError).toBeUndefined();
@@ -523,7 +523,7 @@ describe('MCP server handler', () => {
 
   it('persists aliases and ontology across handler recreation and cache churn', async () => {
     cleanupDbPath = `/tmp/memory-layer-mcp-phase5-${Date.now()}-${Math.random()}.sqlite`;
-    handler = createMcpServerHandler({ dbPath: cleanupDbPath });
+    handler = createMcpServerHandler({ dbPath: cleanupDbPath, adminTools: true });
 
     const aliases = { TypeScript: ['ts', 'TS'] };
     const ontology = {
@@ -632,6 +632,7 @@ describe('MCP server handler', () => {
   });
 
   it('waits for initialize before emitting stdio lifecycle messages', async () => {
+    const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     mockedReadline.lineHandler = null;
     const writes: string[] = [];
     const stdoutSpy = vi
@@ -660,11 +661,30 @@ describe('MCP server handler', () => {
         id: 1,
         result: {
           protocolVersion: '2024-11-05',
+          serverInfo: { name: 'memory-layer', version },
         },
       });
     } finally {
       stdoutSpy.mockRestore();
       mockedReadline.lineHandler = null;
+    }
+  });
+
+  it('loads where no package.json lies beside it, as in a host bundled into one file', async () => {
+    vi.resetModules();
+    vi.doMock('node:fs', async (importOriginal) => {
+      const fs = await importOriginal<typeof import('node:fs')>();
+      const readFileSync = (path: string | URL, ...rest: []) => {
+        if (String(path).endsWith('package.json')) throw new Error(`ENOENT: ${path}`);
+        return fs.readFileSync(path, ...rest);
+      };
+      return { ...fs, readFileSync, default: { ...fs, readFileSync } };
+    });
+    try {
+      await expect(import('../index.js')).resolves.toHaveProperty('createMemory');
+    } finally {
+      vi.doUnmock('node:fs');
+      vi.resetModules();
     }
   });
 

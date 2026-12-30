@@ -223,8 +223,7 @@ export interface NewTurn extends MemoryScope {
   created_at?: number;
 }
 
-export interface WorkingMemory extends NormalizedMemoryScope {
-  id: number;
+interface SummaryFields {
   session_id: string;
   summary: string;
   key_entities: string[];
@@ -233,22 +232,21 @@ export interface WorkingMemory extends NormalizedMemoryScope {
   turn_id_end: number;
   turn_count: number;
   compaction_trigger: CompactionTrigger;
+}
+
+export interface WorkingMemory extends NormalizedMemoryScope, SummaryFields {
+  id: number;
   created_at: number;
   expires_at: number | null;
   promoted_to_knowledge_id: number | null;
   episode_recap: EpisodeRecap | null;
+  /** When facts were extracted from it. Null while that is still to be done. @experimental */
+  extracted_at?: number | null;
   schema_version: number;
 }
 
-export interface NewWorkingMemory extends MemoryScope {
-  session_id: string;
-  summary: string;
-  key_entities: string[];
-  topic_tags: string[];
-  turn_id_start: number;
-  turn_id_end: number;
-  turn_count: number;
-  compaction_trigger: CompactionTrigger;
+export interface NewWorkingMemory extends MemoryScope, SummaryFields {
+  /** Without it the summary expires 24 hours after it is stored; on Postgres it never does. */
   expires_at?: number | null;
   episode_recap?: EpisodeRecap | null;
 }
@@ -283,6 +281,10 @@ export interface KnowledgeMemory extends NormalizedMemoryScope {
   source_collaboration_id: string | null;
   source_working_memory_id: number | null;
   source_turn_ids: number[];
+  /**
+   * How many decisions made with this fact were reported as good by `recordDecision`. That is for
+   * decisions that are no turns, so the answers of a chat never raise it.
+   */
   successful_use_count: number;
   failed_use_count: number;
   disputed_at: number | null;
@@ -291,12 +293,16 @@ export interface KnowledgeMemory extends NormalizedMemoryScope {
   superseded_at: number | null;
   superseded_by_id: number | null;
   retired_at: number | null;
+  /** Null on active facts, and on those retired before reasons were kept. @experimental */
+  retired_reason?: string | null;
   valid_from: number | null;
   valid_until: number | null;
   rationale: string | null;
   tags: string[];
   created_at: number;
+  /** When an answer was last stored that had been given this fact. At first, when it was made. */
   last_accessed_at: number;
+  /** How many stored answers had been given this fact. Reading it does not count. */
   access_count: number;
   schema_version: number;
 }
@@ -305,6 +311,7 @@ export interface NewKnowledgeMemory extends MemoryScope {
   visibility_class?: MemoryVisibilityClass;
   fact: string;
   fact_type: FactType;
+  /** Name it. Until 6.0 a row that names none is stored as `trusted`. */
   knowledge_state?: KnowledgeState;
   knowledge_class?: KnowledgeClass;
   fact_subject?: string | null;
@@ -484,6 +491,10 @@ export interface SourceDocument extends NormalizedMemoryScope {
   processed_at: number | null;
 }
 
+export type SourceDocumentPatch = Partial<
+  Pick<SourceDocument, 'status' | 'fact_count' | 'processed_at' | 'content_hash'>
+>;
+
 export interface NewSourceDocument extends MemoryScope {
   title: string;
   content_hash: string;
@@ -527,8 +538,7 @@ export interface ContextMonitorUpsert extends MemoryScope {
   compaction_score: number;
 }
 
-export interface CompactionLog extends NormalizedMemoryScope {
-  id: number;
+interface CompactionFields {
   session_id: string;
   trigger_type: CompactionTrigger;
   turn_id_start: number;
@@ -539,24 +549,17 @@ export interface CompactionLog extends NormalizedMemoryScope {
   active_turn_count_before: number;
   active_turn_count_after: number;
   duration_ms: number;
-  model_call_made: boolean;
   error?: string | null;
+}
+
+export interface CompactionLog extends NormalizedMemoryScope, CompactionFields {
+  id: number;
+  model_call_made: boolean;
   created_at: number;
 }
 
-export interface NewCompactionLog extends MemoryScope {
-  session_id: string;
-  trigger_type: CompactionTrigger;
-  turn_id_start: number;
-  turn_id_end: number;
-  turns_compacted: number;
-  tokens_compacted_estimate: number;
-  working_memory_id: number;
-  active_turn_count_before: number;
-  active_turn_count_after: number;
-  duration_ms: number;
+export interface NewCompactionLog extends MemoryScope, CompactionFields {
   model_call_made?: boolean;
-  error?: string | null;
   created_at?: number;
 }
 
@@ -571,19 +574,43 @@ export interface SearchOptions {
   tags?: string[];
   preferLocalTrusted?: boolean;
   preferLineageMemory?: boolean;
+  /**
+   * Finds only facts that have every word of the query but its stop words, each in any of its
+   * English forms. An adapter that does not know this finds those with any of the words.
+   * @experimental
+   */
+  everyWord?: boolean;
+  /**
+   * Reads about so many texts, those with the rarest words of the query first, and gives the best
+   * of them. An adapter that does not know this reads as many as it takes to find the best of all.
+   * @experimental
+   */
+  mostReads?: number;
 }
 
 export interface SearchResult<T> {
   item: T;
   /**
    * Relevance rank, normalized to (0,1], higher = better, on EVERY adapter
-   * (Phase 3.2 P2). SQLite maps `bm25()` (negative-is-better) and Postgres maps
-   * `ts_rank` through the shared normalizers; the in-memory adapter uses the
-   * shared `scoreLexical`. Absolute values and multi-term RANKING may differ
-   * across engines (documented accepted divergence); the scale, direction, and
-   * single-token exact-match result SET are the binding contract.
+   * (Phase 3.2 P2). SQLite and Postgres give the same normalized BM25; the
+   * in-memory adapter uses the shared `scoreLexical`. Its values and multi-term
+   * RANKING may differ (documented accepted divergence); the scale, direction,
+   * and single-token exact-match result SET are the binding contract. If fewer
+   * than `limit` have a word of the query, Postgres adds the newest that have
+   * another English form of one, as it always did, at half the last rank.
    */
   rank: number;
+}
+
+/** A lookup of turns by the words they contain; see `StorageAdapter.findTurnsByWords`. */
+export interface TurnWordQuery {
+  /** A turn matches when it contains at least one word of every group. */
+  groups: string[][];
+  /** Read at most this many turns, the last stored first. */
+  limit: number;
+  /** Leave out turns created after this time (unix seconds). */
+  endAt?: number;
+  role?: TurnRole;
 }
 
 export interface PaginationOptions {
@@ -601,6 +628,11 @@ export interface PaginatedResult<T> {
 export interface TimeRange {
   start_at?: number;
   end_at?: number;
+}
+
+export interface WorkItemRange extends TimeRange {
+  /** @experimental */
+  status?: WorkItemStatus;
 }
 
 export interface WorkItem extends NormalizedMemoryScope {
@@ -735,27 +767,25 @@ export interface NewPlaybookRevision extends MemoryScope {
 
 export type AssociationProvenance = 'extracted' | 'inferred' | 'ambiguous';
 
-export interface Association extends NormalizedMemoryScope {
-  id: number;
-  visibility_class: MemoryVisibilityClass;
+interface AssociationLink {
   source_kind: AssociationTargetKind;
   source_id: number;
   target_kind: AssociationTargetKind;
   target_id: number;
   association_type: AssociationType;
+}
+
+export interface Association extends NormalizedMemoryScope, AssociationLink {
+  id: number;
+  visibility_class: MemoryVisibilityClass;
   provenance: AssociationProvenance;
   confidence: number;
   auto_generated: boolean;
   created_at: number;
 }
 
-export interface NewAssociation extends MemoryScope {
+export interface NewAssociation extends MemoryScope, AssociationLink {
   visibility_class?: MemoryVisibilityClass;
-  source_kind: AssociationTargetKind;
-  source_id: number;
-  target_kind: AssociationTargetKind;
-  target_id: number;
-  association_type: AssociationType;
   provenance?: AssociationProvenance;
   confidence?: number;
   auto_generated?: boolean;

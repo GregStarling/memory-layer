@@ -45,6 +45,14 @@ export interface Revocation {
   at: number;
 }
 
+/** What the situation of a decision really was. The decision keeps what was believed then. @experimental */
+export interface Refiling {
+  id: string;
+  situation: Situation;
+  reason: string;
+  at: number;
+}
+
 /** One attribute test, e.g. `region = north`. */
 export interface Condition {
   attribute: string;

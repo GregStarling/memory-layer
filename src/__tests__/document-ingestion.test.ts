@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createSQLiteAdapterWithEmbeddings } from '../adapters/sqlite/index.js';
 import { createMemoryManager } from '../core/manager.js';
 import { createRegexExtractor } from '../core/extractor.js';
+import { formatContextForPrompt } from '../core/formatter.js';
 import { makeScope } from './test-helpers.js';
 
 describe('ingestDocument', () => {
@@ -55,6 +56,31 @@ describe('ingestDocument', () => {
 
     // Second call returns the existing document
     expect(second.document.id).toBe(first.document.id);
+    await manager.close();
+  });
+
+  it('learns nothing again that its caller retired, from a document or a kept answer', async () => {
+    const manager = makeManager();
+    const { knowledge: [fact] } = await manager.ingestDocument('The owner of Beacon is Lee.', { title: 'Doc 1' });
+    adapter.retireKnowledgeMemory(fact.id);
+    const { knowledge } = await manager.ingestDocument('Lee is the owner of Beacon. The time zone for Beacon is Lisbon.', { title: 'Doc 2' });
+    expect(knowledge.map((item) => item.fact)).toEqual(['The time zone for Beacon is Lisbon.']);
+    const answer = await manager.processTurn('assistant', 'The owner of Beacon is Lee.');
+    expect(await manager.promoteResponse(answer.id)).toEqual([]);
+    await manager.close();
+  });
+
+  it('shows by default what a document or a kept answer says with a condition', async () => {
+    const manager = makeManager();
+    await manager.ingestDocument('Members may keep up to four hens.', { title: 'Rules' });
+    const answer = await manager.processTurn('assistant', 'Deliveries must go to the back door unless the yard is flooded.');
+    await manager.promoteResponse(answer.id);
+    for (const question of [undefined, 'How many hens may members keep, and where do deliveries go?']) {
+      const prompt = formatContextForPrompt(await manager.getContext(question));
+      expect(prompt).toContain('four hens');
+      expect(prompt).toContain('unless the yard is flooded');
+    }
+    expect((await manager.search('hens members')).knowledge.map(({ item }) => item.fact)).toEqual(['Members may keep up to four hens.']);
     await manager.close();
   });
 

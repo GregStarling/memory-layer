@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { UnsupportedAsyncTransactionError } from '../contracts/errors.js';
 
 import { createInMemoryAdapter } from '../adapters/memory/index.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import {
   normalizeBm25Rank,
-  normalizeTsRank,
   resolveSearchOptions,
   scoreLexical,
 } from '../adapters/shared/search.js';
@@ -44,14 +44,6 @@ describe('Phase 3 shared kernel', () => {
       expect(normalizeBm25Rank(-1)).toBeLessThanOrEqual(1);
       expect(normalizeBm25Rank(null)).toBe(0);
       expect(normalizeBm25Rank(Number.POSITIVE_INFINITY)).toBe(0);
-    });
-
-    it('normalizeTsRank maps ts_rank (higher-is-better) into (0,1]', () => {
-      expect(normalizeTsRank(5)).toBeGreaterThan(normalizeTsRank(0.5));
-      expect(normalizeTsRank(0.5)).toBeGreaterThan(0);
-      expect(normalizeTsRank(5)).toBeLessThanOrEqual(1);
-      expect(normalizeTsRank(0)).toBe(0);
-      expect(normalizeTsRank(null)).toBe(0);
     });
 
     it('resolveSearchOptions defaults activeOnly true and limit 10', () => {
@@ -161,15 +153,14 @@ describe('Phase 3 shared kernel', () => {
       expect(mem.getActiveWorkItems(s)).toHaveLength(0);
     });
 
-    it('still runs async bodies (no regression)', async () => {
+    it('refuses an async body, which it could not roll back', async () => {
       const mem = createInMemoryAdapter();
       const wrapped = wrapSyncAdapter(mem);
       const s = makeScope();
-      const item = await wrapped.transaction(async () => {
-        return wrapped.insertWorkItem({ ...s, kind: 'objective', title: 'ok' });
-      });
-      expect(item.id).toBeGreaterThan(0);
-      expect(mem.getActiveWorkItems(s)).toHaveLength(1);
+      await expect(
+        wrapped.transaction(async () => wrapped.insertWorkItem({ ...s, kind: 'objective', title: 'ok' })),
+      ).rejects.toThrow(UnsupportedAsyncTransactionError);
+      expect(mem.getActiveWorkItems(s)).toHaveLength(0);
     });
   });
 });

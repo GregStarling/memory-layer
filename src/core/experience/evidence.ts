@@ -20,7 +20,10 @@ export const FIRM_CASES = 30;
  * case where it was right. `mostPerSource` keeps one loud source from drowning
  * out many quiet ones.
  */
-export function weigh(tallies: Iterable<Tally>, mostPerSource = Infinity): { cases: number; right: number } {
+export function weigh(
+  tallies: Iterable<Tally>,
+  mostPerSource = Infinity,
+): { cases: number; right: number } {
   let cases = 0;
   let right = 0;
   for (const { trials, successes, corrections } of tallies) {
@@ -58,7 +61,10 @@ export function leastSuccess(tallies: Iterable<Tally>, guess: number): number {
 }
 
 /** Take lessons out, along with what the others say about them. */
-export function withoutLessons(lessons: readonly LessonProvenance[], out: readonly LessonProvenance[]): LessonProvenance[] {
+export function withoutLessons(
+  lessons: readonly LessonProvenance[],
+  out: readonly LessonProvenance[],
+): LessonProvenance[] {
   const ids = new Set(out.map(({ id }) => id));
   const conditions = new Set(out.map(({ lesson }) => JSON.stringify(lesson.when)));
   return lessons

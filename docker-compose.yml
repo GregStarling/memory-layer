@@ -16,12 +16,34 @@ services:
       timeout: 5s
       retries: 5
 
-  memory-layer:
+  # Brings the schema of an older volume up to date. A new volume has it already.
+  migrate:
     build:
       context: .
     depends_on:
       postgres:
         condition: service_healthy
+    environment:
+      MEMORY_DATABASE_URL: postgres://memory:memory@postgres:5432/memory_layer
+    healthcheck:
+      disable: true
+    command:
+      - node
+      - --input-type=module
+      - -e
+      - |
+        import pg from 'pg';
+        import { migratePostgres } from './dist/adapters/postgres/index.js';
+        const pool = new pg.Pool({ connectionString: process.env.MEMORY_DATABASE_URL });
+        await migratePostgres(pool);
+        await pool.end();
+
+  memory-layer:
+    build:
+      context: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
       MEMORY_TRANSPORT: http
       MEMORY_HOST: 0.0.0.0

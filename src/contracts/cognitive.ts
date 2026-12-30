@@ -6,7 +6,8 @@ import type { KnowledgeClass } from './types.js';
  * four-type cognitive taxonomy (episodic, semantic, procedural, working).
  */
 
-export type CognitiveMemoryType = 'episodic' | 'semantic' | 'procedural' | 'working';
+export const COGNITIVE_MEMORY_TYPES = ['episodic', 'semantic', 'procedural', 'working'] as const;
+export type CognitiveMemoryType = (typeof COGNITIVE_MEMORY_TYPES)[number];
 
 export interface CognitiveMemoryItem {
   id: number;
@@ -71,7 +72,15 @@ const knowledgeClassToCognitive: Record<KnowledgeClass, CognitiveMemoryType> = {
  */
 const cognitiveToKnowledgeClasses: Record<CognitiveMemoryType, KnowledgeClass[]> = {
   episodic: [],
-  semantic: ['identity', 'preference', 'constraint', 'project_fact', 'episodic_fact', 'strategy', 'anti_pattern'],
+  semantic: [
+    'identity',
+    'preference',
+    'constraint',
+    'project_fact',
+    'episodic_fact',
+    'strategy',
+    'anti_pattern',
+  ],
   procedural: ['procedure'],
   working: [],
 };

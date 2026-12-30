@@ -4,25 +4,15 @@ import { createInMemoryAdapter } from '../adapters/memory/index.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { ActorRef } from '../contracts/coordination.js';
-import { ValidationError } from '../contracts/errors.js';
 import {
   normalizeScope,
   type MemoryScope,
 } from '../contracts/identity.js';
 import type { StorageAdapter } from '../contracts/storage.js';
-import type { MemoryEventRecord } from '../contracts/temporal.js';
+import type { MemoryEventQuery, MemoryEventRecord } from '../contracts/temporal.js';
 import { createSessionId } from '../core/tokens.js';
-import {
-  createTemporalReplayAdapter,
-  foldTemporalState,
-  listAllMemoryEvents,
-  listAllMemoryEventsBounded,
-  listAllMemoryEventsCrossScope,
-  listAllMemoryEventsCrossScopeBounded,
-  normalizeHandoffAt,
-  normalizeReplayedTemporalState,
-  normalizeWorkClaimAt,
-} from '../core/temporal.js';
+import { eachEvent, normalizeHandoffAt, normalizeWorkClaimAt, stateAt, storeOfPast } from '../core/temporal.js';
+import { foldTemporalState, normalizeReplayedTemporalState } from './helpers/fold.js';
 
 function scope(overrides: Partial<MemoryScope> = {}): MemoryScope {
   return {
@@ -53,7 +43,7 @@ describe('temporal replay helpers', () => {
     vi.useRealTimers();
   });
 
-  it('accumulates paginated events and enforces max-event bounds', async () => {
+  it('reads every page of a list of events', async () => {
     const events: MemoryEventRecord[] = [
       {
         ...normalizeScope(scope()),
@@ -108,33 +98,14 @@ describe('temporal replay helpers', () => {
       },
     ];
 
-    const asyncAdapter = {
-      listMemoryEvents: vi.fn(async (_scope, query) => {
-        const cursor = query?.cursor == null ? 0 : Number(query.cursor);
-        const page = events.filter((event) => Number(event.event_id) > cursor).slice(0, 2);
-        return {
-          events: page,
-          nextCursor: page.length === 2 ? page[1].event_id : null,
-        };
-      }),
-      listMemoryEventsCrossScope: vi.fn(async (_scope, _level, query) => {
-        const cursor = query?.cursor == null ? 0 : Number(query.cursor);
-        const page = events.filter((event) => Number(event.event_id) > cursor).slice(0, 2);
-        return {
-          events: page,
-          nextCursor: page.length === 2 ? page[1].event_id : null,
-        };
-      }),
-    } satisfies Pick<AsyncStorageAdapter, 'listMemoryEvents' | 'listMemoryEventsCrossScope'>;
-
-    await expect(listAllMemoryEvents(asyncAdapter as AsyncStorageAdapter, scope())).resolves.toHaveLength(3);
-    await expect(listAllMemoryEventsCrossScope(asyncAdapter as AsyncStorageAdapter, scope(), 'workspace')).resolves.toHaveLength(3);
-    await expect(
-      listAllMemoryEventsBounded(asyncAdapter as AsyncStorageAdapter, scope(), 2),
-    ).rejects.toBeInstanceOf(ValidationError);
-    await expect(
-      listAllMemoryEventsCrossScopeBounded(asyncAdapter as AsyncStorageAdapter, scope(), 'workspace', 2),
-    ).rejects.toThrow('event range exceeds maximum of 2');
+    const pages = vi.fn(async (query: MemoryEventQuery) => {
+      const page = events.filter((event) => Number(event.event_id) > Number(query.cursor ?? 0)).slice(0, 2);
+      return { events: page, nextCursor: page.length === 2 ? page[1].event_id : null };
+    });
+    const read: MemoryEventRecord[] = [];
+    for await (const event of eachEvent(pages, { entityKind: 'turn' })) read.push(event);
+    expect(read).toEqual(events);
+    expect(pages.mock.calls.map(([{ cursor, entityKind }]) => [cursor, entityKind])).toEqual([[undefined, 'turn'], ['2', 'turn']]);
   });
 
   it('folds temporal state, filters by session, and normalizes expired coordination records', () => {
@@ -570,7 +541,7 @@ describe('temporal replay helpers', () => {
     expect(normalizeHandoffAt(normalized.handoffs[0], 200).decision_reason).toBe('expired');
   });
 
-  it('replays historical reads and rejects write operations', async () => {
+  it('gives a state of the past the reads that a context is made of', async () => {
     let syncAdapter: StorageAdapter;
     let asyncAdapter: AsyncStorageAdapter;
     const localScope = scope({ workspace_id: 'shared' });
@@ -662,7 +633,7 @@ describe('temporal replay helpers', () => {
       actor: actor('alice'),
       session_id: sessionId,
       visibility_class: 'private',
-      lease_seconds: 30,
+      lease_seconds: 10_000_000_000, // so that it has not lapsed when it is released
       claimed_at: 100,
     });
     syncAdapter.releaseWorkClaim(releasedClaim.id, actor('alice'), 'done');
@@ -700,17 +671,6 @@ describe('temporal replay helpers', () => {
       target_id: localWorkItem.id,
       association_type: 'supports',
     });
-    syncAdapter.upsertSessionState({
-      ...normalizeScope(localScope),
-      session_id: sessionId,
-      currentObjective: 'Replay',
-      blockers: ['time'],
-      assumptions: [],
-      pendingDecisions: [],
-      activeTools: ['vitest'],
-      recentOutputs: ['coverage'],
-      updatedAt: 120,
-    });
     const pendingHandoff = syncAdapter.createHandoff({
       ...workspacePeer,
       work_item_id: crossScopeWorkItem.id,
@@ -730,313 +690,49 @@ describe('temporal replay helpers', () => {
     // cross-scope read from localScope captures the full seeded set. The private
     // local rows are then still correctly EXCLUDED from cross-scope reads issued
     // by workspaceLocal (a different scope_id) below.
-    const replayState = foldTemporalState(
-      await listAllMemoryEventsCrossScope(asyncAdapter, localScope, 'workspace'),
-    );
-    const replay = createTemporalReplayAdapter(replayState, 200);
+    const head = { eventId: (await asyncAdapter.getTemporalWatermark('temporal', localScope))!.last_event_id };
+    const state = await stateAt(asyncAdapter, localScope, head, 200, { sessionId, level: 'workspace' });
+    const replay = storeOfPast(state, 200);
 
-    await expect(replay.getTurnById(activeTurn.id)).resolves.toMatchObject({ id: activeTurn.id });
+    expect(state.turns.map(({ id }) => id)).toEqual([activeTurn.id, archivedTurn.id]);
+    expect(state.workingMemory.map(({ id }) => id)).toEqual([expiredWorking.id, activeWorking.id]);
     await expect(replay.getActiveTurns(localScope, sessionId)).resolves.toHaveLength(1);
-    await expect(replay.searchTurns(localScope, 'deploy')).resolves.toHaveLength(1);
-    await expect(replay.getArchivedTurnRange(sessionId, 1, 99, localScope)).resolves.toHaveLength(1);
-
-    await expect(replay.getWorkingMemoryById(activeWorking.id)).resolves.toMatchObject({ id: activeWorking.id });
-    await expect(replay.getWorkingMemoryBySession(sessionId, localScope)).resolves.toHaveLength(2);
     await expect(replay.getActiveWorkingMemory(localScope, sessionId)).resolves.toHaveLength(1);
-    await expect(replay.getLatestWorkingMemory(localScope, sessionId)).resolves.toMatchObject({ id: activeWorking.id });
-    await expect(
-      replay.getWorkingMemoryByTimeRange(localScope, {
-        start_at: expiredWorking.created_at,
-        end_at: activeWorking.created_at,
-      }),
-    ).resolves.toHaveLength(2);
 
-    await expect(replay.getKnowledgeMemoryById(localKnowledge.id)).resolves.toMatchObject({ id: localKnowledge.id });
     await expect(replay.getActiveKnowledgeMemory(localScope)).resolves.toHaveLength(1);
     // F4: workspaceLocal (scope_id 'mine') sees only the peer's WORKSPACE-class
     // fact; the local PRIVATE fact (scope_id 'thread-1') is correctly excluded.
-    await expect(replay.getActiveKnowledgeCrossScope(workspaceLocal, 'workspace')).resolves.toHaveLength(1);
-    await expect(
-      replay.getKnowledgeSince(workspaceLocal, 'workspace', workspaceKnowledge.created_at),
-    ).resolves.toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: workspaceKnowledge.id })]),
-    );
-    await expect(
-      replay.getKnowledgeByTimeRange(localScope, {
-        start_at: localKnowledge.created_at,
-        end_at: localKnowledge.created_at,
-      }),
-    ).resolves.toHaveLength(1);
+    await expect(replay.getActiveKnowledgeCrossScope(workspaceLocal, 'workspace')).resolves.toMatchObject([{ id: workspaceKnowledge.id }]);
     await expect(replay.searchKnowledge(localScope, 'deploy')).resolves.toHaveLength(1);
     await expect(replay.searchKnowledgeCrossScope(workspaceLocal, 'workspace', 'shared deployment')).resolves.toHaveLength(1);
 
-    await expect(replay.getWorkItemById(localWorkItem.id)).resolves.toMatchObject({ id: localWorkItem.id });
     await expect(replay.getActiveWorkItems(localScope)).resolves.toHaveLength(1);
     // F4: only the peer's workspace-class work item surfaces cross-scope to
-    // workspaceLocal; the local private work item is excluded.
-    await expect(replay.getActiveWorkItemsCrossScope(workspaceLocal, 'workspace')).resolves.toHaveLength(1);
+    // workspaceLocal; the local private work item is excluded. An item of another
+    // session is left out.
+    expect(state.workItems.map(({ id }) => id)).toEqual([localWorkItem.id]);
+    const peers = storeOfPast(await stateAt(asyncAdapter, localScope, head, 200, { sessionId: 'peer-session', level: 'workspace' }), 200);
+    await expect(peers.getActiveWorkItemsCrossScope(workspaceLocal, 'workspace')).resolves.toMatchObject([{ id: crossScopeWorkItem.id }]);
     await expect(replay.getWorkItemsByTimeRange(localScope, { start_at: 0, end_at: 500 })).resolves.toHaveLength(1);
-    await expect(replay.getWorkItemsByTimeRangeCrossScope(workspaceLocal, 'workspace', { start_at: 0, end_at: 500 })).resolves.toHaveLength(1);
+    await expect(replay.getWorkItemsByTimeRange(localScope, { end_at: 99 })).resolves.toEqual([]);
+    await expect(peers.getWorkItemsByTimeRangeCrossScope(workspaceLocal, 'workspace', { start_at: 0, end_at: 500 })).resolves.toHaveLength(1);
 
-    await expect(replay.getActiveWorkClaim(crossScopeWorkItem.id)).resolves.toBeNull();
-    await expect(
-      replay.listWorkClaims(workspacePeer, {
-        includeExpired: true,
-        includeReleased: true,
-        sessionId: 'peer-session',
-      }),
-    ).resolves.toMatchObject([{ id: expiredClaim.id, status: 'expired' }]);
-    // F4: the released local claim is private (scope 'thread-1') and excluded
-    // from workspaceLocal's cross-scope view; only the peer's workspace-class
-    // expired claim surfaces.
-    await expect(
-      replay.listWorkClaimsCrossScope(workspaceLocal, 'workspace', {
-        includeExpired: true,
-        includeReleased: true,
-      }),
-    ).resolves.toHaveLength(1);
+    expect(state.workClaims.map(({ id, status }) => [id, status])).toEqual([[releasedClaim.id, 'released'], [expiredClaim.id, 'expired']]);
+    await expect(replay.listWorkClaims(localScope)).resolves.toEqual([]);
+    await expect(replay.listWorkClaimsCrossScope(workspaceLocal, 'workspace')).resolves.toEqual([]);
+    const bob = { actor_kind: 'agent', actor_id: 'bob' } as const;
+    await expect(replay.listHandoffs(workspacePeer, { actor: bob })).resolves.toMatchObject([{ id: pendingHandoff.id, status: 'expired' }]);
+    await expect(replay.listHandoffs(workspacePeer, { actor: { ...bob, actor_id: 'eve' } })).resolves.toEqual([]);
+    await expect(replay.listHandoffsCrossScope(workspaceLocal, 'workspace')).resolves.toHaveLength(1);
 
-    await expect(
-      replay.listHandoffs(workspacePeer, {
-        statuses: ['expired'],
-        actor: { actor_kind: 'agent', actor_id: 'bob' },
-      }),
-    ).resolves.toMatchObject([{ id: pendingHandoff.id, status: 'expired' }]);
-    await expect(
-      replay.listHandoffsCrossScope(workspaceLocal, 'workspace', {
-        statuses: ['expired'],
-      }),
-    ).resolves.toHaveLength(1);
-
-    await expect(replay.getPlaybookById(acceptedPlaybook.id)).resolves.toMatchObject({ id: acceptedPlaybook.id });
-    await expect(replay.getActivePlaybooks(localScope)).resolves.toHaveLength(1);
     // F4: only the peer's workspace-class playbook surfaces cross-scope; the
     // local private playbook is excluded.
-    await expect(replay.getActivePlaybooksCrossScope(workspaceLocal, 'workspace')).resolves.toHaveLength(1);
+    expect(state.playbooks.map(({ id }) => id)).toEqual([acceptedPlaybook.id, workspacePlaybook.id]);
     await expect(replay.searchPlaybooks(localScope, 'deploy playbook')).resolves.toHaveLength(1);
     await expect(replay.searchPlaybooksCrossScope(workspaceLocal, 'workspace', 'shared guide')).resolves.toHaveLength(1);
 
-    await expect(replay.getAssociationById(association.id)).resolves.toMatchObject({ id: association.id });
+    expect(state.associations.map(({ id }) => id)).toEqual([association.id]);
     await expect(replay.getAssociationsFrom('knowledge', localKnowledge.id, localScope)).resolves.toHaveLength(1);
     await expect(replay.getAssociationsTo('work_item', localWorkItem.id, localScope)).resolves.toHaveLength(1);
-    await expect(replay.listAssociations(localScope)).resolves.toHaveLength(1);
-
-    await expect(replay.getSessionState(localScope, sessionId)).resolves.toMatchObject({ session_id: sessionId });
-    await expect(
-      replay.upsertSessionState({
-        ...normalizeScope(localScope),
-        session_id: 'new-session',
-        currentObjective: 'Resume',
-        blockers: [],
-        assumptions: [],
-        pendingDecisions: [],
-        activeTools: [],
-        recentOutputs: [],
-        updatedAt: 300,
-      }),
-    ).resolves.toMatchObject({
-      session_id: 'new-session',
-      source_event_id: replayState.watermarkEventId,
-    });
-    await expect(replay.getTemporalWatermark()).resolves.toMatchObject({
-      last_event_id: replayState.watermarkEventId,
-    });
-    await expect(replay.transaction(async () => 'ok')).resolves.toBe('ok');
-    await expect(replay.close()).resolves.toBeUndefined();
-    await expect(replay.getKnowledgeCandidateById(1)).resolves.toBeNull();
-    await expect(replay.listKnowledgeCandidates(localScope)).resolves.toEqual([]);
-    await expect(replay.listKnowledgeEvidenceForKnowledge(localKnowledge.id)).resolves.toEqual([]);
-    await expect(replay.listKnowledgeEvidenceForCandidate(1)).resolves.toEqual([]);
-    await expect(replay.getRecentKnowledgeMemoryAudits(localScope)).resolves.toEqual([]);
-    await expect(replay.getKnowledgeMemoryAuditsForKnowledge(localScope, localKnowledge.id)).resolves.toEqual([]);
-    await expect(replay.touchKnowledgeMemory(localKnowledge.id)).resolves.toBeUndefined();
-    await expect(replay.touchKnowledgeMemories([localKnowledge.id])).resolves.toBeUndefined();
-    await expect(replay.getContextMonitor(localScope)).resolves.toBeNull();
-    await expect(replay.getCompactionLogById(1)).resolves.toBeNull();
-    await expect(replay.getRecentCompactionLogs(localScope)).resolves.toEqual([]);
-    await expect(replay.getPlaybookRevisions(acceptedPlaybook.id)).resolves.toEqual([]);
-
-    const unsupportedSyncCalls = [
-      () =>
-        replay.insertTurn({
-          ...localScope,
-          session_id: sessionId,
-          actor: 'user',
-          role: 'user',
-          content: 'nope',
-        }),
-      () => replay.insertTurns([]),
-      () => replay.archiveTurn(activeTurn.id, 200, 1),
-      () =>
-        replay.insertWorkingMemory({
-          ...localScope,
-          session_id: sessionId,
-          summary: 'x',
-          key_entities: [],
-          topic_tags: [],
-          turn_id_start: 1,
-          turn_id_end: 1,
-          turn_count: 1,
-          compaction_trigger: 'manual',
-        }),
-      () => replay.expireWorkingMemory(expiredWorking.id),
-      () => replay.markWorkingMemoryPromoted(activeWorking.id, 1),
-      () =>
-        replay.insertKnowledgeMemory({
-          ...localScope,
-          fact: 'x',
-          fact_type: 'reference',
-          source: 'manual',
-          confidence: 'high',
-        }),
-      () => replay.insertKnowledgeMemories([]),
-      () => replay.insertKnowledgeCandidate({
-        ...localScope,
-        working_memory_id: activeWorking.id,
-        fact: 'x',
-        fact_type: 'reference',
-        knowledge_class: 'project_fact',
-        normalized_fact: 'x',
-        confidence: 'high',
-      }),
-      () => replay.insertKnowledgeCandidates([]),
-      () =>
-        replay.insertKnowledgeEvidence({
-          ...localScope,
-          source_type: 'manual',
-          support_polarity: 'supports',
-          excerpt: 'x',
-        }),
-      () => replay.insertKnowledgeEvidenceBatch([]),
-      () =>
-        replay.insertKnowledgeMemoryAudit({
-          ...localScope,
-          fact: 'x',
-          fact_type: 'reference',
-          confidence: 'high',
-          decision: 'created',
-        }),
-      () => replay.retireKnowledgeMemory(localKnowledge.id),
-      () => replay.supersedeKnowledgeMemory(localKnowledge.id, workspaceKnowledge.id),
-      () =>
-        replay.insertWorkItem({
-          ...localScope,
-          kind: 'objective',
-          title: 'x',
-        }),
-      () => replay.updateWorkItemStatus(localWorkItem.id, 'done'),
-      () => replay.deleteWorkItem(localWorkItem.id),
-      () => replay.upsertContextMonitor({
-        ...localScope,
-        compaction_state: 'idle',
-        active_turn_count: 1,
-        active_token_estimate: 1,
-        compaction_score: 0,
-      }),
-      () => replay.insertCompactionLog({
-        ...localScope,
-        session_id: sessionId,
-        trigger_type: 'manual',
-        turn_id_start: 1,
-        turn_id_end: 1,
-        turns_compacted: 1,
-        tokens_compacted_estimate: 1,
-        working_memory_id: activeWorking.id,
-        active_turn_count_before: 1,
-        active_turn_count_after: 1,
-        duration_ms: 1,
-      }),
-      () => replay.insertPlaybook({
-        ...localScope,
-        title: 'x',
-        description: 'x',
-        instructions: 'x',
-      }),
-      () => replay.updatePlaybook(acceptedPlaybook.id, { title: 'x' }),
-      () => replay.recordPlaybookUse(acceptedPlaybook.id),
-      () =>
-        replay.insertPlaybookRevision({
-          ...localScope,
-          playbook_id: acceptedPlaybook.id,
-          instructions: 'x',
-          revision_reason: 'x',
-        }),
-      () =>
-        replay.insertAssociation({
-          ...localScope,
-          source_kind: 'knowledge',
-          source_id: localKnowledge.id,
-          target_kind: 'playbook',
-          target_id: acceptedPlaybook.id,
-          association_type: 'related_to',
-        }),
-      () => replay.deleteAssociation(association.id),
-      () =>
-        replay.insertMemoryEvent({
-          ...normalizeScope(localScope),
-          entity_kind: 'turn',
-          entity_id: '1',
-          event_type: 'turn.created',
-          payload: {},
-        }),
-      () => replay.upsertTemporalWatermark({ projection_name: 'temporal', last_event_id: '1' }),
-    ];
-    for (const call of unsupportedSyncCalls) {
-      expect(call).toThrow('Temporal replay adapter does not support');
-    }
-
-    await expect(replay.getActiveTurnsPaginated(localScope, { limit: 1 })).rejects.toThrow(
-      'Temporal replay adapter does not support getActiveTurnsPaginated',
-    );
-    await expect(replay.listMemoryEvents(localScope)).rejects.toThrow(
-      'Temporal replay adapter does not support listMemoryEvents',
-    );
-    await expect(replay.listMemoryEventsCrossScope(localScope, 'scope')).rejects.toThrow(
-      'Temporal replay adapter does not support listMemoryEventsCrossScope',
-    );
-    await expect(replay.getMemoryEventsByEntity(localScope, 'turn', '1')).rejects.toThrow(
-      'Temporal replay adapter does not support getMemoryEventsByEntity',
-    );
-    await expect(replay.getMemoryEventsBySession(localScope, sessionId)).rejects.toThrow(
-      'Temporal replay adapter does not support getMemoryEventsBySession',
-    );
-    await expect(
-      replay.updateWorkItem(localWorkItem.id, { title: 'x' }),
-    ).rejects.toThrow('Temporal replay adapter does not support updateWorkItem');
-    await expect(
-      replay.claimWorkItem({
-        ...localScope,
-        work_item_id: localWorkItem.id,
-        actor: actor('alice'),
-        visibility_class: 'private',
-      }),
-    ).rejects.toThrow('Temporal replay adapter does not support claimWorkItem');
-    await expect(replay.renewWorkClaim(expiredClaim.id, actor('bob'))).rejects.toThrow(
-      'Temporal replay adapter does not support renewWorkClaim',
-    );
-    await expect(replay.releaseWorkClaim(expiredClaim.id, actor('bob'))).rejects.toThrow(
-      'Temporal replay adapter does not support releaseWorkClaim',
-    );
-    await expect(
-      replay.createHandoff({
-        ...localScope,
-        work_item_id: localWorkItem.id,
-        from_actor: actor('alice'),
-        to_actor: actor('bob'),
-        summary: 'x',
-        visibility_class: 'private',
-      }),
-    ).rejects.toThrow('Temporal replay adapter does not support createHandoff');
-    await expect(replay.acceptHandoff(pendingHandoff.id, actor('bob'))).rejects.toThrow(
-      'Temporal replay adapter does not support acceptHandoff',
-    );
-    await expect(replay.rejectHandoff(pendingHandoff.id, actor('bob'))).rejects.toThrow(
-      'Temporal replay adapter does not support rejectHandoff',
-    );
-    await expect(replay.cancelHandoff(pendingHandoff.id, actor('alice'))).rejects.toThrow(
-      'Temporal replay adapter does not support cancelHandoff',
-    );
-
-    syncAdapter.close();
   });
 });

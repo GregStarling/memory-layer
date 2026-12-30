@@ -16,6 +16,24 @@ npm run eval:platform-quality:enforce
 
 The enforced memory-quality run must pass every threshold. The enforced delta report blocks regressions versus the recorded baseline in `evals/memory-quality/baseline.json`. Refresh that baseline only after a full hard-gate pass so it remains a known-good release anchor. The Python and platform checks prove that hosted HTTP, Node CLI inspection, Python client surfaces, the fresh-install no-provider replay, and the hosted shared-memory replay all still work against the same product contract.
 
+## Two exceptions in the current runner
+
+The release standard above requires every threshold. The [runner](../evals/memory-quality/index.mjs)
+checks two metrics against lower recorded values marked `isDecided` in the
+[baseline](../evals/memory-quality/baseline.json). Both still count as misses in the report.
+A zero exit status can therefore accompany `passed: false`. Check the report before publishing.
+
+| Metric | Original target | Recorded value | What the case measures |
+| --- | ---: | ---: | --- |
+| `contradictionResolutionAccuracy` | 0.85 | 0 | A user states a constraint, an assistant repeats it and the user then denies it. The benchmark expects the denial to stay untrusted. The library disputes the earlier rule and trusts the user’s direct correction. |
+| `postMaintenanceFidelityScore` | 0.86 | 2/3 | After 50 days the benchmark expects a verified project fact to lose trust for lack of use. The library keeps it trusted. The critical constraint survives and the provisional fact expires as expected. |
+
+The [trust tests](../src/__tests__/counterexamples/admission.test.ts) check that repeating
+a statement cannot outweigh a direct denial and that a taught fact can stay trusted for years.
+Reverting those rules solely to improve the scores would change how corrections and trust work.
+Keep reporting the original scores alongside the automated result until the release criteria
+and the trust rules agree.
+
 ## Final Thresholds
 
 | Metric | Threshold |

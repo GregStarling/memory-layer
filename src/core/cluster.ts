@@ -35,38 +35,20 @@ export interface ClusterResult {
 }
 
 /**
- * Build an adjacency list from associations, restricted to knowledge-to-knowledge edges.
+ * Each end of the links with what it is linked to, both in the order in which they appear.
  */
-function buildAdjacency(
-  associations: Association[],
-  knowledgeIds: Set<number>,
-): Map<number, Map<number, string[]>> {
-  const adj = new Map<number, Map<number, string[]>>();
-
-  const ensureNode = (id: number) => {
-    if (!adj.has(id)) adj.set(id, new Map());
-  };
-
-  for (const a of associations) {
-    if (a.source_kind !== 'knowledge' || a.target_kind !== 'knowledge') continue;
-    if (!knowledgeIds.has(a.source_id) || !knowledgeIds.has(a.target_id)) continue;
-    if (a.source_id === a.target_id) continue;
-
-    ensureNode(a.source_id);
-    ensureNode(a.target_id);
-
-    const srcNeighbors = adj.get(a.source_id)!;
-    const tgtNeighbors = adj.get(a.target_id)!;
-
-    if (!srcNeighbors.has(a.target_id)) srcNeighbors.set(a.target_id, []);
-    srcNeighbors.get(a.target_id)!.push(a.association_type);
-
-    if (!tgtNeighbors.has(a.source_id)) tgtNeighbors.set(a.source_id, []);
-    tgtNeighbors.get(a.source_id)!.push(a.association_type);
+export function adjacencyOf<Node>(links: Iterable<readonly [Node, Node]>): Map<Node, Set<Node>> {
+  const linked = new Map<Node, Set<Node>>();
+  const link = (from: Node, to: Node) => linked.set(from, (linked.get(from) ?? new Set()).add(to));
+  for (const [a, b] of links) {
+    link(a, b);
+    link(b, a);
   }
-
-  return adj;
+  return linked;
 }
+
+export const joinsFacts = (edge: Association): boolean =>
+  edge.source_kind === 'knowledge' && edge.target_kind === 'knowledge';
 
 /**
  * Label propagation community detection.
@@ -75,17 +57,10 @@ function buildAdjacency(
  * the most frequent label among its neighbors (ties broken by smallest label).
  * Converges when no labels change, or after maxIterations.
  */
-function labelPropagation(
-  adj: Map<number, Map<number, string[]>>,
-  maxIterations = 20,
-): Map<number, number> {
-  const labels = new Map<number, number>();
+function labelPropagation(adj: Map<number, Set<number>>, maxIterations = 20): Map<number, number> {
   const nodes = [...adj.keys()];
-
   // Initialize: each node is its own label
-  for (const node of nodes) {
-    labels.set(node, node);
-  }
+  const labels = new Map(nodes.map((node) => [node, node]));
 
   for (let iter = 0; iter < maxIterations; iter++) {
     let changed = false;
@@ -99,12 +74,9 @@ function labelPropagation(
     }
 
     for (const node of nodes) {
-      const neighbors = adj.get(node);
-      if (!neighbors || neighbors.size === 0) continue;
-
       // Count neighbor labels
       const labelCounts = new Map<number, number>();
-      for (const [neighbor] of neighbors) {
+      for (const neighbor of adj.get(node)!) {
         const neighborLabel = labels.get(neighbor)!;
         labelCounts.set(neighborLabel, (labelCounts.get(neighborLabel) ?? 0) + 1);
       }
@@ -145,106 +117,58 @@ export function computeClusters(
 
   const knowledgeIds = new Set(knowledge.map((k) => k.id));
   const knowledgeById = new Map(knowledge.map((k) => [k.id, k]));
-  const adj = buildAdjacency(associations, knowledgeIds);
+  const between = associations.filter(
+    (edge) =>
+      joinsFacts(edge) &&
+      edge.source_id !== edge.target_id &&
+      knowledgeIds.has(edge.source_id) &&
+      knowledgeIds.has(edge.target_id),
+  );
+  const adj = adjacencyOf(between.map((edge) => [edge.source_id, edge.target_id]));
 
   // Run label propagation
   const labels = labelPropagation(adj);
 
-  // Group nodes by label
-  const clusterMembers = new Map<number, number[]>();
-  for (const [nodeId, label] of labels) {
-    if (!clusterMembers.has(label)) clusterMembers.set(label, []);
-    clusterMembers.get(label)!.push(nodeId);
-  }
+  const clusterMembers = groupBy(labels.keys(), (id) => [labels.get(id)!]);
 
-  // Build clusters, filtering by minimum size
-  const clusters: KnowledgeCluster[] = [];
-  let nextClusterId = 0;
   const nodeToClusterId = new Map<number, number>();
-
-  for (const [, members] of clusterMembers) {
-    if (members.length < minClusterSize) continue;
-
-    const clusterId = nextClusterId++;
-    for (const m of members) {
-      nodeToClusterId.set(m, clusterId);
-    }
-
-    // Compute degree within cluster
-    const memberSet = new Set(members);
-    const degrees = new Map<number, number>();
-    let internalEdges = 0;
-
-    for (const m of members) {
-      const neighbors = adj.get(m);
-      if (!neighbors) continue;
-      let deg = 0;
-      for (const [neighbor] of neighbors) {
-        if (memberSet.has(neighbor)) {
-          deg++;
-          internalEdges++;
-        }
-      }
-      degrees.set(m, deg);
-    }
-    // Each edge counted twice (once from each end)
-    internalEdges = Math.floor(internalEdges / 2);
-
-    // Top facts by degree
-    const topFacts = members
-      .map((id) => ({
+  const clusters = [...clusterMembers.values()]
+    .filter((members) => members.length >= minClusterSize)
+    .map((members, clusterId): KnowledgeCluster => {
+      for (const id of members) nodeToClusterId.set(id, clusterId);
+      const degreeOf = (id: number): number =>
+        [...adj.get(id)!].filter((other) => labels.get(other) === labels.get(id)).length;
+      const facts = members.map((id) => ({
         id,
         fact: knowledgeById.get(id)?.fact ?? '',
-        degree: degrees.get(id) ?? 0,
-      }))
-      .sort((a, b) => b.degree - a.degree)
-      .slice(0, maxTopFacts);
+        degree: degreeOf(id),
+      }));
+      // Each edge is counted from both of its ends.
+      const internalEdges = facts.reduce((sum, { degree }) => sum + degree, 0) / 2;
+      const possibleEdges = (members.length * (members.length - 1)) / 2;
+      return {
+        clusterId,
+        memberIds: members.sort((a, b) => a - b),
+        topFacts: facts.sort((a, b) => b.degree - a.degree).slice(0, maxTopFacts),
+        cohesion: possibleEdges > 0 ? internalEdges / possibleEdges : 0,
+        internalEdges,
+      };
+    })
+    .sort((a, b) => b.memberIds.length - a.memberIds.length);
 
-    // Cohesion: ratio of actual internal edges to maximum possible
-    const maxPossibleEdges = (members.length * (members.length - 1)) / 2;
-    const cohesion = maxPossibleEdges > 0 ? internalEdges / maxPossibleEdges : 0;
-
-    clusters.push({
-      clusterId,
-      memberIds: members.sort((a, b) => a - b),
-      topFacts,
-      cohesion,
-      internalEdges,
-    });
+  const bridges = new Map<string, InterClusterRelationship>();
+  for (const edge of associations) {
+    if (!joinsFacts(edge)) continue;
+    const ends = [edge.source_id, edge.target_id].map((id) => nodeToClusterId.get(id));
+    const [clusterA, clusterB] = ends.sort((a, b) => a! - b!);
+    if (clusterA == null || clusterB == null || clusterA === clusterB) continue;
+    const key = `${clusterA}:${clusterB}`;
+    const bridge = bridges.get(key) ?? { clusterA, clusterB, edgeCount: 0, types: [] };
+    bridges.set(key, bridge);
+    bridge.edgeCount += 1;
+    if (!bridge.types.includes(edge.association_type)) bridge.types.push(edge.association_type);
   }
-
-  // Sort clusters by size descending
-  clusters.sort((a, b) => b.memberIds.length - a.memberIds.length);
-
-  // Compute inter-cluster relationships
-  const interClusterRelationships: InterClusterRelationship[] = [];
-  const interClusterEdges = new Map<string, { count: number; types: Set<string> }>();
-
-  for (const a of associations) {
-    if (a.source_kind !== 'knowledge' || a.target_kind !== 'knowledge') continue;
-    const clA = nodeToClusterId.get(a.source_id);
-    const clB = nodeToClusterId.get(a.target_id);
-    if (clA == null || clB == null || clA === clB) continue;
-
-    const key = clA < clB ? `${clA}:${clB}` : `${clB}:${clA}`;
-    if (!interClusterEdges.has(key)) {
-      interClusterEdges.set(key, { count: 0, types: new Set() });
-    }
-    const entry = interClusterEdges.get(key)!;
-    entry.count++;
-    entry.types.add(a.association_type);
-  }
-
-  for (const [key, value] of interClusterEdges) {
-    const [a, b] = key.split(':').map(Number);
-    interClusterRelationships.push({
-      clusterA: a,
-      clusterB: b,
-      edgeCount: value.count,
-      types: [...value.types],
-    });
-  }
-
+  const interClusterRelationships = [...bridges.values()];
   interClusterRelationships.sort((a, b) => b.edgeCount - a.edgeCount);
 
   return { clusters, interClusterRelationships };
@@ -256,26 +180,24 @@ export function computeClusters(
 export function formatClustersAsSection(result: ClusterResult): GraphReportSection | null {
   if (result.clusters.length === 0) return null;
 
-  const lines: string[] = [];
-
-  for (const cluster of result.clusters.slice(0, 5)) {
+  const lines = result.clusters.slice(0, 5).map((cluster) => {
     const topFactLabels = cluster.topFacts
       .slice(0, 3)
       .map((f) => truncate(f.fact, 60))
       .join('; ');
-    lines.push(
-      `- **Cluster ${cluster.clusterId}** (${cluster.memberIds.length} facts, cohesion ${cluster.cohesion.toFixed(2)}): ${topFactLabels}`,
-    );
-  }
+    return `- **Cluster ${cluster.clusterId}** (${cluster.memberIds.length} facts, cohesion ${cluster.cohesion.toFixed(2)}): ${topFactLabels}`;
+  });
 
-  if (result.interClusterRelationships.length > 0) {
-    lines.push('');
-    lines.push('**Bridges:**');
-    for (const rel of result.interClusterRelationships.slice(0, 3)) {
-      lines.push(
-        `- Cluster ${rel.clusterA} ↔ Cluster ${rel.clusterB}: ${rel.edgeCount} edge(s) [${rel.types.join(', ')}]`,
-      );
-    }
+  const bridges = result.interClusterRelationships.slice(0, 3);
+  if (bridges.length > 0) {
+    lines.push(
+      '',
+      '**Bridges:**',
+      ...bridges.map(
+        (rel) =>
+          `- Cluster ${rel.clusterA} ↔ Cluster ${rel.clusterB}: ${rel.edgeCount} edge(s) [${rel.types.join(', ')}]`,
+      ),
+    );
   }
 
   return {
@@ -295,23 +217,35 @@ export function expandFromClusters(
   clusterResult: ClusterResult,
   maxExpansion = 10,
 ): number[] {
-  const seedSet = new Set(seedIds);
-  const expanded = new Set<number>();
-
-  for (const cluster of clusterResult.clusters) {
-    const hasOverlap = cluster.memberIds.some((id) => seedSet.has(id));
-    if (!hasOverlap) continue;
-    for (const id of cluster.memberIds) {
-      if (!seedSet.has(id)) {
-        expanded.add(id);
-      }
-    }
-  }
-
-  return [...expanded].slice(0, maxExpansion);
+  const seeds = new Set(seedIds);
+  const related = clusterResult.clusters
+    .filter(({ memberIds }) => memberIds.some((id) => seeds.has(id)))
+    .flatMap(({ memberIds }) => memberIds.filter((id) => !seeds.has(id)));
+  return [...new Set(related)].slice(0, maxExpansion);
 }
 
-function truncate(text: string, maxLen: number): string {
+/** The names of what an association connects. */
+export const endsOf = (edge: Association): [source: string, target: string] => [
+  `${edge.source_kind}:${edge.source_id}`,
+  `${edge.target_kind}:${edge.target_id}`,
+];
+
+export function truncate(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text;
   return text.slice(0, maxLen - 3) + '...';
+}
+
+export function groupBy<Item, Name>(
+  items: Iterable<Item>,
+  namesOf: (item: Item) => Name[],
+): Map<Name, Item[]> {
+  const groups = new Map<Name, Item[]>();
+  for (const item of items) {
+    for (const name of namesOf(item)) {
+      const group = groups.get(name);
+      if (group) group.push(item);
+      else groups.set(name, [item]);
+    }
+  }
+  return groups;
 }

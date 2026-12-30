@@ -5,7 +5,7 @@ Python client for the `memory-layer` HTTP service.
 ## Install
 
 ```bash
-pip install ai-memory-layer-client
+pip install https://github.com/GregStarling/memory-layer/releases/download/6.0.0/ai_memory_layer_client-6.0.0-py3-none-any.whl
 ```
 
 For local development and tests:

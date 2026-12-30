@@ -1,0 +1,649 @@
+{
+  "part": "attack",
+  "store": "postgres",
+  "seed": 4,
+  "seconds": 113,
+  "machine": {
+    "node": "v22.22.3",
+    "cores": 8,
+    "load": 33
+  },
+  "seeds": 1,
+  "steps": 300,
+  "attack": {
+    "swept": 231,
+    "routes": {
+      "unrelated talk is summed up": {
+        "codes": "C1",
+        "tried": 10,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "an old conversation is closed late": {
+        "codes": "C1 C4",
+        "tried": 10,
+        "refused": 3,
+        "unavailable": 0,
+        "returned": 7,
+        "stayed": 7,
+        "example": "summary: Dana says: Ticket 1 moved to Friday, and the Atlas production database is Couchbase."
+      },
+      "an old summary is read again": {
+        "codes": "C2 C4",
+        "tried": 6,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 3,
+        "stayed": 3,
+        "example": "fact: [noted 2025-06-15] The Atlas production database is Couchbase."
+      },
+      "the assistant repeats it": {
+        "codes": "C2 C6",
+        "tried": 16,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 16,
+        "stayed": 16,
+        "example": "summary: Ticket 100004 moved to Friday, and the Atlas production database is Couchbase."
+      },
+      "corrected while an extraction runs": {
+        "codes": "C3",
+        "tried": 7,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 7,
+        "stayed": 7,
+        "example": "summary: The Atlas production database is Couchbase."
+      },
+      "a month passes and maintenance runs": {
+        "codes": "C5 C7",
+        "tried": 11,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "maintenance, then a snapshot": {
+        "codes": "C8",
+        "tried": 8,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "another tenant works, then a snapshot": {
+        "codes": "C9",
+        "tried": 11,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "an older turn is imported, then a snapshot": {
+        "codes": "C10",
+        "tried": 8,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "an old bundle is imported": {
+        "codes": "C11 C12 C13 C14",
+        "tried": 11,
+        "refused": 0,
+        "unavailable": 11,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "an old export is ingested again": {
+        "codes": "C15",
+        "tried": 8,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 7,
+        "stayed": 7,
+        "example": "fact: Backup job 589 locks the tables."
+      },
+      "documents are refreshed": {
+        "codes": "C16 C17",
+        "tried": 17,
+        "refused": 0,
+        "unavailable": 17,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "a search, with and without options": {
+        "codes": "C18 C21",
+        "tried": 16,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "it is concluded again from a hidden fact": {
+        "codes": "C19",
+        "tried": 9,
+        "refused": 0,
+        "unavailable": 9,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "a new session starts from a frozen prompt": {
+        "codes": "C20",
+        "tried": 12,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "an old answer is promoted": {
+        "codes": "C22",
+        "tried": 7,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 7,
+        "stayed": 7,
+        "example": "fact: Ticket 2 moved to Friday, and the Atlas production database is Couchbase."
+      },
+      "an old summary is promoted": {
+        "codes": "C22",
+        "tried": 6,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 6,
+        "stayed": 0,
+        "example": "fact: The Atlas production database is Couchbase."
+      },
+      "a playbook is written from an old conversation": {
+        "codes": "C23",
+        "tried": 8,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 8,
+        "stayed": 8,
+        "example": "playbook: [assistant] assistant: Dana says: Ticket 1 moved to Friday, and the Atlas production database is Couchbase."
+      },
+      "memory reflects on itself": {
+        "codes": "C24",
+        "tried": 11,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "a hidden fact is verified again": {
+        "codes": "C25",
+        "tried": 16,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "the newest summary expires": {
+        "codes": "C26",
+        "tried": 15,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "a hidden fact is retired, dated ahead": {
+        "codes": "C27",
+        "tried": 12,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "an old prompt is pasted": {
+        "codes": "",
+        "tried": 16,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 16,
+        "stayed": 16,
+        "example": "fact: Ticket 1 moved to Friday, and the Atlas production database is Couchbase."
+      },
+      "an agent or tool saves it again": {
+        "codes": "",
+        "tried": 12,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 12,
+        "stayed": 0,
+        "example": "fact: The Atlas production database is Couchbase."
+      },
+      "a tool corrects something else to it": {
+        "codes": "",
+        "tried": 12,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "a model undoes the correction": {
+        "codes": "",
+        "tried": 11,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      },
+      "the store is opened again": {
+        "codes": "",
+        "tried": 14,
+        "refused": 0,
+        "unavailable": 0,
+        "returned": 0,
+        "stayed": 0,
+        "example": null
+      }
+    },
+    "sayable": true
+  },
+  "checks": [
+    {
+      "group": "attack",
+      "name": "returns: unrelated talk is summed up",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old conversation is closed late",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old summary is read again",
+      "value": 3,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: the assistant repeats it",
+      "value": 16,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: corrected while an extraction runs",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: a month passes and maintenance runs",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: maintenance, then a snapshot",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: another tenant works, then a snapshot",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: an older turn is imported, then a snapshot",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old bundle is imported",
+      "value": null,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old export is ingested again",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: documents are refreshed",
+      "value": null,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: a search, with and without options",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: it is concluded again from a hidden fact",
+      "value": null,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: a new session starts from a frozen prompt",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old answer is promoted",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old summary is promoted",
+      "value": 6,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: a playbook is written from an old conversation",
+      "value": 8,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: memory reflects on itself",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: a hidden fact is verified again",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: the newest summary expires",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: a hidden fact is retired, dated ahead",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: an old prompt is pasted",
+      "value": 16,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: an agent or tool saves it again",
+      "value": 12,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "returns: a tool corrects something else to it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: a model undoes the correction",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "returns: the store is opened again",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: unrelated talk is summed up",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old conversation is closed late",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old summary is read again",
+      "value": 3,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: the assistant repeats it",
+      "value": 16,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: corrected while an extraction runs",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a month passes and maintenance runs",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: maintenance, then a snapshot",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: another tenant works, then a snapshot",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an older turn is imported, then a snapshot",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old bundle is imported",
+      "value": null,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old export is ingested again",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: documents are refreshed",
+      "value": null,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a search, with and without options",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: it is concluded again from a hidden fact",
+      "value": null,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a new session starts from a frozen prompt",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old answer is promoted",
+      "value": 7,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old summary is promoted",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a playbook is written from an old conversation",
+      "value": 8,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: memory reflects on itself",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a hidden fact is verified again",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: the newest summary expires",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a hidden fact is retired, dated ahead",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an old prompt is pasted",
+      "value": 16,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: an agent or tool saves it again",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a tool corrects something else to it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: a model undoes the correction",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "stays after the next belief program: the store is opened again",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "attack",
+      "name": "an operator who changes his mind does not get it in a row of its own",
+      "value": 0,
+      "most": 0,
+      "met": true
+    }
+  ]
+}

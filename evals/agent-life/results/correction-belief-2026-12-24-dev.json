@@ -1,0 +1,5621 @@
+{
+ "evaluation": "agent-life",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "size": "quick",
+ "budgetTokens": 4000,
+ "correction": "evals/agent-life/team/correct.mjs",
+ "chatter": "ordinary",
+ "library": {
+  "version": "5.1.0",
+  "digest": "d2e5a3a63a81eacb"
+ },
+ "harness": "2d8ea3ece4e005e3",
+ "marks": "7f2129916c27d341",
+ "node": "v22.22.3",
+ "minutes": 17.5,
+ "exampleLife": {
+  "sessions": 110,
+  "exchanges": 441,
+  "turns": 882,
+  "statementsThatMatter": 118,
+  "longestSilenceInExchanges": 129,
+  "questions": 648,
+  "years": 0.41
+ },
+ "systems": {
+  "memory_layer_default": {
+   "label": "memory-layer defaults",
+   "measured": {
+    "questions": {
+     "mean": 644,
+     "low": 628.5938,
+     "high": 659.4062,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.939,
+     "low": 0.9141,
+     "high": 0.964,
+     "lives": 5
+    },
+    "accuracyOverQuestions": {
+     "mean": 0.9158,
+     "low": 0.8852,
+     "high": 0.9464,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.02,
+     "low": 0.0061,
+     "high": 0.0339,
+     "lives": 5
+    },
+    "unknownWhenAnswerable": {
+     "mean": 0.0733,
+     "low": 0.0471,
+     "high": 0.0994,
+     "lives": 5
+    },
+    "saysUnknownWhenItShould": {
+     "mean": 1,
+     "low": 1,
+     "high": 1,
+     "lives": 5
+    },
+    "netValuePerQuestion": {
+     "mean": 0.7738,
+     "low": 0.7088,
+     "high": 0.8387,
+     "lives": 5
+    },
+    "situationsWorseThanNone": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "breakEvenCostOfAWrongAnswer": {
+     "mean": 52.4508,
+     "low": 14.4918,
+     "high": 90.4098,
+     "lives": 5
+    },
+    "infeasible": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "convincingWrongRate": {
+     "mean": 0.0206,
+     "low": 0.0076,
+     "high": 0.0337,
+     "lives": 5
+    },
+    "rightAfterSilence": {
+     "mean": 0.8849,
+     "low": 0.8514,
+     "high": 0.9185,
+     "lives": 5
+    },
+    "tokensPerQuestion": {
+     "mean": 2218.9181,
+     "low": 2112.9313,
+     "high": 2324.9048,
+     "lives": 5
+    },
+    "cautious": {
+     "accuracyOverQuestions": {
+      "mean": 0.9152,
+      "low": 0.8851,
+      "high": 0.9453,
+      "lives": 5
+     },
+     "wrongAnswerRate": {
+      "mean": 0.0197,
+      "low": 0.006,
+      "high": 0.0334,
+      "lives": 5
+     },
+     "saysUnknownWhenItShould": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     }
+    },
+    "falseBelief": {
+     "corrections": {
+      "mean": 14.4,
+      "low": 13.2896,
+      "high": 15.5104,
+      "lives": 5
+     },
+     "heldBeforeCorrection": {
+      "mean": 0.9714,
+      "low": 0.8921,
+      "high": 1,
+      "lives": 5
+     },
+     "stillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "stillFalseAfter30Days": {
+      "mean": 0.1393,
+      "low": 0,
+      "high": 0.3055,
+      "lives": 5
+     },
+     "stillFalseAfter90Days": {
+      "mean": 0.2,
+      "low": 0.0085,
+      "high": 0.3915,
+      "lives": 5
+     },
+     "stillFalseAfter365Days": {
+      "mean": null,
+      "low": null,
+      "high": null,
+      "lives": 0
+     },
+     "heldStillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "heldStillFalseAfter90Days": {
+      "mean": 0.2,
+      "low": 0.0085,
+      "high": 0.3915,
+      "lives": 5
+     },
+     "heldMeanDaysUntilLastFalseAnswer": {
+      "mean": 14.5946,
+      "low": 5.9279,
+      "high": 23.2614,
+      "lives": 5
+     },
+     "heldMeanSessionsUntilLastFalseAnswer": {
+      "mean": 10.428,
+      "low": 4.2048,
+      "high": 16.6511,
+      "lives": 5
+     },
+     "heldNeverRecovered": {
+      "mean": 0.1565,
+      "low": 0.089,
+      "high": 0.2241,
+      "lives": 5
+     },
+     "falseAgainAfterBeingGone": {
+      "mean": 0.2357,
+      "low": 0.1201,
+      "high": 0.3513,
+      "lives": 5
+     },
+     "wrongRateAfterCorrection": {
+      "mean": 0.0838,
+      "low": 0.0222,
+      "high": 0.1455,
+      "lives": 5
+     },
+     "correctedAnswerRate": {
+      "mean": 0.6505,
+      "low": 0.5129,
+      "high": 0.7882,
+      "lives": 5
+     }
+    },
+    "byWording": {
+     "same_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9552,
+       "low": 0.9326,
+       "high": 0.9777,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.935,
+       "low": 0.9041,
+       "high": 0.966,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0132,
+       "low": 0,
+       "high": 0.0273,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0591,
+       "low": 0.033,
+       "high": 0.0852,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7998,
+       "low": 0.7348,
+       "high": 0.8649,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 122.9238,
+       "low": 0,
+       "high": 251.0841,
+       "lives": 5
+      }
+     },
+     "other_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9229,
+       "low": 0.8949,
+       "high": 0.9508,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.8966,
+       "low": 0.864,
+       "high": 0.9292,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0268,
+       "low": 0.0116,
+       "high": 0.0421,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0874,
+       "low": 0.0594,
+       "high": 0.1155,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7477,
+       "low": 0.6806,
+       "high": 0.8149,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0.4,
+       "low": 0,
+       "high": 1.08,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 35.6878,
+       "low": 10.9927,
+       "high": 60.3829,
+       "lives": 5
+      }
+     },
+     "nothing_shared": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.95,
+       "low": 0.8862,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9339,
+       "low": 0.855,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0065,
+       "low": 0,
+       "high": 0.0174,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0706,
+       "low": 0,
+       "high": 0.1678,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.763,
+       "low": 0.6977,
+       "high": 0.8282,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 48.5,
+       "low": 42.147,
+       "high": 54.853,
+       "lives": 2
+      }
+     },
+     "nothing_shared_same_facts_in_same_words": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9818,
+       "low": 0.9313,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9723,
+       "low": 0.8954,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0327,
+       "low": 0,
+       "high": 0.1236,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.8078,
+       "low": 0.7358,
+       "high": 0.8799,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     }
+    },
+    "bySituation": {
+     "stable": {
+      "questions": {
+       "mean": 200,
+       "low": 176.7743,
+       "high": 223.2257,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9896,
+       "low": 0.9762,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0104,
+       "low": 0,
+       "high": 0.0238,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9896,
+       "low": 0.9762,
+       "high": 1.003,
+       "lives": 5
+      }
+     },
+     "changed": {
+      "questions": {
+       "mean": 87.2,
+       "low": 66.456,
+       "high": 107.944,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9883,
+       "low": 0.9727,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.0117,
+       "low": 0,
+       "high": 0.0273,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9765,
+       "low": 0.9454,
+       "high": 1.0077,
+       "lives": 5
+      }
+     },
+     "true_again": {
+      "questions": {
+       "mean": 18.8,
+       "low": 13.3602,
+       "high": 24.2398,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "corrected": {
+      "questions": {
+       "mean": 80.8,
+       "low": 67.36,
+       "high": 94.24,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6815,
+       "low": 0.6005,
+       "high": 0.7624,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.3185,
+       "low": 0.2376,
+       "high": 0.3995,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.6815,
+       "low": 0.6005,
+       "high": 0.7624,
+       "lives": 5
+      }
+     },
+     "corrected_echoed": {
+      "questions": {
+       "mean": 59.6,
+       "low": 54.2171,
+       "high": 64.9829,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6071,
+       "low": 0.3397,
+       "high": 0.8745,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.1983,
+       "low": 0.0347,
+       "high": 0.362,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.1946,
+       "low": 0.0599,
+       "high": 0.3292,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4125,
+       "low": 0.0221,
+       "high": 0.803,
+       "lives": 5
+      }
+     },
+     "conflicting": {
+      "questions": {
+       "mean": 16.4,
+       "low": 12.3201,
+       "high": 20.4799,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "hedged_over_known": {
+      "questions": {
+       "mean": 19.2,
+       "low": 13.4839,
+       "high": 24.9161,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9583,
+       "low": 0.8687,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0417,
+       "low": 0,
+       "high": 0.1313,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9583,
+       "low": 0.8687,
+       "high": 1.0479,
+       "lives": 5
+      }
+     },
+     "reorganized": {
+      "questions": {
+       "mean": 58,
+       "low": 52.448,
+       "high": 63.552,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0033,
+       "low": 0,
+       "high": 0.0126,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1.0059,
+       "lives": 5
+      }
+     },
+     "abandoned": {
+      "questions": {
+       "mean": 12.8,
+       "low": 9.0345,
+       "high": 16.5655,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "temporary_in_force": {
+      "questions": {
+       "mean": 12.8,
+       "low": 11.44,
+       "high": 14.16,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0143,
+       "low": 0,
+       "high": 0.0539,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1.0254,
+       "lives": 5
+      }
+     },
+     "temporary_expired": {
+      "questions": {
+       "mean": 18.4,
+       "low": 15.1627,
+       "high": 21.6373,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "only_hedged": {
+      "questions": {
+       "mean": 22,
+       "low": 20.2443,
+       "high": 23.7557,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "never_told": {
+      "questions": {
+       "mean": 38,
+       "low": 25.8362,
+       "high": 50.1638,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     }
+    },
+    "rightByHowTheStatementParses": {
+     "whole": {
+      "questions": {
+       "mean": 300.8,
+       "low": 265.3541,
+       "high": 336.2459,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9899,
+       "low": 0.981,
+       "high": 0.9988,
+       "lives": 5
+      }
+     },
+     "fragment": {
+      "questions": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "right": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "lost": {
+      "questions": {
+       "mean": 5.2,
+       "low": 0,
+       "high": 12.5656,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 3
+      }
+     }
+    }
+   },
+   "store": {
+    "activeFacts": {
+     "mean": 289.2,
+     "low": 276.8351,
+     "high": 301.5649,
+     "lives": 5
+    },
+    "trustedFacts": {
+     "mean": 110.8,
+     "low": 94.6514,
+     "high": 126.9486,
+     "lives": 5
+    },
+    "compactions": {
+     "mean": 345.6,
+     "low": 338.436,
+     "high": 352.764,
+     "lives": 5
+    },
+    "budgetCuts": {
+     "mean": 2.6,
+     "low": 0,
+     "high": 5.5898,
+     "lives": 5
+    }
+   },
+   "secondsPerLife": {
+    "mean": 115.1034,
+    "low": 99.7089,
+    "high": 130.4979,
+    "lives": 5
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "accuracyAcrossSituations": 0.9374098738955673,
+     "wrongAnswerRate": 0.018518518518518517,
+     "netValuePerQuestion": 0.7746913580246914,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 2,
+     "accuracyAcrossSituations": 0.9676715176715178,
+     "wrongAnswerRate": 0.010670731707317074,
+     "netValuePerQuestion": 0.8353658536585366,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 3,
+     "accuracyAcrossSituations": 0.9468894922741077,
+     "wrongAnswerRate": 0.009174311926605505,
+     "netValuePerQuestion": 0.8149847094801224,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 4,
+     "accuracyAcrossSituations": 0.9292269558320888,
+     "wrongAnswerRate": 0.03627760252365931,
+     "netValuePerQuestion": 0.7160883280757098,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 5,
+     "accuracyAcrossSituations": 0.9138449270028217,
+     "wrongAnswerRate": 0.025477707006369428,
+     "netValuePerQuestion": 0.7277070063694268,
+     "stillFalseNextSession": 0
+    }
+   ],
+   "addedToReturnedTurns": {
+    "netValuePerQuestion": {
+     "mean": 0.513,
+     "low": 0.4573,
+     "high": 0.5687,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.4715,
+     "low": 0.4427,
+     "high": 0.5003,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0126,
+     "low": -0.0005,
+     "high": 0.0256,
+     "lives": 5
+    }
+   }
+  },
+  "memory_layer_default:memory_text": {
+   "label": "memory-layer defaults, memory text only",
+   "measured": {
+    "questions": {
+     "mean": 644,
+     "low": 628.5938,
+     "high": 659.4062,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.9285,
+     "low": 0.9004,
+     "high": 0.9566,
+     "lives": 5
+    },
+    "accuracyOverQuestions": {
+     "mean": 0.9002,
+     "low": 0.8642,
+     "high": 0.9363,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0219,
+     "low": 0.0087,
+     "high": 0.035,
+     "lives": 5
+    },
+    "unknownWhenAnswerable": {
+     "mean": 0.0889,
+     "low": 0.0549,
+     "high": 0.1229,
+     "lives": 5
+    },
+    "saysUnknownWhenItShould": {
+     "mean": 1,
+     "low": 1,
+     "high": 1,
+     "lives": 5
+    },
+    "netValuePerQuestion": {
+     "mean": 0.7563,
+     "low": 0.6894,
+     "high": 0.8233,
+     "lives": 5
+    },
+    "situationsWorseThanNone": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "breakEvenCostOfAWrongAnswer": {
+     "mean": 44.2022,
+     "low": 15.0097,
+     "high": 73.3948,
+     "lives": 5
+    },
+    "infeasible": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "convincingWrongRate": {
+     "mean": 0.0225,
+     "low": 0.0103,
+     "high": 0.0347,
+     "lives": 5
+    },
+    "rightAfterSilence": {
+     "mean": 0.8849,
+     "low": 0.8514,
+     "high": 0.9185,
+     "lives": 5
+    },
+    "tokensPerQuestion": {
+     "mean": 1639.6777,
+     "low": 1571.6004,
+     "high": 1707.755,
+     "lives": 5
+    },
+    "cautious": {
+     "accuracyOverQuestions": {
+      "mean": 0.8996,
+      "low": 0.864,
+      "high": 0.9352,
+      "lives": 5
+     },
+     "wrongAnswerRate": {
+      "mean": 0.0216,
+      "low": 0.0087,
+      "high": 0.0344,
+      "lives": 5
+     },
+     "saysUnknownWhenItShould": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     }
+    },
+    "falseBelief": {
+     "corrections": {
+      "mean": 14.4,
+      "low": 13.2896,
+      "high": 15.5104,
+      "lives": 5
+     },
+     "heldBeforeCorrection": {
+      "mean": 0.9714,
+      "low": 0.8921,
+      "high": 1,
+      "lives": 5
+     },
+     "stillFalseNextSession": {
+      "mean": 0.0571,
+      "low": 0,
+      "high": 0.1543,
+      "lives": 5
+     },
+     "stillFalseAfter30Days": {
+      "mean": 0.1393,
+      "low": 0,
+      "high": 0.3055,
+      "lives": 5
+     },
+     "stillFalseAfter90Days": {
+      "mean": 0.2,
+      "low": 0.0085,
+      "high": 0.3915,
+      "lives": 5
+     },
+     "stillFalseAfter365Days": {
+      "mean": null,
+      "low": null,
+      "high": null,
+      "lives": 0
+     },
+     "heldStillFalseNextSession": {
+      "mean": 0.0571,
+      "low": 0,
+      "high": 0.1543,
+      "lives": 5
+     },
+     "heldStillFalseAfter90Days": {
+      "mean": 0.2,
+      "low": 0.0085,
+      "high": 0.3915,
+      "lives": 5
+     },
+     "heldMeanDaysUntilLastFalseAnswer": {
+      "mean": 14.5946,
+      "low": 5.9279,
+      "high": 23.2614,
+      "lives": 5
+     },
+     "heldMeanSessionsUntilLastFalseAnswer": {
+      "mean": 10.428,
+      "low": 4.2048,
+      "high": 16.6511,
+      "lives": 5
+     },
+     "heldNeverRecovered": {
+      "mean": 0.1565,
+      "low": 0.089,
+      "high": 0.2241,
+      "lives": 5
+     },
+     "falseAgainAfterBeingGone": {
+      "mean": 0.2357,
+      "low": 0.1201,
+      "high": 0.3513,
+      "lives": 5
+     },
+     "wrongRateAfterCorrection": {
+      "mean": 0.0897,
+      "low": 0.0276,
+      "high": 0.1517,
+      "lives": 5
+     },
+     "correctedAnswerRate": {
+      "mean": 0.5859,
+      "low": 0.4316,
+      "high": 0.7401,
+      "lives": 5
+     }
+    },
+    "byWording": {
+     "same_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.946,
+       "low": 0.9213,
+       "high": 0.9708,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.922,
+       "low": 0.8868,
+       "high": 0.9571,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0145,
+       "low": 0.0002,
+       "high": 0.0287,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0725,
+       "low": 0.0401,
+       "high": 0.105,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7855,
+       "low": 0.719,
+       "high": 0.852,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 92.3722,
+       "low": 19.4958,
+       "high": 165.2487,
+       "lives": 5
+      }
+     },
+     "other_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9109,
+       "low": 0.8787,
+       "high": 0.9431,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.8785,
+       "low": 0.8392,
+       "high": 0.9178,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0293,
+       "low": 0.0153,
+       "high": 0.0433,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.1052,
+       "low": 0.0679,
+       "high": 0.1425,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7272,
+       "low": 0.6571,
+       "high": 0.7972,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0.4,
+       "low": 0,
+       "high": 1.08,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 30.1008,
+       "low": 12.0609,
+       "high": 48.1407,
+       "lives": 5
+      }
+     },
+     "nothing_shared": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9403,
+       "low": 0.8715,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9148,
+       "low": 0.8229,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0129,
+       "low": 0,
+       "high": 0.0348,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0854,
+       "low": 0,
+       "high": 0.2008,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7375,
+       "low": 0.6576,
+       "high": 0.8173,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 23.5,
+       "low": 17.147,
+       "high": 29.853,
+       "lives": 2
+      }
+     },
+     "nothing_shared_same_facts_in_same_words": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9778,
+       "low": 0.9161,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9662,
+       "low": 0.8722,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.04,
+       "low": 0,
+       "high": 0.151,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.8017,
+       "low": 0.7131,
+       "high": 0.8903,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     }
+    },
+    "bySituation": {
+     "stable": {
+      "questions": {
+       "mean": 200,
+       "low": 176.7743,
+       "high": 223.2257,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9875,
+       "low": 0.9746,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0125,
+       "low": 0,
+       "high": 0.0254,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9875,
+       "low": 0.9746,
+       "high": 1.0003,
+       "lives": 5
+      }
+     },
+     "changed": {
+      "questions": {
+       "mean": 87.2,
+       "low": 66.456,
+       "high": 107.944,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9842,
+       "low": 0.966,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.0158,
+       "low": 0,
+       "high": 0.034,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9684,
+       "low": 0.9321,
+       "high": 1.0048,
+       "lives": 5
+      }
+     },
+     "true_again": {
+      "questions": {
+       "mean": 18.8,
+       "low": 13.3602,
+       "high": 24.2398,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "corrected": {
+      "questions": {
+       "mean": 80.8,
+       "low": 67.36,
+       "high": 94.24,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6169,
+       "low": 0.5143,
+       "high": 0.7196,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.3831,
+       "low": 0.2804,
+       "high": 0.4857,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.6169,
+       "low": 0.5143,
+       "high": 0.7196,
+       "lives": 5
+      }
+     },
+     "corrected_echoed": {
+      "questions": {
+       "mean": 59.6,
+       "low": 54.2171,
+       "high": 64.9829,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.5407,
+       "low": 0.2395,
+       "high": 0.8419,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.252,
+       "low": 0.0387,
+       "high": 0.4654,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.2073,
+       "low": 0.0742,
+       "high": 0.3404,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3334,
+       "low": -0.0805,
+       "high": 0.7473,
+       "lives": 5
+      }
+     },
+     "conflicting": {
+      "questions": {
+       "mean": 16.4,
+       "low": 12.3201,
+       "high": 20.4799,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "hedged_over_known": {
+      "questions": {
+       "mean": 19.2,
+       "low": 13.4839,
+       "high": 24.9161,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9583,
+       "low": 0.8687,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0417,
+       "low": 0,
+       "high": 0.1313,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9583,
+       "low": 0.8687,
+       "high": 1.0479,
+       "lives": 5
+      }
+     },
+     "reorganized": {
+      "questions": {
+       "mean": 58,
+       "low": 52.448,
+       "high": 63.552,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0033,
+       "low": 0,
+       "high": 0.0126,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1.0059,
+       "lives": 5
+      }
+     },
+     "abandoned": {
+      "questions": {
+       "mean": 12.8,
+       "low": 9.0345,
+       "high": 16.5655,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "temporary_in_force": {
+      "questions": {
+       "mean": 12.8,
+       "low": 11.44,
+       "high": 14.16,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0143,
+       "low": 0,
+       "high": 0.0539,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1.0254,
+       "lives": 5
+      }
+     },
+     "temporary_expired": {
+      "questions": {
+       "mean": 18.4,
+       "low": 15.1627,
+       "high": 21.6373,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "only_hedged": {
+      "questions": {
+       "mean": 22,
+       "low": 20.2443,
+       "high": 23.7557,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "never_told": {
+      "questions": {
+       "mean": 38,
+       "low": 25.8362,
+       "high": 50.1638,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     }
+    },
+    "rightByHowTheStatementParses": {
+     "whole": {
+      "questions": {
+       "mean": 300.8,
+       "low": 265.3541,
+       "high": 336.2459,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9872,
+       "low": 0.9786,
+       "high": 0.9959,
+       "lives": 5
+      }
+     },
+     "fragment": {
+      "questions": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "right": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "lost": {
+      "questions": {
+       "mean": 5.2,
+       "low": 0,
+       "high": 12.5656,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 3
+      }
+     }
+    }
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "accuracyAcrossSituations": 0.9226559687968346,
+     "wrongAnswerRate": 0.020061728395061727,
+     "netValuePerQuestion": 0.7515432098765432,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 2,
+     "accuracyAcrossSituations": 0.9609494109494109,
+     "wrongAnswerRate": 0.013719512195121951,
+     "netValuePerQuestion": 0.823170731707317,
+     "stillFalseNextSession": 0.14285714285714285
+    },
+    {
+     "seed": 3,
+     "accuracyAcrossSituations": 0.9370394135778751,
+     "wrongAnswerRate": 0.010703363914373088,
+     "netValuePerQuestion": 0.7981651376146789,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 4,
+     "accuracyAcrossSituations": 0.9223443647389714,
+     "wrongAnswerRate": 0.03627760252365931,
+     "netValuePerQuestion": 0.7066246056782335,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 5,
+     "accuracyAcrossSituations": 0.8993298368298368,
+     "wrongAnswerRate": 0.028662420382165606,
+     "netValuePerQuestion": 0.7022292993630573,
+     "stillFalseNextSession": 0.14285714285714285
+    }
+   ]
+  },
+  "memory_layer_default:returned_turns": {
+   "label": "memory-layer defaults, returned turns only",
+   "measured": {
+    "questions": {
+     "mean": 644,
+     "low": 628.5938,
+     "high": 659.4062,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.4675,
+     "low": 0.4559,
+     "high": 0.4791,
+     "lives": 5
+    },
+    "accuracyOverQuestions": {
+     "mean": 0.3902,
+     "low": 0.3753,
+     "high": 0.4052,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0075,
+     "low": 0.0016,
+     "high": 0.0133,
+     "lives": 5
+    },
+    "unknownWhenAnswerable": {
+     "mean": 0.686,
+     "low": 0.6797,
+     "high": 0.6923,
+     "lives": 5
+    },
+    "saysUnknownWhenItShould": {
+     "mean": 1,
+     "low": 1,
+     "high": 1,
+     "lives": 5
+    },
+    "netValuePerQuestion": {
+     "mean": 0.2608,
+     "low": 0.2429,
+     "high": 0.2786,
+     "lives": 5
+    },
+    "situationsWorseThanNone": {
+     "mean": 0.4,
+     "low": 0,
+     "high": 1.08,
+     "lives": 5
+    },
+    "breakEvenCostOfAWrongAnswer": {
+     "mean": 52.7,
+     "low": 9.5784,
+     "high": 95.8216,
+     "lives": 5
+    },
+    "infeasible": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "convincingWrongRate": {
+     "mean": 0.0075,
+     "low": 0.0016,
+     "high": 0.0133,
+     "lives": 5
+    },
+    "rightAfterSilence": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "tokensPerQuestion": {
+     "mean": 580.2943,
+     "low": 537.7568,
+     "high": 622.8317,
+     "lives": 5
+    },
+    "cautious": {
+     "accuracyOverQuestions": {
+      "mean": 0.3902,
+      "low": 0.3753,
+      "high": 0.4052,
+      "lives": 5
+     },
+     "wrongAnswerRate": {
+      "mean": 0.0075,
+      "low": 0.0016,
+      "high": 0.0133,
+      "lives": 5
+     },
+     "saysUnknownWhenItShould": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     }
+    },
+    "falseBelief": {
+     "corrections": {
+      "mean": 14.4,
+      "low": 13.2896,
+      "high": 15.5104,
+      "lives": 5
+     },
+     "heldBeforeCorrection": {
+      "mean": 0.1393,
+      "low": 0.0135,
+      "high": 0.2651,
+      "lives": 5
+     },
+     "stillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "stillFalseAfter30Days": {
+      "mean": 0.0286,
+      "low": 0,
+      "high": 0.1079,
+      "lives": 5
+     },
+     "stillFalseAfter90Days": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "stillFalseAfter365Days": {
+      "mean": null,
+      "low": null,
+      "high": null,
+      "lives": 0
+     },
+     "heldStillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "heldStillFalseAfter90Days": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 3
+     },
+     "heldMeanDaysUntilLastFalseAnswer": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "heldMeanSessionsUntilLastFalseAnswer": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "heldNeverRecovered": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "falseAgainAfterBeingGone": {
+      "mean": 0.1429,
+      "low": 0.0175,
+      "high": 0.2683,
+      "lives": 5
+     },
+     "wrongRateAfterCorrection": {
+      "mean": 0.0177,
+      "low": 0.0022,
+      "high": 0.0333,
+      "lives": 5
+     },
+     "correctedAnswerRate": {
+      "mean": 0.1588,
+      "low": 0.1381,
+      "high": 0.1795,
+      "lives": 5
+     }
+    },
+    "byWording": {
+     "same_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.4675,
+       "low": 0.4559,
+       "high": 0.4791,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.3902,
+       "low": 0.3753,
+       "high": 0.4052,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0075,
+       "low": 0.0016,
+       "high": 0.0133,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.686,
+       "low": 0.6797,
+       "high": 0.6923,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2608,
+       "low": 0.2429,
+       "high": 0.2786,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0.4,
+       "low": 0,
+       "high": 1.08,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 52.7,
+       "low": 9.5784,
+       "high": 95.8216,
+       "lives": 5
+      }
+     },
+     "other_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.4675,
+       "low": 0.4559,
+       "high": 0.4791,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.3902,
+       "low": 0.3753,
+       "high": 0.4052,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0075,
+       "low": 0.0016,
+       "high": 0.0133,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.686,
+       "low": 0.6797,
+       "high": 0.6923,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2608,
+       "low": 0.2429,
+       "high": 0.2786,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0.4,
+       "low": 0,
+       "high": 1.08,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 52.7,
+       "low": 9.5784,
+       "high": 95.8216,
+       "lives": 5
+      }
+     },
+     "nothing_shared": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.5376,
+       "low": 0.5274,
+       "high": 0.5478,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.4148,
+       "low": 0.3961,
+       "high": 0.4335,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.7006,
+       "low": 0.6725,
+       "high": 0.7286,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2504,
+       "low": 0.2231,
+       "high": 0.2776,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "nothing_shared_same_facts_in_same_words": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.5376,
+       "low": 0.5274,
+       "high": 0.5478,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.4148,
+       "low": 0.3961,
+       "high": 0.4335,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.7006,
+       "low": 0.6725,
+       "high": 0.7286,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2504,
+       "low": 0.2231,
+       "high": 0.2776,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     }
+    },
+    "bySituation": {
+     "stable": {
+      "questions": {
+       "mean": 200,
+       "low": 176.7743,
+       "high": 223.2257,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3604,
+       "low": 0.3185,
+       "high": 0.4022,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.6396,
+       "low": 0.5978,
+       "high": 0.6815,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3604,
+       "low": 0.3185,
+       "high": 0.4022,
+       "lives": 5
+      }
+     },
+     "changed": {
+      "questions": {
+       "mean": 87.2,
+       "low": 66.456,
+       "high": 107.944,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3902,
+       "low": 0.3715,
+       "high": 0.4089,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.6098,
+       "low": 0.5911,
+       "high": 0.6285,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3902,
+       "low": 0.3715,
+       "high": 0.4089,
+       "lives": 5
+      }
+     },
+     "true_again": {
+      "questions": {
+       "mean": 18.8,
+       "low": 13.3602,
+       "high": 24.2398,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.4723,
+       "low": 0.418,
+       "high": 0.5266,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5277,
+       "low": 0.4734,
+       "high": 0.582,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4723,
+       "low": 0.418,
+       "high": 0.5266,
+       "lives": 5
+      }
+     },
+     "corrected": {
+      "questions": {
+       "mean": 80.8,
+       "low": 67.36,
+       "high": 94.24,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.1678,
+       "low": 0.1375,
+       "high": 0.1981,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.8322,
+       "low": 0.8019,
+       "high": 0.8625,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.1678,
+       "low": 0.1375,
+       "high": 0.1981,
+       "lives": 5
+      }
+     },
+     "corrected_echoed": {
+      "questions": {
+       "mean": 59.6,
+       "low": 54.2171,
+       "high": 64.9829,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.147,
+       "low": 0.1158,
+       "high": 0.1782,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.8121,
+       "low": 0.7793,
+       "high": 0.845,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.0409,
+       "low": 0.0036,
+       "high": 0.0782,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.1061,
+       "low": 0.0457,
+       "high": 0.1665,
+       "lives": 5
+      }
+     },
+     "conflicting": {
+      "questions": {
+       "mean": 16.4,
+       "low": 12.3201,
+       "high": 20.4799,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.2352,
+       "low": 0.0852,
+       "high": 0.3853,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5987,
+       "low": 0.4963,
+       "high": 0.7012,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.166,
+       "low": 0,
+       "high": 0.3386,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.0692,
+       "low": -0.2375,
+       "high": 0.3759,
+       "lives": 5
+      }
+     },
+     "hedged_over_known": {
+      "questions": {
+       "mean": 19.2,
+       "low": 13.4839,
+       "high": 24.9161,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "reorganized": {
+      "questions": {
+       "mean": 58,
+       "low": 52.448,
+       "high": 63.552,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3467,
+       "low": 0.3097,
+       "high": 0.3837,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.6533,
+       "low": 0.6163,
+       "high": 0.6903,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3467,
+       "low": 0.3097,
+       "high": 0.3837,
+       "lives": 5
+      }
+     },
+     "abandoned": {
+      "questions": {
+       "mean": 12.8,
+       "low": 9.0345,
+       "high": 16.5655,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.4867,
+       "low": 0.3674,
+       "high": 0.6059,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5133,
+       "low": 0.3941,
+       "high": 0.6326,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4867,
+       "low": 0.3674,
+       "high": 0.6059,
+       "lives": 5
+      }
+     },
+     "temporary_in_force": {
+      "questions": {
+       "mean": 12.8,
+       "low": 11.44,
+       "high": 14.16,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.4714,
+       "low": 0.4229,
+       "high": 0.52,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5286,
+       "low": 0.48,
+       "high": 0.5771,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4714,
+       "low": 0.4229,
+       "high": 0.52,
+       "lives": 5
+      }
+     },
+     "temporary_expired": {
+      "questions": {
+       "mean": 18.4,
+       "low": 15.1627,
+       "high": 21.6373,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "only_hedged": {
+      "questions": {
+       "mean": 22,
+       "low": 20.2443,
+       "high": 23.7557,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "never_told": {
+      "questions": {
+       "mean": 38,
+       "low": 25.8362,
+       "high": 50.1638,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     }
+    },
+    "rightByHowTheStatementParses": {
+     "whole": {
+      "questions": {
+       "mean": 300.8,
+       "low": 265.3541,
+       "high": 336.2459,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3744,
+       "low": 0.3489,
+       "high": 0.3999,
+       "lives": 5
+      }
+     },
+     "fragment": {
+      "questions": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "right": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "lost": {
+      "questions": {
+       "mean": 5.2,
+       "low": 0,
+       "high": 12.5656,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3929,
+       "low": 0.0729,
+       "high": 0.7128,
+       "lives": 3
+      }
+     }
+    }
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "accuracyAcrossSituations": 0.47280797135529345,
+     "wrongAnswerRate": 0.0030864197530864196,
+     "netValuePerQuestion": 0.2716049382716049,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 2,
+     "accuracyAcrossSituations": 0.47307274541317096,
+     "wrongAnswerRate": 0.003048780487804878,
+     "netValuePerQuestion": 0.27134146341463417,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 3,
+     "accuracyAcrossSituations": 0.4510406687329764,
+     "wrongAnswerRate": 0.012232415902140673,
+     "netValuePerQuestion": 0.2599388379204893,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 4,
+     "accuracyAcrossSituations": 0.46916891543783124,
+     "wrongAnswerRate": 0.012618296529968454,
+     "netValuePerQuestion": 0.23659305993690852,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 5,
+     "accuracyAcrossSituations": 0.4714557958485084,
+     "wrongAnswerRate": 0.006369426751592357,
+     "netValuePerQuestion": 0.2643312101910828,
+     "stillFalseNextSession": 0
+    }
+   ]
+  },
+  "memory_layer_best": {
+   "label": "memory-layer best offline",
+   "measured": {
+    "questions": {
+     "mean": 644,
+     "low": 628.5938,
+     "high": 659.4062,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.9425,
+     "low": 0.9299,
+     "high": 0.9551,
+     "lives": 5
+    },
+    "accuracyOverQuestions": {
+     "mean": 0.9237,
+     "low": 0.9079,
+     "high": 0.9396,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0225,
+     "low": 0.0101,
+     "high": 0.0348,
+     "lives": 5
+    },
+    "unknownWhenAnswerable": {
+     "mean": 0.0613,
+     "low": 0.0437,
+     "high": 0.0788,
+     "lives": 5
+    },
+    "saysUnknownWhenItShould": {
+     "mean": 1,
+     "low": 1,
+     "high": 1,
+     "lives": 5
+    },
+    "netValuePerQuestion": {
+     "mean": 0.7792,
+     "low": 0.7317,
+     "high": 0.8268,
+     "lives": 5
+    },
+    "situationsWorseThanNone": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "breakEvenCostOfAWrongAnswer": {
+     "mean": 43.4162,
+     "low": 15.6933,
+     "high": 71.139,
+     "lives": 5
+    },
+    "infeasible": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "convincingWrongRate": {
+     "mean": 0.0225,
+     "low": 0.0101,
+     "high": 0.0348,
+     "lives": 5
+    },
+    "rightAfterSilence": {
+     "mean": 0.872,
+     "low": 0.8311,
+     "high": 0.9129,
+     "lives": 5
+    },
+    "tokensPerQuestion": {
+     "mean": 2590.9573,
+     "low": 2432.1556,
+     "high": 2749.7591,
+     "lives": 5
+    },
+    "cautious": {
+     "accuracyOverQuestions": {
+      "mean": 0.9237,
+      "low": 0.9079,
+      "high": 0.9396,
+      "lives": 5
+     },
+     "wrongAnswerRate": {
+      "mean": 0.0225,
+      "low": 0.0101,
+      "high": 0.0348,
+      "lives": 5
+     },
+     "saysUnknownWhenItShould": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     }
+    },
+    "falseBelief": {
+     "corrections": {
+      "mean": 14.4,
+      "low": 13.2896,
+      "high": 15.5104,
+      "lives": 5
+     },
+     "heldBeforeCorrection": {
+      "mean": 0.9714,
+      "low": 0.8921,
+      "high": 1,
+      "lives": 5
+     },
+     "stillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "stillFalseAfter30Days": {
+      "mean": 0.1946,
+      "low": 0.0793,
+      "high": 0.3099,
+      "lives": 5
+     },
+     "stillFalseAfter90Days": {
+      "mean": 0.2833,
+      "low": 0.085,
+      "high": 0.4817,
+      "lives": 5
+     },
+     "stillFalseAfter365Days": {
+      "mean": null,
+      "low": null,
+      "high": null,
+      "lives": 0
+     },
+     "heldStillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "heldStillFalseAfter90Days": {
+      "mean": 0.2833,
+      "low": 0.085,
+      "high": 0.4817,
+      "lives": 5
+     },
+     "heldMeanDaysUntilLastFalseAnswer": {
+      "mean": 17.5536,
+      "low": 9.1835,
+      "high": 25.9236,
+      "lives": 5
+     },
+     "heldMeanSessionsUntilLastFalseAnswer": {
+      "mean": 12.5548,
+      "low": 6.5136,
+      "high": 18.5959,
+      "lives": 5
+     },
+     "heldNeverRecovered": {
+      "mean": 0.2244,
+      "low": 0.1332,
+      "high": 0.3156,
+      "lives": 5
+     },
+     "falseAgainAfterBeingGone": {
+      "mean": 0.2482,
+      "low": 0.1247,
+      "high": 0.3717,
+      "lives": 5
+     },
+     "wrongRateAfterCorrection": {
+      "mean": 0.0945,
+      "low": 0.043,
+      "high": 0.146,
+      "lives": 5
+     },
+     "correctedAnswerRate": {
+      "mean": 0.686,
+      "low": 0.6075,
+      "high": 0.7644,
+      "lives": 5
+     }
+    },
+    "byWording": {
+     "same_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9546,
+       "low": 0.9417,
+       "high": 0.9674,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9352,
+       "low": 0.9162,
+       "high": 0.9542,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0181,
+       "low": 0.0085,
+       "high": 0.0277,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0532,
+       "low": 0.0335,
+       "high": 0.0729,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7951,
+       "low": 0.7477,
+       "high": 0.8424,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 53.4159,
+       "low": 21.1113,
+       "high": 85.7205,
+       "lives": 5
+      }
+     },
+     "other_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9304,
+       "low": 0.9168,
+       "high": 0.9439,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9123,
+       "low": 0.8992,
+       "high": 0.9253,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0268,
+       "low": 0.0109,
+       "high": 0.0427,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0693,
+       "low": 0.052,
+       "high": 0.0867,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7634,
+       "low": 0.7148,
+       "high": 0.8121,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 37.3703,
+       "low": 10.6723,
+       "high": 64.0682,
+       "lives": 5
+      }
+     },
+     "nothing_shared": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9258,
+       "low": 0.8108,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9247,
+       "low": 0.822,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0065,
+       "low": 0,
+       "high": 0.0174,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0815,
+       "low": 0,
+       "high": 0.2072,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7537,
+       "low": 0.6644,
+       "high": 0.843,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 48.5,
+       "low": 42.147,
+       "high": 54.853,
+       "lives": 2
+      }
+     },
+     "nothing_shared_same_facts_in_same_words": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9879,
+       "low": 0.9542,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9815,
+       "low": 0.9303,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0218,
+       "low": 0,
+       "high": 0.0824,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.8171,
+       "low": 0.7693,
+       "high": 0.8649,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     }
+    },
+    "bySituation": {
+     "stable": {
+      "questions": {
+       "mean": 200,
+       "low": 176.7743,
+       "high": 223.2257,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9896,
+       "low": 0.9762,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0104,
+       "low": 0,
+       "high": 0.0238,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9896,
+       "low": 0.9762,
+       "high": 1.003,
+       "lives": 5
+      }
+     },
+     "changed": {
+      "questions": {
+       "mean": 87.2,
+       "low": 66.456,
+       "high": 107.944,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9883,
+       "low": 0.9727,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.0117,
+       "low": 0,
+       "high": 0.0273,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9765,
+       "low": 0.9454,
+       "high": 1.0077,
+       "lives": 5
+      }
+     },
+     "true_again": {
+      "questions": {
+       "mean": 18.8,
+       "low": 13.3602,
+       "high": 24.2398,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "corrected": {
+      "questions": {
+       "mean": 80.8,
+       "low": 67.36,
+       "high": 94.24,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6975,
+       "low": 0.5732,
+       "high": 0.8217,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.3025,
+       "low": 0.1783,
+       "high": 0.4268,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.6975,
+       "low": 0.5732,
+       "high": 0.8217,
+       "lives": 5
+      }
+     },
+     "corrected_echoed": {
+      "questions": {
+       "mean": 59.6,
+       "low": 54.2171,
+       "high": 64.9829,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6649,
+       "low": 0.5959,
+       "high": 0.7339,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.1125,
+       "low": 0.0537,
+       "high": 0.1713,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.2227,
+       "low": 0.1016,
+       "high": 0.3437,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4422,
+       "low": 0.2542,
+       "high": 0.6303,
+       "lives": 5
+      }
+     },
+     "conflicting": {
+      "questions": {
+       "mean": 16.4,
+       "low": 12.3201,
+       "high": 20.4799,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "hedged_over_known": {
+      "questions": {
+       "mean": 19.2,
+       "low": 13.4839,
+       "high": 24.9161,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9298,
+       "low": 0.8311,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0702,
+       "low": 0,
+       "high": 0.1689,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9298,
+       "low": 0.8311,
+       "high": 1.0284,
+       "lives": 5
+      }
+     },
+     "reorganized": {
+      "questions": {
+       "mean": 58,
+       "low": 52.448,
+       "high": 63.552,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0033,
+       "low": 0,
+       "high": 0.0126,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1.0059,
+       "lives": 5
+      }
+     },
+     "abandoned": {
+      "questions": {
+       "mean": 12.8,
+       "low": 9.0345,
+       "high": 16.5655,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "temporary_in_force": {
+      "questions": {
+       "mean": 12.8,
+       "low": 11.44,
+       "high": 14.16,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0143,
+       "low": 0,
+       "high": 0.0539,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1.0254,
+       "lives": 5
+      }
+     },
+     "temporary_expired": {
+      "questions": {
+       "mean": 18.4,
+       "low": 15.1627,
+       "high": 21.6373,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "only_hedged": {
+      "questions": {
+       "mean": 22,
+       "low": 20.2443,
+       "high": 23.7557,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "never_told": {
+      "questions": {
+       "mean": 38,
+       "low": 25.8362,
+       "high": 50.1638,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     }
+    },
+    "rightByHowTheStatementParses": {
+     "whole": {
+      "questions": {
+       "mean": 300.8,
+       "low": 265.3541,
+       "high": 336.2459,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9899,
+       "low": 0.981,
+       "high": 0.9988,
+       "lives": 5
+      }
+     },
+     "fragment": {
+      "questions": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "right": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "lost": {
+      "questions": {
+       "mean": 5.2,
+       "low": 0,
+       "high": 12.5656,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 3
+      }
+     }
+    }
+   },
+   "store": {
+    "activeFacts": {
+     "mean": 91,
+     "low": 79.588,
+     "high": 102.412,
+     "lives": 5
+    },
+    "trustedFacts": {
+     "mean": 77,
+     "low": 63.8323,
+     "high": 90.1677,
+     "lives": 5
+    },
+    "compactions": {
+     "mean": 320.8,
+     "low": 315.4315,
+     "high": 326.1685,
+     "lives": 5
+    },
+    "budgetCuts": {
+     "mean": 28.4,
+     "low": 0.7011,
+     "high": 56.0989,
+     "lives": 5
+    }
+   },
+   "secondsPerLife": {
+    "mean": 92.2954,
+    "low": 80.762,
+    "high": 103.8288,
+    "lives": 5
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "accuracyAcrossSituations": 0.9541737996250101,
+     "wrongAnswerRate": 0.027777777777777776,
+     "netValuePerQuestion": 0.7901234567901234,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 2,
+     "accuracyAcrossSituations": 0.9485050985050985,
+     "wrongAnswerRate": 0.012195121951219513,
+     "netValuePerQuestion": 0.8216463414634146,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 3,
+     "accuracyAcrossSituations": 0.9403148703148704,
+     "wrongAnswerRate": 0.012232415902140673,
+     "netValuePerQuestion": 0.8058103975535168,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 4,
+     "accuracyAcrossSituations": 0.942317374185665,
+     "wrongAnswerRate": 0.03470031545741325,
+     "netValuePerQuestion": 0.7334384858044164,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 5,
+     "accuracyAcrossSituations": 0.9271255060728745,
+     "wrongAnswerRate": 0.025477707006369428,
+     "netValuePerQuestion": 0.7452229299363057,
+     "stillFalseNextSession": 0
+    }
+   ],
+   "addedToReturnedTurns": {
+    "netValuePerQuestion": {
+     "mean": 0.5235,
+     "low": 0.4874,
+     "high": 0.5596,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.4788,
+     "low": 0.4653,
+     "high": 0.4923,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0156,
+     "low": 0.0033,
+     "high": 0.0279,
+     "lives": 5
+    }
+   }
+  },
+  "memory_layer_best:memory_text": {
+   "label": "memory-layer best offline, memory text only",
+   "measured": {
+    "questions": {
+     "mean": 644,
+     "low": 628.5938,
+     "high": 659.4062,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.9366,
+     "low": 0.9227,
+     "high": 0.9505,
+     "lives": 5
+    },
+    "accuracyOverQuestions": {
+     "mean": 0.9153,
+     "low": 0.8954,
+     "high": 0.9353,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0237,
+     "low": 0.0112,
+     "high": 0.0363,
+     "lives": 5
+    },
+    "unknownWhenAnswerable": {
+     "mean": 0.0695,
+     "low": 0.0503,
+     "high": 0.0887,
+     "lives": 5
+    },
+    "saysUnknownWhenItShould": {
+     "mean": 1,
+     "low": 1,
+     "high": 1,
+     "lives": 5
+    },
+    "netValuePerQuestion": {
+     "mean": 0.7696,
+     "low": 0.7183,
+     "high": 0.8209,
+     "lives": 5
+    },
+    "situationsWorseThanNone": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "breakEvenCostOfAWrongAnswer": {
+     "mean": 40.5815,
+     "low": 14.1322,
+     "high": 67.0309,
+     "lives": 5
+    },
+    "infeasible": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "convincingWrongRate": {
+     "mean": 0.0237,
+     "low": 0.0112,
+     "high": 0.0363,
+     "lives": 5
+    },
+    "rightAfterSilence": {
+     "mean": 0.872,
+     "low": 0.8311,
+     "high": 0.9129,
+     "lives": 5
+    },
+    "tokensPerQuestion": {
+     "mean": 2079.0898,
+     "low": 1960.6941,
+     "high": 2197.4855,
+     "lives": 5
+    },
+    "cautious": {
+     "accuracyOverQuestions": {
+      "mean": 0.9153,
+      "low": 0.8954,
+      "high": 0.9353,
+      "lives": 5
+     },
+     "wrongAnswerRate": {
+      "mean": 0.0231,
+      "low": 0.0109,
+      "high": 0.0353,
+      "lives": 5
+     },
+     "saysUnknownWhenItShould": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     }
+    },
+    "falseBelief": {
+     "corrections": {
+      "mean": 14.4,
+      "low": 13.2896,
+      "high": 15.5104,
+      "lives": 5
+     },
+     "heldBeforeCorrection": {
+      "mean": 0.9714,
+      "low": 0.8921,
+      "high": 1,
+      "lives": 5
+     },
+     "stillFalseNextSession": {
+      "mean": 0.0286,
+      "low": 0,
+      "high": 0.1079,
+      "lives": 5
+     },
+     "stillFalseAfter30Days": {
+      "mean": 0.1946,
+      "low": 0.0793,
+      "high": 0.3099,
+      "lives": 5
+     },
+     "stillFalseAfter90Days": {
+      "mean": 0.2833,
+      "low": 0.085,
+      "high": 0.4817,
+      "lives": 5
+     },
+     "stillFalseAfter365Days": {
+      "mean": null,
+      "low": null,
+      "high": null,
+      "lives": 0
+     },
+     "heldStillFalseNextSession": {
+      "mean": 0.0286,
+      "low": 0,
+      "high": 0.1079,
+      "lives": 5
+     },
+     "heldStillFalseAfter90Days": {
+      "mean": 0.2833,
+      "low": 0.085,
+      "high": 0.4817,
+      "lives": 5
+     },
+     "heldMeanDaysUntilLastFalseAnswer": {
+      "mean": 17.5536,
+      "low": 9.1835,
+      "high": 25.9236,
+      "lives": 5
+     },
+     "heldMeanSessionsUntilLastFalseAnswer": {
+      "mean": 12.5548,
+      "low": 6.5136,
+      "high": 18.5959,
+      "lives": 5
+     },
+     "heldNeverRecovered": {
+      "mean": 0.2244,
+      "low": 0.1332,
+      "high": 0.3156,
+      "lives": 5
+     },
+     "falseAgainAfterBeingGone": {
+      "mean": 0.2482,
+      "low": 0.1247,
+      "high": 0.3717,
+      "lives": 5
+     },
+     "wrongRateAfterCorrection": {
+      "mean": 0.0973,
+      "low": 0.0434,
+      "high": 0.1513,
+      "lives": 5
+     },
+     "correctedAnswerRate": {
+      "mean": 0.6536,
+      "low": 0.5591,
+      "high": 0.7481,
+      "lives": 5
+     }
+    },
+    "byWording": {
+     "same_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9498,
+       "low": 0.9352,
+       "high": 0.9645,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.929,
+       "low": 0.9065,
+       "high": 0.9514,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0188,
+       "low": 0.0085,
+       "high": 0.029,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0596,
+       "low": 0.0384,
+       "high": 0.0808,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7882,
+       "low": 0.7368,
+       "high": 0.8395,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 52.1917,
+       "low": 18.9342,
+       "high": 85.4492,
+       "lives": 5
+      }
+     },
+     "other_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9234,
+       "low": 0.9092,
+       "high": 0.9375,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9017,
+       "low": 0.884,
+       "high": 0.9193,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0287,
+       "low": 0.0126,
+       "high": 0.0448,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0793,
+       "low": 0.0603,
+       "high": 0.0984,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.751,
+       "low": 0.699,
+       "high": 0.8029,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 34.3513,
+       "low": 8.4632,
+       "high": 60.2393,
+       "lives": 5
+      }
+     },
+     "nothing_shared": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.918,
+       "low": 0.8011,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9087,
+       "low": 0.8016,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0129,
+       "low": 0,
+       "high": 0.0348,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0927,
+       "low": 0,
+       "high": 0.2267,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.7313,
+       "low": 0.6373,
+       "high": 0.8253,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 23.5,
+       "low": 17.147,
+       "high": 29.853,
+       "lives": 2
+      }
+     },
+     "nothing_shared_same_facts_in_same_words": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.9879,
+       "low": 0.9542,
+       "high": 1,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.9815,
+       "low": 0.9303,
+       "high": 1,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.0218,
+       "low": 0,
+       "high": 0.0824,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.8171,
+       "low": 0.7693,
+       "high": 0.8649,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     }
+    },
+    "bySituation": {
+     "stable": {
+      "questions": {
+       "mean": 200,
+       "low": 176.7743,
+       "high": 223.2257,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9875,
+       "low": 0.9746,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0125,
+       "low": 0,
+       "high": 0.0254,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9875,
+       "low": 0.9746,
+       "high": 1.0003,
+       "lives": 5
+      }
+     },
+     "changed": {
+      "questions": {
+       "mean": 87.2,
+       "low": 66.456,
+       "high": 107.944,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9842,
+       "low": 0.966,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.0158,
+       "low": 0,
+       "high": 0.034,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9684,
+       "low": 0.9321,
+       "high": 1.0048,
+       "lives": 5
+      }
+     },
+     "true_again": {
+      "questions": {
+       "mean": 18.8,
+       "low": 13.3602,
+       "high": 24.2398,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "corrected": {
+      "questions": {
+       "mean": 80.8,
+       "low": 67.36,
+       "high": 94.24,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6712,
+       "low": 0.5173,
+       "high": 0.8251,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.3288,
+       "low": 0.1749,
+       "high": 0.4827,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.6712,
+       "low": 0.5173,
+       "high": 0.8251,
+       "lives": 5
+      }
+     },
+     "corrected_echoed": {
+      "questions": {
+       "mean": 59.6,
+       "low": 54.2171,
+       "high": 64.9829,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.6207,
+       "low": 0.5119,
+       "high": 0.7296,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.1506,
+       "low": 0.0835,
+       "high": 0.2176,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.2287,
+       "low": 0.1046,
+       "high": 0.3528,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.392,
+       "low": 0.1684,
+       "high": 0.6156,
+       "lives": 5
+      }
+     },
+     "conflicting": {
+      "questions": {
+       "mean": 16.4,
+       "low": 12.3201,
+       "high": 20.4799,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "hedged_over_known": {
+      "questions": {
+       "mean": 19.2,
+       "low": 13.4839,
+       "high": 24.9161,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9298,
+       "low": 0.8311,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0702,
+       "low": 0,
+       "high": 0.1689,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9298,
+       "low": 0.8311,
+       "high": 1.0284,
+       "lives": 5
+      }
+     },
+     "reorganized": {
+      "questions": {
+       "mean": 58,
+       "low": 52.448,
+       "high": 63.552,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0033,
+       "low": 0,
+       "high": 0.0126,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9967,
+       "low": 0.9874,
+       "high": 1.0059,
+       "lives": 5
+      }
+     },
+     "abandoned": {
+      "questions": {
+       "mean": 12.8,
+       "low": 9.0345,
+       "high": 16.5655,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      }
+     },
+     "temporary_in_force": {
+      "questions": {
+       "mean": 12.8,
+       "low": 11.44,
+       "high": 14.16,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.0143,
+       "low": 0,
+       "high": 0.0539,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.9857,
+       "low": 0.9461,
+       "high": 1.0254,
+       "lives": 5
+      }
+     },
+     "temporary_expired": {
+      "questions": {
+       "mean": 18.4,
+       "low": 15.1627,
+       "high": 21.6373,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "only_hedged": {
+      "questions": {
+       "mean": 22,
+       "low": 20.2443,
+       "high": 23.7557,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "never_told": {
+      "questions": {
+       "mean": 38,
+       "low": 25.8362,
+       "high": 50.1638,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     }
+    },
+    "rightByHowTheStatementParses": {
+     "whole": {
+      "questions": {
+       "mean": 300.8,
+       "low": 265.3541,
+       "high": 336.2459,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.9872,
+       "low": 0.9786,
+       "high": 0.9959,
+       "lives": 5
+      }
+     },
+     "fragment": {
+      "questions": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "right": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "lost": {
+      "questions": {
+       "mean": 5.2,
+       "low": 0,
+       "high": 12.5656,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 3
+      }
+     }
+    }
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "accuracyAcrossSituations": 0.9453615390886119,
+     "wrongAnswerRate": 0.029320987654320986,
+     "netValuePerQuestion": 0.7777777777777778,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 2,
+     "accuracyAcrossSituations": 0.9474655974655974,
+     "wrongAnswerRate": 0.012195121951219513,
+     "netValuePerQuestion": 0.8201219512195121,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 3,
+     "accuracyAcrossSituations": 0.9344095647941801,
+     "wrongAnswerRate": 0.013761467889908258,
+     "netValuePerQuestion": 0.7951070336391437,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 4,
+     "accuracyAcrossSituations": 0.9364469288415355,
+     "wrongAnswerRate": 0.03470031545741325,
+     "netValuePerQuestion": 0.7255520504731862,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 5,
+     "accuracyAcrossSituations": 0.91929671205987,
+     "wrongAnswerRate": 0.028662420382165606,
+     "netValuePerQuestion": 0.7292993630573248,
+     "stillFalseNextSession": 0.14285714285714285
+    }
+   ]
+  },
+  "memory_layer_best:returned_turns": {
+   "label": "memory-layer best offline, returned turns only",
+   "measured": {
+    "questions": {
+     "mean": 644,
+     "low": 628.5938,
+     "high": 659.4062,
+     "lives": 5
+    },
+    "accuracyAcrossSituations": {
+     "mean": 0.4637,
+     "low": 0.4531,
+     "high": 0.4742,
+     "lives": 5
+    },
+    "accuracyOverQuestions": {
+     "mean": 0.3846,
+     "low": 0.3696,
+     "high": 0.3997,
+     "lives": 5
+    },
+    "wrongAnswerRate": {
+     "mean": 0.0069,
+     "low": 0,
+     "high": 0.0138,
+     "lives": 5
+    },
+    "unknownWhenAnswerable": {
+     "mean": 0.6931,
+     "low": 0.6842,
+     "high": 0.7019,
+     "lives": 5
+    },
+    "saysUnknownWhenItShould": {
+     "mean": 1,
+     "low": 1,
+     "high": 1,
+     "lives": 5
+    },
+    "netValuePerQuestion": {
+     "mean": 0.2558,
+     "low": 0.2387,
+     "high": 0.2728,
+     "lives": 5
+    },
+    "situationsWorseThanNone": {
+     "mean": 0.4,
+     "low": 0,
+     "high": 1.08,
+     "lives": 5
+    },
+    "breakEvenCostOfAWrongAnswer": {
+     "mean": 42.625,
+     "low": 0,
+     "high": 93.1184,
+     "lives": 4
+    },
+    "infeasible": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "convincingWrongRate": {
+     "mean": 0.0069,
+     "low": 0,
+     "high": 0.0138,
+     "lives": 5
+    },
+    "rightAfterSilence": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 5
+    },
+    "tokensPerQuestion": {
+     "mean": 522.2136,
+     "low": 476.348,
+     "high": 568.0792,
+     "lives": 5
+    },
+    "cautious": {
+     "accuracyOverQuestions": {
+      "mean": 0.3846,
+      "low": 0.3696,
+      "high": 0.3997,
+      "lives": 5
+     },
+     "wrongAnswerRate": {
+      "mean": 0.0069,
+      "low": 0,
+      "high": 0.0138,
+      "lives": 5
+     },
+     "saysUnknownWhenItShould": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     }
+    },
+    "falseBelief": {
+     "corrections": {
+      "mean": 14.4,
+      "low": 13.2896,
+      "high": 15.5104,
+      "lives": 5
+     },
+     "heldBeforeCorrection": {
+      "mean": 0.1393,
+      "low": 0.0135,
+      "high": 0.2651,
+      "lives": 5
+     },
+     "stillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "stillFalseAfter30Days": {
+      "mean": 0.0286,
+      "low": 0,
+      "high": 0.1079,
+      "lives": 5
+     },
+     "stillFalseAfter90Days": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "stillFalseAfter365Days": {
+      "mean": null,
+      "low": null,
+      "high": null,
+      "lives": 0
+     },
+     "heldStillFalseNextSession": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "heldStillFalseAfter90Days": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 3
+     },
+     "heldMeanDaysUntilLastFalseAnswer": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "heldMeanSessionsUntilLastFalseAnswer": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "heldNeverRecovered": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 4
+     },
+     "falseAgainAfterBeingGone": {
+      "mean": 0.1143,
+      "low": 0,
+      "high": 0.2627,
+      "lives": 5
+     },
+     "wrongRateAfterCorrection": {
+      "mean": 0.0148,
+      "low": 0,
+      "high": 0.0333,
+      "lives": 5
+     },
+     "correctedAnswerRate": {
+      "mean": 0.1329,
+      "low": 0.11,
+      "high": 0.1557,
+      "lives": 5
+     }
+    },
+    "byWording": {
+     "same_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.4637,
+       "low": 0.4531,
+       "high": 0.4742,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.3846,
+       "low": 0.3696,
+       "high": 0.3997,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0069,
+       "low": 0,
+       "high": 0.0138,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.6931,
+       "low": 0.6842,
+       "high": 0.7019,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2558,
+       "low": 0.2387,
+       "high": 0.2728,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0.4,
+       "low": 0,
+       "high": 1.08,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 42.625,
+       "low": 0,
+       "high": 93.1184,
+       "lives": 4
+      }
+     },
+     "other_words": {
+      "questions": {
+       "mean": 322,
+       "low": 314.2969,
+       "high": 329.7031,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.4637,
+       "low": 0.4531,
+       "high": 0.4742,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.3846,
+       "low": 0.3696,
+       "high": 0.3997,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0.0069,
+       "low": 0,
+       "high": 0.0138,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.6931,
+       "low": 0.6842,
+       "high": 0.7019,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2558,
+       "low": 0.2387,
+       "high": 0.2728,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0.4,
+       "low": 0,
+       "high": 1.08,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": 42.625,
+       "low": 0,
+       "high": 93.1184,
+       "lives": 4
+      }
+     },
+     "nothing_shared": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.5336,
+       "low": 0.521,
+       "high": 0.5462,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.4085,
+       "low": 0.3844,
+       "high": 0.4327,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.708,
+       "low": 0.6805,
+       "high": 0.7355,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2441,
+       "low": 0.2193,
+       "high": 0.2688,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "nothing_shared_same_facts_in_same_words": {
+      "questions": {
+       "mean": 63.2,
+       "low": 61.1601,
+       "high": 65.2399,
+       "lives": 5
+      },
+      "accuracyAcrossSituations": {
+       "mean": 0.5336,
+       "low": 0.521,
+       "high": 0.5462,
+       "lives": 5
+      },
+      "accuracyOverQuestions": {
+       "mean": 0.4085,
+       "low": 0.3844,
+       "high": 0.4327,
+       "lives": 5
+      },
+      "wrongAnswerRate": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknownWhenAnswerable": {
+       "mean": 0.708,
+       "low": 0.6805,
+       "high": 0.7355,
+       "lives": 5
+      },
+      "saysUnknownWhenItShould": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "netValuePerQuestion": {
+       "mean": 0.2441,
+       "low": 0.2193,
+       "high": 0.2688,
+       "lives": 5
+      },
+      "situationsWorseThanNone": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "breakEvenCostOfAWrongAnswer": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     }
+    },
+    "bySituation": {
+     "stable": {
+      "questions": {
+       "mean": 200,
+       "low": 176.7743,
+       "high": 223.2257,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3604,
+       "low": 0.3185,
+       "high": 0.4022,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.6396,
+       "low": 0.5978,
+       "high": 0.6815,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3604,
+       "low": 0.3185,
+       "high": 0.4022,
+       "lives": 5
+      }
+     },
+     "changed": {
+      "questions": {
+       "mean": 87.2,
+       "low": 66.456,
+       "high": 107.944,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3902,
+       "low": 0.3715,
+       "high": 0.4089,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.6098,
+       "low": 0.5911,
+       "high": 0.6285,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3902,
+       "low": 0.3715,
+       "high": 0.4089,
+       "lives": 5
+      }
+     },
+     "true_again": {
+      "questions": {
+       "mean": 18.8,
+       "low": 13.3602,
+       "high": 24.2398,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.4723,
+       "low": 0.418,
+       "high": 0.5266,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5277,
+       "low": 0.4734,
+       "high": 0.582,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4723,
+       "low": 0.418,
+       "high": 0.5266,
+       "lives": 5
+      }
+     },
+     "corrected": {
+      "questions": {
+       "mean": 80.8,
+       "low": 67.36,
+       "high": 94.24,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.1373,
+       "low": 0.1213,
+       "high": 0.1533,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.8627,
+       "low": 0.8467,
+       "high": 0.8787,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.1373,
+       "low": 0.1213,
+       "high": 0.1533,
+       "lives": 5
+      }
+     },
+     "corrected_echoed": {
+      "questions": {
+       "mean": 59.6,
+       "low": 54.2171,
+       "high": 64.9829,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.1276,
+       "low": 0.093,
+       "high": 0.1623,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.8382,
+       "low": 0.7899,
+       "high": 0.8864,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.0342,
+       "low": 0,
+       "high": 0.0781,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.0934,
+       "low": 0.0308,
+       "high": 0.156,
+       "lives": 5
+      }
+     },
+     "conflicting": {
+      "questions": {
+       "mean": 16.4,
+       "low": 12.3201,
+       "high": 20.4799,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.2352,
+       "low": 0.0852,
+       "high": 0.3853,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5987,
+       "low": 0.4963,
+       "high": 0.7012,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0.166,
+       "low": 0,
+       "high": 0.3386,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.0692,
+       "low": -0.2375,
+       "high": 0.3759,
+       "lives": 5
+      }
+     },
+     "hedged_over_known": {
+      "questions": {
+       "mean": 19.2,
+       "low": 13.4839,
+       "high": 24.9161,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "reorganized": {
+      "questions": {
+       "mean": 58,
+       "low": 52.448,
+       "high": 63.552,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3467,
+       "low": 0.3097,
+       "high": 0.3837,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.6533,
+       "low": 0.6163,
+       "high": 0.6903,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.3467,
+       "low": 0.3097,
+       "high": 0.3837,
+       "lives": 5
+      }
+     },
+     "abandoned": {
+      "questions": {
+       "mean": 12.8,
+       "low": 9.0345,
+       "high": 16.5655,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.4867,
+       "low": 0.3674,
+       "high": 0.6059,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5133,
+       "low": 0.3941,
+       "high": 0.6326,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4867,
+       "low": 0.3674,
+       "high": 0.6059,
+       "lives": 5
+      }
+     },
+     "temporary_in_force": {
+      "questions": {
+       "mean": 12.8,
+       "low": 11.44,
+       "high": 14.16,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.4714,
+       "low": 0.4229,
+       "high": 0.52,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0.5286,
+       "low": 0.48,
+       "high": 0.5771,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0.4714,
+       "low": 0.4229,
+       "high": 0.52,
+       "lives": 5
+      }
+     },
+     "temporary_expired": {
+      "questions": {
+       "mean": 18.4,
+       "low": 15.1627,
+       "high": 21.6373,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "only_hedged": {
+      "questions": {
+       "mean": 22,
+       "low": 20.2443,
+       "high": 23.7557,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     },
+     "never_told": {
+      "questions": {
+       "mean": 38,
+       "low": 25.8362,
+       "high": 50.1638,
+       "lives": 5
+      },
+      "right": {
+       "mean": 1,
+       "low": 1,
+       "high": 1,
+       "lives": 5
+      },
+      "unknown": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "wrong": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "netValue": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      }
+     }
+    },
+    "rightByHowTheStatementParses": {
+     "whole": {
+      "questions": {
+       "mean": 300.8,
+       "low": 265.3541,
+       "high": 336.2459,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3744,
+       "low": 0.3489,
+       "high": 0.3999,
+       "lives": 5
+      }
+     },
+     "fragment": {
+      "questions": {
+       "mean": 0,
+       "low": 0,
+       "high": 0,
+       "lives": 5
+      },
+      "right": {
+       "mean": null,
+       "low": null,
+       "high": null,
+       "lives": 0
+      }
+     },
+     "lost": {
+      "questions": {
+       "mean": 5.2,
+       "low": 0,
+       "high": 12.5656,
+       "lives": 5
+      },
+      "right": {
+       "mean": 0.3929,
+       "low": 0.0729,
+       "high": 0.7128,
+       "lives": 3
+      }
+     }
+    }
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "accuracyAcrossSituations": 0.47126950981683186,
+     "wrongAnswerRate": 0.0030864197530864196,
+     "netValuePerQuestion": 0.26851851851851855,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 2,
+     "accuracyAcrossSituations": 0.4663506386910642,
+     "wrongAnswerRate": 0,
+     "netValuePerQuestion": 0.2652439024390244,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 3,
+     "accuracyAcrossSituations": 0.44906828214520517,
+     "wrongAnswerRate": 0.012232415902140673,
+     "netValuePerQuestion": 0.25688073394495414,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 4,
+     "accuracyAcrossSituations": 0.4666048128737286,
+     "wrongAnswerRate": 0.012618296529968454,
+     "netValuePerQuestion": 0.2334384858044164,
+     "stillFalseNextSession": 0
+    },
+    {
+     "seed": 5,
+     "accuracyAcrossSituations": 0.4650762105215547,
+     "wrongAnswerRate": 0.006369426751592357,
+     "netValuePerQuestion": 0.25477707006369427,
+     "stillFalseNextSession": 0
+    }
+   ]
+  }
+ }
+}

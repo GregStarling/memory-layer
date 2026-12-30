@@ -4,27 +4,11 @@ import type { KnowledgeClass } from './types.js';
 
 export type ContextInvariantSeverity = 'critical' | 'important' | 'advisory';
 export type ContextWarningSeverity = 'info' | 'warning';
-export type ContextWarningCode =
-  | 'contract_filtered'
-  | 'token_budget_trimmed'
-  | 'invariants_trimmed';
-export type ContextEscalationChange =
-  | 'broaden_view'
-  | 'widen_scope'
-  | 'lower_minimum_trust'
-  | 'broaden_knowledge_classes'
-  | 'include_coordination_state'
-  | 'increase_token_budget';
+export type ContextWarningCode = (typeof CONTEXT_WARNING_CODES)[number];
+export type ContextEscalationChange = (typeof CONTEXT_ESCALATION_CHANGE_KINDS)[number];
 export type ContextEscalationRuleDecision = 'allow' | 'review' | 'deny';
 export type ContextEscalationDecision = 'approved' | 'requires_approval' | 'denied';
-export type ContextRequestReason =
-  | 'blocked'
-  | 'missing_constraint'
-  | 'missing_procedure'
-  | 'missing_workspace_context'
-  | 'need_coordination_state'
-  | 'need_higher_budget'
-  | 'other';
+export type ContextRequestReason = (typeof CONTEXT_REQUEST_REASONS)[number];
 
 export const CONTEXT_INVARIANT_SEVERITIES: readonly ContextInvariantSeverity[] = [
   'critical',
@@ -32,19 +16,19 @@ export const CONTEXT_INVARIANT_SEVERITIES: readonly ContextInvariantSeverity[] =
   'advisory',
 ];
 export const CONTEXT_WARNING_SEVERITIES: readonly ContextWarningSeverity[] = ['info', 'warning'];
-export const CONTEXT_WARNING_CODES: readonly ContextWarningCode[] = [
+export const CONTEXT_WARNING_CODES = [
   'contract_filtered',
   'token_budget_trimmed',
   'invariants_trimmed',
-];
-export const CONTEXT_ESCALATION_CHANGE_KINDS: readonly ContextEscalationChange[] = [
+] as const;
+export const CONTEXT_ESCALATION_CHANGE_KINDS = [
   'broaden_view',
   'widen_scope',
   'lower_minimum_trust',
   'broaden_knowledge_classes',
   'include_coordination_state',
   'increase_token_budget',
-];
+] as const;
 export const CONTEXT_ESCALATION_RULE_DECISIONS: readonly ContextEscalationRuleDecision[] = [
   'allow',
   'review',
@@ -55,7 +39,7 @@ export const CONTEXT_ESCALATION_DECISIONS: readonly ContextEscalationDecision[] 
   'requires_approval',
   'denied',
 ];
-export const CONTEXT_REQUEST_REASONS: readonly ContextRequestReason[] = [
+export const CONTEXT_REQUEST_REASONS = [
   'blocked',
   'missing_constraint',
   'missing_procedure',
@@ -63,7 +47,7 @@ export const CONTEXT_REQUEST_REASONS: readonly ContextRequestReason[] = [
   'need_coordination_state',
   'need_higher_budget',
   'other',
-];
+] as const;
 
 export interface ContextInvariant {
   id: string;

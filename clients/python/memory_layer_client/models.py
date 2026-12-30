@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 
@@ -282,6 +282,7 @@ class ContextResponse:
     token_estimate: int
     debug_trace: Optional[dict[str, Any]] = None
     coordination_state: Optional[CoordinationState] = None
+    disputed_knowledge: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "ContextResponse":
@@ -302,6 +303,7 @@ class ContextResponse:
                 CoordinationState.from_dict(coordination_state)
                 if isinstance(coordination_state, dict)
                 else None,
+            disputed_knowledge=list(payload.get("disputedKnowledge", [])),
         )
 
 
@@ -1010,10 +1012,13 @@ class DiscoveryReport:
     surprises: list[SurpriseResult]
     graph_stats: GraphStats
     timestamp: int
+    #: From so many nodes the paths were followed, if not from all: the scores are then estimates.
+    sampled_nodes: int | None = None
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "DiscoveryReport":
         return cls(
+            sampled_nodes=payload.get("sampledNodes"),
             surprises=[SurpriseResult.from_dict(s) for s in payload.get("surprises", [])],
             graph_stats=GraphStats.from_dict(payload.get("graphStats", {})),
             timestamp=int(payload.get("timestamp", 0)),
@@ -1277,3 +1282,393 @@ class RefreshResult:
             invalidated_fact_count=int(payload.get("invalidatedFactCount", 0)),
             re_ingested_fact_count=int(payload.get("reIngestedFactCount", 0)),
         )
+
+
+@dataclass(slots=True)
+class Ref:
+    """Something memory holds, or with ``start`` and ``end`` a stretch of its text."""
+
+    kind: str
+    id: int
+    start: Optional[int] = None
+    end: Optional[int] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"kind": self.kind, "id": self.id}
+        if self.start is not None:
+            data["start"] = self.start
+        if self.end is not None:
+            data["end"] = self.end
+        return data
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Ref":
+        return cls(payload["kind"], int(payload["id"]), payload.get("start"), payload.get("end"))
+
+
+def _optional_ref(payload: Any) -> Optional[Ref]:
+    return Ref.from_dict(payload) if payload else None
+
+
+def _refs(payload: Any) -> list[Ref]:
+    return [Ref.from_dict(item) for item in payload or []]
+
+
+@dataclass(slots=True)
+class Correction:
+    """One correction to try on a branch. ``kind`` is ``wrong`` or ``changed``."""
+
+    ref: Ref
+    kind: str
+    reason: str
+    to: Optional[str] = None
+    since: Optional[int] = None
+    reach: Optional[str] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"ref": self.ref.to_dict(), "kind": self.kind, "reason": self.reason}
+        if self.to is not None:
+            data["to"] = self.to
+        if self.since is not None:
+            data["since"] = self.since
+        if self.reach is not None:
+            data["reach"] = self.reach
+        return data
+
+
+@dataclass(slots=True)
+class Moment:
+    event: str
+    time: int
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Moment":
+        return cls(str(payload["event"]), int(payload["time"]))
+
+
+def _optional_moment(payload: Any) -> Optional[Moment]:
+    return Moment.from_dict(payload) if payload else None
+
+
+@dataclass(slots=True)
+class Witness:
+    origin: str
+    voice: str
+    ref: Ref
+    said_at: int
+    occasion: Optional[str]
+    text: str
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Witness":
+        return cls(
+            origin=payload["origin"],
+            voice=payload["voice"],
+            ref=Ref.from_dict(payload["ref"]),
+            said_at=int(payload["saidAt"]),
+            occasion=payload.get("occasion"),
+            text=payload["text"],
+        )
+
+
+@dataclass(slots=True)
+class Link:
+    source: Ref
+    target: Ref
+    grade: str
+    step: str
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Link":
+        return cls(
+            Ref.from_dict(payload["from"]),
+            Ref.from_dict(payload["to"]),
+            payload["grade"],
+            payload["step"],
+        )
+
+
+@dataclass(slots=True)
+class Ruling:
+    id: int
+    act: str
+    by: dict[str, str]
+    reason: str
+    at: Moment
+    refers_to: Optional[int] = None
+    proposes: Optional[str] = None
+    ref: Optional[Ref] = None
+    replacement: Optional[Ref] = None
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Ruling":
+        return cls(
+            id=int(payload["id"]),
+            act=payload["act"],
+            by=dict(payload["by"]),
+            reason=payload["reason"],
+            at=Moment.from_dict(payload["at"]),
+            refers_to=payload.get("refersTo"),
+            proposes=payload.get("proposes"),
+            ref=_optional_ref(payload.get("ref")),
+            replacement=_optional_ref(payload.get("replacement")),
+        )
+
+
+@dataclass(slots=True)
+class Explanation:
+    ref: Ref
+    at: dict[str, Any]
+    """The moment that is answered for: ``{"event": ...}`` or ``{"time": ...}``."""
+    standing: str
+    sets: list[list[Witness]]
+    complete: bool
+    voices: int
+    echoes: list[Ref]
+    against: list[Witness]
+    rulings: list[Ruling]
+    path: list[Link]
+    unseen: int
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Explanation":
+        return cls(
+            ref=Ref.from_dict(payload["ref"]),
+            at=dict(payload["at"]),
+            standing=payload["standing"],
+            sets=[[Witness.from_dict(w) for w in found] for found in payload["sets"]],
+            complete=bool(payload["complete"]),
+            voices=int(payload["voices"]),
+            echoes=_refs(payload["echoes"]),
+            against=[Witness.from_dict(w) for w in payload["against"]],
+            rulings=[Ruling.from_dict(r) for r in payload["rulings"]],
+            path=[Link.from_dict(link) for link in payload["path"]],
+            unseen=int(payload["unseen"]),
+        )
+
+
+@dataclass(slots=True)
+class BeliefInterval:
+    standing: str
+    start: Moment
+    end: Optional[Moment]
+    because: Optional[Ref]
+    exact: bool
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "BeliefInterval":
+        return cls(
+            standing=payload["standing"],
+            start=Moment.from_dict(payload["from"]),
+            end=_optional_moment(payload.get("to")),
+            because=_optional_ref(payload.get("because")),
+            exact=bool(payload["exact"]),
+        )
+
+
+@dataclass(slots=True)
+class Blame:
+    ref: Ref
+    cause: Optional[Witness]
+    completed_at: Optional[Moment]
+    grade: str
+    unseen: int
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Blame":
+        cause = payload.get("cause")
+        return cls(
+            ref=Ref.from_dict(payload["ref"]),
+            cause=Witness.from_dict(cause) if cause else None,
+            completed_at=_optional_moment(payload.get("completedAt")),
+            grade=payload["grade"],
+            unseen=int(payload["unseen"]),
+        )
+
+
+@dataclass(slots=True)
+class Dependents:
+    total: int
+    by_kind: dict[str, int]
+    sample: list[Link]
+    unseen: int
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "Dependents":
+        return cls(
+            total=int(payload["total"]),
+            by_kind=dict(payload["byKind"]),
+            sample=[Link.from_dict(link) for link in payload["sample"]],
+            unseen=int(payload["unseen"]),
+        )
+
+
+@dataclass(slots=True)
+class CorrectionReport:
+    status: str
+    ruling_id: int
+    reach: str
+    replacement: Optional[Ref]
+    changed: list[Ref]
+    withdrawn: list[Ref]
+    hidden: list[Ref]
+    labelled: list[Ref]
+    survived: list[dict[str, Any]]
+    restored: list[Ref]
+    also_said: list[dict[str, Any]]
+    review: list[Ref]
+    lookalikes: list[dict[str, Any]]
+    same_origin: list[Ref]
+    left_the_store: list[str]
+    not_reproducible: list[dict[str, Any]]
+    unseen: dict[str, int]
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "CorrectionReport":
+        return cls(
+            status=payload["status"],
+            ruling_id=int(payload["rulingId"]),
+            reach=payload["reach"],
+            replacement=_optional_ref(payload.get("replacement")),
+            changed=_refs(payload["changed"]),
+            withdrawn=_refs(payload["withdrawn"]),
+            hidden=_refs(payload["hidden"]),
+            labelled=_refs(payload["labelled"]),
+            survived=list(payload["survived"]),
+            restored=_refs(payload["restored"]),
+            also_said=list(payload["alsoSaid"]),
+            review=_refs(payload["review"]),
+            lookalikes=list(payload["lookalikes"]),
+            same_origin=_refs(payload["sameOrigin"]),
+            left_the_store=list(payload["leftTheStore"]),
+            not_reproducible=list(payload["notReproducible"]),
+            unseen=dict(payload["unseen"]),
+        )
+
+
+@dataclass(slots=True)
+class ProposalPage:
+    items: list[Ruling]
+    has_more: bool
+    next_cursor: Optional[int]
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ProposalPage":
+        return cls(
+            items=[Ruling.from_dict(item) for item in payload["items"]],
+            has_more=bool(payload["hasMore"]),
+            next_cursor=payload.get("nextCursor"),
+        )
+
+
+@dataclass(slots=True)
+class StandingChange:
+    ref: Ref
+    before: Optional[str]
+    after: Optional[str]
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "StandingChange":
+        return cls(Ref.from_dict(payload["ref"]), payload.get("before"), payload.get("after"))
+
+
+@dataclass(slots=True)
+class BranchReport:
+    cut: str
+    exact: bool
+    reports: list[CorrectionReport]
+    diff: list[StandingChange]
+    before: ContextResponse
+    after: ContextResponse
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "BranchReport":
+        return cls(
+            cut=str(payload["cut"]),
+            exact=bool(payload["exact"]),
+            reports=[CorrectionReport.from_dict(report) for report in payload["reports"]],
+            diff=[StandingChange.from_dict(change) for change in payload["diff"]],
+            before=ContextResponse.from_dict(payload["before"]),
+            after=ContextResponse.from_dict(payload["after"]),
+        )
+
+
+@dataclass(slots=True)
+class BisectResult:
+    event: str
+    time: int
+    turned_by: str
+    cause: Optional[Witness]
+    before: bool
+    after: bool
+    probes: int
+    only_flip: bool | str
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "BisectResult":
+        cause = payload.get("cause")
+        return cls(
+            event=payload["event"],
+            time=int(payload["time"]),
+            turned_by=payload["turnedBy"],
+            cause=Witness.from_dict(cause) if cause else None,
+            before=payload["before"],
+            after=payload["after"],
+            probes=int(payload["probes"]),
+            only_flip=payload["onlyFlip"],
+        )
+
+
+@dataclass(slots=True)
+class SmallestChange:
+    sets: list[list[Ref]]
+    claim: str
+    tests: int
+    grade: str
+    impact: Dependents
+    limits: list[str]
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "SmallestChange":
+        return cls(
+            sets=[_refs(refs) for refs in payload["sets"]],
+            claim=payload["claim"],
+            tests=int(payload["tests"]),
+            grade=payload["grade"],
+            impact=Dependents.from_dict(payload["impact"]),
+            limits=list(payload["limits"]),
+        )
+
+
+@dataclass(slots=True)
+class ReplayReport:
+    control: str
+    grade: str
+    decisions: list[dict[str, Any]]
+    standings: list[StandingChange]
+    steps: dict[str, int]
+    unknown: list[Ref]
+    limits: list[str]
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ReplayReport":
+        return cls(
+            control=payload["control"],
+            grade=payload["grade"],
+            decisions=list(payload["decisions"]),
+            standings=[StandingChange.from_dict(change) for change in payload["standings"]],
+            steps=dict(payload["steps"]),
+            unknown=_refs(payload["unknown"]),
+            limits=list(payload["limits"]),
+        )
+
+
+@dataclass(slots=True)
+class VerifyReport:
+    checked: int
+    wrong: list[Ref]
+    unseen: int
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "VerifyReport":
+        return cls(int(payload["checked"]), _refs(payload["wrong"]), int(payload["unseen"]))

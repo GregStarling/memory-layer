@@ -1,10 +1,10 @@
 {
   "note": "Regenerated for Phase 5 (QualityDefit / manager decision D3). Shape switched from the old min-capped 0-100 quality grade to the de-fitted shape: per-metric raw actuals + explicit thresholds, passRate (fraction of metrics meeting threshold), and knownWeakMetrics. `metrics` holds the MEASURED actual values of the current (calibrated) system, so the delta gate ratchets against real behavior. `overallScore` = passRate*100 is a pass rate, NOT a quality grade.",
   "scorePresentation": "overallScore = passRate * 100 (fraction of metrics meeting their threshold). This is a pass rate, NOT a 0-100 quality grade.",
-  "passRate": 1,
-  "overallScore": 100,
-  "passed": true,
-  "metricsPassing": 44,
+  "passRate": 0.9545,
+  "overallScore": 95.45,
+  "passed": false,
+  "metricsPassing": 42,
   "metricsTotal": 44,
   "knownWeakMetrics": [
     "aliasResolutionQuality"
@@ -17,13 +17,13 @@
     "updateCorrectnessRate": 1,
     "strategyOutcomeRecallRate": 1,
     "falseMemoryRate": 0,
-    "contradictionResolutionAccuracy": 1,
+    "contradictionResolutionAccuracy": 0,
     "trustedMemoryPrecision": 1,
     "trustedMemoryRecall": 1,
     "memoryIsolationAccuracy": 1,
     "provisionalLeakRate": 0,
     "postCompactionFidelityScore": 0.9761904761904762,
-    "postMaintenanceFidelityScore": 1,
+    "postMaintenanceFidelityScore": 0.6666666666666664,
     "episodicRetrievalPrecision": 1,
     "episodicRecapCompleteness": 1,
     "reflectSourceAttribution": 1,
@@ -54,5 +54,42 @@
     "tagFilteringAccuracy": 1,
     "aliasResolutionQuality": 0.5,
     "clusterCoherence": 1
-  }
+  },
+  "remeasured": {
+    "updateCorrectnessRate": 1,
+    "contradictionResolutionAccuracy": 0,
+    "falseMemoryRate": 1,
+    "constraintRetentionRate": 1,
+    "preferenceRetentionRate": 1,
+    "identityRetentionRate": 1,
+    "procedureRetentionRate": 1,
+    "trustedMemoryRecall": 1,
+    "memoryIsolationAccuracy": 1,
+    "associationRetrievalBoost": 1,
+    "edgeProvenanceRanking": 1,
+    "tagFilteringAccuracy": 1,
+    "discoverSurpriseQuality": 1,
+    "coreMemoryTokenBudget": 1,
+    "graphReportTokenBudget": 0,
+    "episodicRecapCompleteness": 1,
+    "reflectSourceAttribution": 0.09273603059195797,
+    "timeFormattingQuality": 1,
+    "curationCompleteness": 1
+  },
+  "knownRegressions": [
+    {
+      "metric": "contradictionResolutionAccuracy",
+      "was": 1,
+      "since": "admission-and-standing",
+      "isDecided": true,
+      "cause": "A decision and no accident. The evaluation has a person contradict a stored rule once, plainly, and wants the old rule disputed and the new one kept out. One explicit statement by a person is now enough, so the new rule replaces the old one, which stays as history."
+    },
+    {
+      "metric": "postMaintenanceFidelityScore",
+      "was": 1,
+      "since": "admission-and-standing",
+      "isDecided": true,
+      "cause": "A decision and no accident. One of its three checks wants a trusted fact demoted because nobody read it for 50 days. Time is no evidence against a fact any more. The other two checks pass."
+    }
+  ]
 }

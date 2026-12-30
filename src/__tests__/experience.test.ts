@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ConflictError } from '../contracts/errors.js';
 import type { Lesson, NewLivedDecision } from '../contracts/experience.js';
 import {
   countTokensConservatively,
@@ -10,6 +11,7 @@ import { compileExperience } from '../core/experience/compiler.js';
 import { dreamOfConflicts, findSuspectedLimits, selectEssential } from '../core/experience/dream.js';
 import { revokeInherited } from '../core/experience/inherit.js';
 import { createExperienceLedger, parseExperienceLedger } from '../core/experience/ledger.js';
+import { check, violated, type Rng } from './property/kit.js';
 
 /** Deterministic pseudo-random numbers, so a failure reproduces. */
 function sequence(seed: number): () => number {
@@ -77,6 +79,74 @@ describe('experience ledger', () => {
     expect(ledger.lived().some(({ source }) => source === 'day-3')).toBe(false);
   });
 
+  it('carries the revoked decisions of both ledgers, whichever way they merge', () => {
+    const entry = (source: string, id: string) => ({ id, source, at: 1, situation: { day: 'friday' }, action: source, outcome: 1 });
+    const build = (source: string) => {
+      const ledger = createExperienceLedger();
+      ledger.observe(entry(source, 'same-id'));
+      ledger.revoke(source, 'wrong', 5);
+      return ledger;
+    };
+    const [ab, ba] = [build('a'), build('b')];
+    ab.merge(build('b'));
+    ba.merge(build('a'));
+    for (const merged of [ab, ba]) {
+      expect(merged.sources()).toEqual([{ source: 'a', decisions: 1, revoked: true }, { source: 'b', decisions: 1, revoked: true }]);
+    }
+  });
+
+  it('merges to the same ledger in either direction, whatever was observed and revoked', async () => {
+    type Step = { source: number; id: number; action: number; revokedAt: number | null; refiledAt: number | null };
+    const steps = (rng: Rng, refile: boolean): Step[] => Array.from({ length: rng.int(7) }, () => ({
+      source: rng.int(3), id: rng.int(5), action: rng.int(2), revokedAt: rng.chance(0.25) ? rng.int(3) : null,
+      refiledAt: refile && rng.chance(0.25) ? rng.int(3) : null,
+    }));
+    const build = (history: Step[]) => {
+      const ledger = createExperienceLedger();
+      for (const { source, id, action, revokedAt, refiledAt } of history) {
+        try {
+          if (revokedAt !== null) ledger.revoke(`s${source}`, `r${action}`, revokedAt);
+          else if (refiledAt !== null) ledger.refile(`d${id}`, { k: `w${action}` }, 'told wrong', refiledAt);
+          else ledger.observe({ id: `d${id}`, source: `s${source}`, at: id, situation: { k: 'v' }, action: `a${action}`, outcome: 1 });
+        } catch (error) {
+          if (!(error instanceof ConflictError)) throw error;
+        }
+      }
+      return ledger;
+    };
+    const merged = (first: Step[], second: Step[]): string => {
+      const ledger = build(first);
+      try {
+        ledger.merge(build(second));
+      } catch (error) {
+        if (error instanceof ConflictError) return 'conflict';
+        throw error;
+      }
+      return JSON.stringify([ledger.lived(), ledger.sources(), ledger.revocations(), ledger.toJSONL().split('\n').sort()]);
+    };
+    for (const refile of [false, true]) {
+      await check<{ a: Step[]; b: Step[] }>({
+        name: 'merge(a, b) equals merge(b, a)',
+        runs: 500,
+        generate: (rng) => ({ a: steps(rng, refile), b: steps(rng, refile) }),
+        test: ({ a, b }) => {
+          if (merged(a, b) !== merged(b, a)) violated('merge direction shows');
+        },
+      });
+    }
+  });
+
+  it('refuses a revocation time that is not finite, and reads the null 5.1.0 wrote for one', () => {
+    const ledger = createExperienceLedger();
+    ledger.observe(history(5));
+    for (const at of [NaN, Infinity, -Infinity]) {
+      expect(() => ledger.revoke('day-0', 'x', at)).toThrow(/finite "at"/);
+    }
+    expect(ledger.revocations()).toEqual([]);
+    const old = parseExperienceLedger('{"kind":"revoked","source":"day-0","reason":"x","at":null}\n');
+    expect(old.revocations()).toEqual([{ source: 'day-0', reason: 'x', at: 0 }]);
+  });
+
   it('rejects dreams, and a rejected batch changes nothing', () => {
     const ledger = createExperienceLedger();
     const [good, dream] = history(2);
@@ -90,6 +160,30 @@ describe('experience ledger', () => {
     const [decision] = history(1);
     ledger.observe(decision);
     expect(() => ledger.observe({ ...decision, outcome: 1 - decision.outcome })).toThrow(/different content/);
+  });
+
+  it('files a decision under what was really so, and keeps what was believed then', () => {
+    const lived = history(400);
+    // Memory had it that the east was the west for a while.
+    const misled = lived.map((decision, i) =>
+      i % 4 === 0 && decision.situation.region === 'east' ? { ...decision, situation: { ...decision.situation, region: 'west' } } : decision,
+    );
+    const lessonsOf = (ledger: ReturnType<typeof createExperienceLedger>) => compileExperience(ledger.lived(), { budget: 2048 }).artifact.text;
+    const [truth, ledger] = [createExperienceLedger(), createExperienceLedger()];
+    truth.observe(lived);
+    ledger.observe(misled);
+    expect(lessonsOf(ledger)).not.toBe(lessonsOf(truth));
+    const before = ledger.toJSONL();
+    misled.forEach((decision, i) => {
+      if (decision !== lived[i]) ledger.refile(decision.id, lived[i].situation, 'the region was wrong', 1000);
+    });
+    expect(lessonsOf(ledger)).toBe(lessonsOf(truth));
+    // Records are only added, and the first ones say what they said.
+    expect(ledger.toJSONL().startsWith(before)).toBe(true);
+    expect(ledger.observe(misled)).toBe(0);
+    expect(parseExperienceLedger(ledger.toJSONL()).digest()).toBe(truth.digest());
+    expect(() => ledger.refile('d0', { region: '' }, 'x')).toThrow(/non-empty text/);
+    expect(() => ledger.refile('d0', { region: 'east' }, 'x', NaN)).toThrow(/finite "at"/);
   });
 
   it('survives a round trip through its log and names a bad line', () => {

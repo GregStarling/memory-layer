@@ -2,28 +2,21 @@ import { normalizeScope, type MemoryScope } from '../../contracts/identity.js';
 import type { MemoryVisibilityClass } from '../../contracts/coordination.js';
 
 /**
- * Base cross-scope visibility predicate (Phase 3.6 / P6) — the ACCESS-CONTROL
- * gate that every adapter's cross-scope read path must apply, independent of any
- * context `view` policy.
+ * Who may see a row of another scope (Phase 3.6 / P6): what of its place, besides the tenant, a
+ * reader has to share. A class that is missing here, such as `private`, needs all of it. The SQL
+ * adapters get their conditions from this table too, see `visibleAt` of shared/conditions.
  *
- * Given an item's `visibility_class` and scope, and the scope that is READING,
- * returns whether the item is permitted to surface to the reader. This is the
- * single source of truth the SQL adapters mirror in their WHERE clauses (SQLite
- * boolean expr; Postgres predicate). It is intentionally identical to the
- * `matchesVisibility` helper in core/context.ts; that copy predates this module
- * and should be de-duplicated onto this one by the core owner (it is outside the
- * Kernel file group).
- *
- * Invariant (P6): a `private` fact in scope A must NEVER surface to scope B at
- * any widening level. A `shared_collaboration` item surfaces only inside its own
- * (non-empty) collaboration_id. A `workspace` item surfaces only within the same
- * workspace. A `tenant` item surfaces anywhere in the tenant.
- *
- * NOTE this is the ACCESS ceiling; it is ANDed with scope-level widening
- * (see {@link crossScopeVisiblePredicate}) — the level is the requested breadth,
- * visibility is the permission. It is a SUPERSET of any view-based filter, so
- * layering a stricter context `view` on top never surfaces a hidden item.
+ * It is the ceiling of access, on every read across scopes. The level that is asked for and the view
+ * of a context narrow it further, and never show more.
  */
+export const SHARED_WITH = {
+  tenant: [],
+  workspace: ['workspace_id'],
+  shared_collaboration: ['workspace_id', 'collaboration_id'],
+} as const satisfies Partial<Record<MemoryVisibilityClass, ReadonlyArray<keyof MemoryScope>>>;
+export const PRIVATE_TO = ['system_id', 'workspace_id', 'collaboration_id', 'scope_id'] as const;
+
+/** Whether the scope that is reading may see an item of this class and scope. */
 export function isBaseVisible(
   visibilityClass: MemoryVisibilityClass,
   itemScope: MemoryScope,
@@ -31,27 +24,14 @@ export function isBaseVisible(
 ): boolean {
   const item = normalizeScope(itemScope);
   const query = normalizeScope(queryScope);
-  if (item.tenant_id !== query.tenant_id) return false;
-  switch (visibilityClass) {
-    case 'tenant':
-      return true;
-    case 'workspace':
-      return item.workspace_id === query.workspace_id;
-    case 'shared_collaboration':
-      return (
-        item.workspace_id === query.workspace_id &&
-        item.collaboration_id.length > 0 &&
-        item.collaboration_id === query.collaboration_id
-      );
-    case 'private':
-    default:
-      return (
-        item.system_id === query.system_id &&
-        item.workspace_id === query.workspace_id &&
-        item.collaboration_id === query.collaboration_id &&
-        item.scope_id === query.scope_id
-      );
-  }
+  const isKnown = Object.hasOwn(SHARED_WITH, visibilityClass ?? '');
+  const shared = isKnown ? SHARED_WITH[visibilityClass as keyof typeof SHARED_WITH] : PRIVATE_TO;
+  // A scope without a collaboration takes part in none.
+  if (visibilityClass === 'shared_collaboration' && !item.collaboration_id) return false;
+  return (
+    item.tenant_id === query.tenant_id &&
+    shared.every((column) => item[column] === query[column])
+  );
 }
 
 /**

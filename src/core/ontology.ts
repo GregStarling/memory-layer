@@ -1,12 +1,27 @@
-import type {
-  OntologyConfig,
-  EntityTypeDefinition,
-} from '../contracts/ontology.js';
+import type { OntologyConfig, EntityTypeDefinition } from '../contracts/ontology.js';
 import type { FactType, KnowledgeClass, KnowledgeMemory, Association } from '../contracts/types.js';
-import type { LintCategory, LintIssue } from '../contracts/lint.js';
+import type { LintIssue } from '../contracts/lint.js';
 import type { NormalizedExtractedFact } from './extractor.js';
 
-const ONTOLOGY_VIOLATION: LintCategory = 'ontology_violation';
+/** What a rule asks of a fact, by the id of the rule. */
+type Part = 'subject' | 'attribute' | 'value';
+const REQUIRED = new Map<string, { part: Part; named: string }>([
+  ['require_subject', { part: 'subject', named: 'a subject' }],
+  ['require_attribute', { part: 'attribute', named: 'an attribute' }],
+  ['require_value', { part: 'value', named: 'a value' }],
+]);
+
+const violation = (
+  message: string,
+  knowledgeIds: number[],
+  details: Record<string, unknown>,
+): LintIssue => ({
+  severity: 'warning',
+  category: 'ontology_violation',
+  message,
+  knowledgeIds,
+  details,
+});
 
 /**
  * Result of validating a knowledge fact against ontology constraints.
@@ -43,14 +58,11 @@ export function resolveEntityType(
  * that are extended by entity type definitions.
  */
 export function getDefinedEntityTypes(config: OntologyConfig): Set<string> {
-  const types = new Set<string>();
-  for (const et of config.entityTypes) {
-    types.add(et.name);
-    if (et.extendsClass) {
-      types.add(et.extendsClass);
-    }
-  }
-  return types;
+  return new Set(
+    config.entityTypes.flatMap(({ name, extendsClass }) =>
+      extendsClass ? [name, extendsClass] : [name],
+    ),
+  );
 }
 
 /**
@@ -72,23 +84,16 @@ export function validateFactEntityType(
   fact: NormalizedExtractedFact,
   config: OntologyConfig,
 ): OntologyViolation[] {
-  if (config.entityTypes.length === 0) return [];
-
-  const definedTypes = getDefinedEntityTypes(config);
   const factClass = inferKnowledgeClass(fact.factType);
-
-  if (!definedTypes.has(factClass)) {
-    return [
-      {
-        ruleId: null,
-        message: `Knowledge class '${factClass}' (from fact type '${fact.factType}') is not defined in the ontology`,
-        severity: 'warning',
-        entityType: factClass,
-      },
-    ];
-  }
-
-  return [];
+  if (config.entityTypes.length === 0 || getDefinedEntityTypes(config).has(factClass)) return [];
+  return [
+    {
+      ruleId: null,
+      message: `Knowledge class '${factClass}' (from fact type '${fact.factType}') is not defined in the ontology`,
+      severity: 'warning',
+      entityType: factClass,
+    },
+  ];
 }
 
 /**
@@ -102,37 +107,24 @@ export function validateRelationship(
   relationshipType: string,
   config: OntologyConfig,
 ): OntologyViolation[] {
-  if (config.relationshipConstraints.length === 0) return [];
-
-  // Find constraints for this relationship type
-  const applicableConstraints = config.relationshipConstraints.filter(
-    (rc) => rc.relationshipType === relationshipType,
+  const constraints = config.relationshipConstraints.filter(
+    (constraint) => constraint.relationshipType === relationshipType,
   );
-
-  // No constraints for this relationship type — allow it
-  if (applicableConstraints.length === 0) return [];
-
-  // Check if any constraint permits this source→target combination
-  const permitted = applicableConstraints.some((rc) => {
-    const forwardMatch = rc.sourceType === sourceClass && rc.targetType === targetClass;
-    const reverseMatch =
-      rc.bidirectional && rc.sourceType === targetClass && rc.targetType === sourceClass;
-    return forwardMatch || reverseMatch;
-  });
-
-  if (!permitted) {
-    return [
-      {
-        ruleId: null,
-        message: `Relationship '${relationshipType}' between '${sourceClass}' and '${targetClass}' violates ontology constraints`,
-        severity: 'warning',
-        entityType: sourceClass,
-        relationshipType,
-      },
-    ];
-  }
-
-  return [];
+  const isPermitted = constraints.some(
+    ({ sourceType, targetType, bidirectional }) =>
+      (sourceType === sourceClass && targetType === targetClass) ||
+      (bidirectional && sourceType === targetClass && targetType === sourceClass),
+  );
+  if (constraints.length === 0 || isPermitted) return [];
+  return [
+    {
+      ruleId: null,
+      message: `Relationship '${relationshipType}' between '${sourceClass}' and '${targetClass}' violates ontology constraints`,
+      severity: 'warning',
+      entityType: sourceClass,
+      relationshipType,
+    },
+  ];
 }
 
 /**
@@ -142,47 +134,14 @@ export function validateRules(
   fact: NormalizedExtractedFact,
   config: OntologyConfig,
 ): OntologyViolation[] {
-  if (config.validationRules.length === 0) return [];
-
-  const violations: OntologyViolation[] = [];
   const factClass = inferKnowledgeClass(fact.factType);
-
-  for (const rule of config.validationRules) {
-    // Skip rules that don't apply to this entity type
-    if (rule.appliesTo.length > 0 && !rule.appliesTo.includes(factClass)) {
-      continue;
-    }
-
-    // Rule-based validations: check structural requirements
-    if (rule.id === 'require_subject' && !fact.subject) {
-      violations.push({
-        ruleId: rule.id,
-        message: `${rule.description}: fact is missing a subject`,
-        severity: rule.severity,
-        entityType: factClass || undefined,
-      });
-    }
-
-    if (rule.id === 'require_attribute' && !fact.attribute) {
-      violations.push({
-        ruleId: rule.id,
-        message: `${rule.description}: fact is missing an attribute`,
-        severity: rule.severity,
-        entityType: factClass || undefined,
-      });
-    }
-
-    if (rule.id === 'require_value' && !fact.value) {
-      violations.push({
-        ruleId: rule.id,
-        message: `${rule.description}: fact is missing a value`,
-        severity: rule.severity,
-        entityType: factClass || undefined,
-      });
-    }
-  }
-
-  return violations;
+  return config.validationRules.flatMap(({ id, description, severity, appliesTo }) => {
+    const required = REQUIRED.get(id);
+    const applies = appliesTo.length === 0 || appliesTo.includes(factClass);
+    if (!required || !applies || fact[required.part]) return [];
+    const message = `${description}: fact is missing ${required.named}`;
+    return [{ ruleId: id, message, severity, entityType: factClass }];
+  });
 }
 
 /**
@@ -192,16 +151,10 @@ export function validateFact(
   fact: NormalizedExtractedFact,
   config: OntologyConfig,
 ): OntologyValidationResult {
-  const allViolations = [
-    ...validateFactEntityType(fact, config),
-    ...validateRules(fact, config),
-  ];
-
-  return {
-    valid: allViolations.filter((v) => v.severity === 'error').length === 0,
-    warnings: allViolations.filter((v) => v.severity === 'warning'),
-    errors: allViolations.filter((v) => v.severity === 'error'),
-  };
+  const violations = [...validateFactEntityType(fact, config), ...validateRules(fact, config)];
+  const warnings = violations.filter(({ severity }) => severity === 'warning');
+  const errors = violations.filter(({ severity }) => severity === 'error');
+  return { valid: errors.length === 0, warnings, errors };
 }
 
 /**
@@ -215,18 +168,11 @@ export function validateExtractedFacts(
 ): { facts: NormalizedExtractedFact[]; violations: OntologyViolation[] } {
   if (!config) return { facts, violations: [] };
 
-  const allViolations: OntologyViolation[] = [];
-  const validFacts: NormalizedExtractedFact[] = [];
-
-  for (const fact of facts) {
-    const result = validateFact(fact, config);
-    allViolations.push(...result.warnings, ...result.errors);
-    if (result.valid) {
-      validFacts.push(fact);
-    }
-  }
-
-  return { facts: validFacts, violations: allViolations };
+  const results = facts.map((fact) => ({ fact, ...validateFact(fact, config) }));
+  return {
+    facts: results.filter(({ valid }) => valid).map(({ fact }) => fact),
+    violations: results.flatMap(({ warnings, errors }) => [...warnings, ...errors]),
+  };
 }
 
 /**
@@ -241,101 +187,47 @@ export function checkOntologyViolations(
 ): LintIssue[] {
   if (!config) return [];
 
-  const issues: LintIssue[] = [];
-  const definedTypes = getDefinedEntityTypes(config);
-
-  // Check knowledge facts against entity type definitions
-  if (config.entityTypes.length > 0) {
-    for (const k of knowledge) {
-      if (!definedTypes.has(k.knowledge_class)) {
-        issues.push({
-          severity: 'warning',
-          category: ONTOLOGY_VIOLATION,
-          message: `Knowledge #${k.id} has class '${k.knowledge_class}' which is not defined in the ontology`,
-          knowledgeIds: [k.id],
-          details: {
-            fact: k.fact,
-            knowledgeClass: k.knowledge_class,
-          },
-        });
-      }
-    }
-  }
-
-  // Check associations against relationship constraints
-  if (config.relationshipConstraints.length > 0) {
-    const knowledgeById = new Map(knowledge.map((k) => [k.id, k]));
-
-    for (const assoc of associations) {
-      if (assoc.source_kind !== 'knowledge' || assoc.target_kind !== 'knowledge') continue;
-
-      const source = knowledgeById.get(assoc.source_id);
-      const target = knowledgeById.get(assoc.target_id);
-      if (!source || !target) continue;
-
-      const violations = validateRelationship(
-        source.knowledge_class,
-        target.knowledge_class,
-        assoc.association_type,
-        config,
+  const defined = getDefinedEntityTypes(config);
+  const unknown =
+    config.entityTypes.length === 0 ? [] : knowledge.filter((k) => !defined.has(k.knowledge_class));
+  const byId = new Map(knowledge.map((k) => [k.id, k]));
+  return [
+    ...unknown.map(({ id, fact, knowledge_class: knowledgeClass }) =>
+      violation(
+        `Knowledge #${id} has class '${knowledgeClass}' which is not defined in the ontology`,
+        [id],
+        { fact, knowledgeClass },
+      ),
+    ),
+    ...associations.flatMap((association) => {
+      const { id, source_id, target_id, association_type: associationType } = association;
+      if (association.source_kind !== 'knowledge' || association.target_kind !== 'knowledge')
+        return [];
+      const sourceClass = byId.get(source_id)?.knowledge_class;
+      const targetClass = byId.get(target_id)?.knowledge_class;
+      if (!sourceClass || !targetClass) return [];
+      return validateRelationship(sourceClass, targetClass, associationType, config).map(
+        ({ message }) =>
+          violation(message, [source_id, target_id], {
+            associationId: id,
+            associationType,
+            sourceClass,
+            targetClass,
+          }),
       );
-
-      for (const v of violations) {
-        issues.push({
-          severity: 'warning',
-          category: ONTOLOGY_VIOLATION,
-          message: v.message,
-          knowledgeIds: [assoc.source_id, assoc.target_id],
-          details: {
-            associationId: assoc.id,
-            associationType: assoc.association_type,
-            sourceClass: source.knowledge_class,
-            targetClass: target.knowledge_class,
-          },
-        });
-      }
-    }
-  }
-
-  // Check custom validation rules against existing knowledge
-  for (const rule of config.validationRules) {
-    const applicableKnowledge =
-      rule.appliesTo.length > 0
-        ? knowledge.filter((k) => rule.appliesTo.includes(k.knowledge_class))
-        : knowledge;
-
-    for (const k of applicableKnowledge) {
-      if (rule.id === 'require_subject' && !k.fact_subject) {
-        issues.push({
-          severity: 'warning',
-          category: ONTOLOGY_VIOLATION,
-          message: `${rule.description}: Knowledge #${k.id} is missing a subject`,
-          knowledgeIds: [k.id],
-          details: { fact: k.fact, ruleId: rule.id },
-        });
-      }
-
-      if (rule.id === 'require_attribute' && !k.fact_attribute) {
-        issues.push({
-          severity: 'warning',
-          category: ONTOLOGY_VIOLATION,
-          message: `${rule.description}: Knowledge #${k.id} is missing an attribute`,
-          knowledgeIds: [k.id],
-          details: { fact: k.fact, ruleId: rule.id },
-        });
-      }
-
-      if (rule.id === 'require_value' && !k.fact_value) {
-        issues.push({
-          severity: 'warning',
-          category: ONTOLOGY_VIOLATION,
-          message: `${rule.description}: Knowledge #${k.id} is missing a value`,
-          knowledgeIds: [k.id],
-          details: { fact: k.fact, ruleId: rule.id },
-        });
-      }
-    }
-  }
-
-  return issues;
+    }),
+    ...config.validationRules.flatMap(({ id: ruleId, description, appliesTo }) => {
+      const required = REQUIRED.get(ruleId);
+      if (!required) return [];
+      return knowledge
+        .filter((k) => appliesTo.length === 0 || appliesTo.includes(k.knowledge_class))
+        .filter((k) => !k[`fact_${required.part}`])
+        .map(({ id, fact }) =>
+          violation(`${description}: Knowledge #${id} is missing ${required.named}`, [id], {
+            fact,
+            ruleId,
+          }),
+        );
+    }),
+  ];
 }

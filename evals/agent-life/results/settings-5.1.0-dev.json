@@ -1,0 +1,1329 @@
+{
+ "evaluation": "agent-life settings",
+ "seeds": [
+  1,
+  2,
+  3
+ ],
+ "size": "quick",
+ "library": "1914f37d18ed3462",
+ "harness": "2d8ea3ece4e005e3",
+ "rows": [
+  {
+   "variant": {
+    "preset": "autonomous_agent",
+    "qualityMode": "high_fidelity_memory",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.4684,
+    "low": 0.4166,
+    "high": 0.5202,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.0495,
+    "low": 0,
+    "high": 0.1965,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.256,
+    "low": 0.1576,
+    "high": 0.3544,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1613.8904,
+    "low": 1574.8727,
+    "high": 1652.9081,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3472,
+     "low": 0.3201,
+     "high": 0.3743,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0525,
+     "low": 0,
+     "high": 0.1929,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.1058,
+     "low": 0.0308,
+     "high": 0.1807,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1077.9601,
+     "low": 1062.0215,
+     "high": 1093.8986,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4622,
+     "low": 0.4333,
+     "high": 0.4912,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0051,
+     "low": 0,
+     "high": 0.0209,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2635,
+     "low": 0.2486,
+     "high": 0.2785,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 536.1121,
+     "low": 483.0594,
+     "high": 589.1647,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 15.6667,
+    "low": 6.2611,
+    "high": 25.0722,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 323.6667,
+    "low": 322.2323,
+    "high": 325.101,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "chat_agent",
+    "qualityMode": "high_fidelity_memory",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.4721,
+    "low": 0.4153,
+    "high": 0.5288,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.0586,
+    "low": 0,
+    "high": 0.1776,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.2535,
+    "low": 0.1567,
+    "high": 0.3502,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1725.0863,
+    "low": 1584.761,
+    "high": 1865.4115,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3475,
+     "low": 0.3205,
+     "high": 0.3745,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0637,
+     "low": 0,
+     "high": 0.1809,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.0961,
+     "low": 0.0167,
+     "high": 0.1756,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1131.3276,
+     "low": 960.4415,
+     "high": 1302.2137,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 17.3333,
+    "low": 6.9902,
+    "high": 27.6765,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "ai_ide",
+    "qualityMode": "high_fidelity_memory",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.4721,
+    "low": 0.4153,
+    "high": 0.5288,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.0596,
+    "low": 0,
+    "high": 0.1828,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.2524,
+    "low": 0.1524,
+    "high": 0.3525,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1733.1826,
+    "low": 1601.0796,
+    "high": 1865.2857,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3475,
+     "low": 0.3205,
+     "high": 0.3745,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0647,
+     "low": 0,
+     "high": 0.186,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.0951,
+     "low": 0.0129,
+     "high": 0.1774,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1139.3193,
+     "low": 983.2844,
+     "high": 1295.3542,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 17.3333,
+    "low": 6.9902,
+    "high": 27.6765,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "sessions": "thread"
+   },
+   "accuracy": {
+    "mean": 0.5011,
+    "low": 0.4168,
+    "high": 0.5854,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.1133,
+    "low": 0.0682,
+    "high": 0.1584,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.2187,
+    "low": 0.1657,
+    "high": 0.2716,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1809.7104,
+    "low": 1671.07,
+    "high": 1948.3508,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3753,
+     "low": 0.3321,
+     "high": 0.4184,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.1378,
+     "low": 0.0885,
+     "high": 0.1871,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.0409,
+     "low": -0.031,
+     "high": 0.1128,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1215.8972,
+     "low": 1114.0181,
+     "high": 1317.7763,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 95,
+    "low": 73.7738,
+    "high": 116.2262,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "chat_agent",
+    "qualityMode": "balanced_memory",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.5056,
+    "low": 0.4256,
+    "high": 0.5856,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.1434,
+    "low": 0.0707,
+    "high": 0.2162,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.2054,
+    "low": 0.1438,
+    "high": 0.267,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1909.421,
+    "low": 1759.45,
+    "high": 2059.3919,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3797,
+     "low": 0.3315,
+     "high": 0.428,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.1751,
+     "low": 0.1179,
+     "high": 0.2323,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.0205,
+     "low": -0.0182,
+     "high": 0.0592,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1315.6159,
+     "low": 1202.0931,
+     "high": 1429.1387,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 95,
+    "low": 73.7738,
+    "high": 116.2262,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.5056,
+    "low": 0.4256,
+    "high": 0.5856,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.1434,
+    "low": 0.0707,
+    "high": 0.2162,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.2054,
+    "low": 0.1438,
+    "high": 0.267,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1909.421,
+    "low": 1759.45,
+    "high": 2059.3919,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3797,
+     "low": 0.3315,
+     "high": 0.428,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.1751,
+     "low": 0.1179,
+     "high": 0.2323,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.0205,
+     "low": -0.0182,
+     "high": 0.0592,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1315.6159,
+     "low": 1202.0931,
+     "high": 1429.1387,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 95,
+    "low": 73.7738,
+    "high": 116.2262,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "ai_ide",
+    "qualityMode": "balanced_memory",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.5038,
+    "low": 0.4409,
+    "high": 0.5667,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.171,
+    "low": 0.0861,
+    "high": 0.2559,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.1784,
+    "low": 0.0866,
+    "high": 0.2701,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1980.2434,
+    "low": 1886.809,
+    "high": 2073.6779,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3808,
+     "low": 0.3727,
+     "high": 0.3889,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.2052,
+     "low": 0.128,
+     "high": 0.2824,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": -0.006,
+     "low": -0.0973,
+     "high": 0.0854,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1386.639,
+     "low": 1326.9421,
+     "high": 1446.3359,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 97,
+    "low": 75.7738,
+    "high": 118.2262,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 2,
+    "low": 0,
+    "high": 10.606,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "autonomous_agent",
+    "qualityMode": "balanced_memory",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.502,
+    "low": 0.454,
+    "high": 0.5501,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.1776,
+    "low": 0.0873,
+    "high": 0.2679,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.1718,
+    "low": 0.0766,
+    "high": 0.267,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1977.8249,
+    "low": 1878.2857,
+    "high": 2077.3641,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3852,
+     "low": 0.3602,
+     "high": 0.4102,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.2128,
+     "low": 0.1204,
+     "high": 0.3053,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": -0.006,
+     "low": -0.0997,
+     "high": 0.0877,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1442.0135,
+     "low": 1387.8844,
+     "high": 1496.1427,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4622,
+     "low": 0.4333,
+     "high": 0.4912,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0051,
+     "low": 0,
+     "high": 0.0209,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2635,
+     "low": 0.2486,
+     "high": 0.2785,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 536.1121,
+     "low": 483.0594,
+     "high": 589.1647,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 95.6667,
+    "low": 77.0203,
+    "high": 114.313,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 323.6667,
+    "low": 322.2323,
+    "high": 325.101,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 2,
+    "low": 0,
+    "high": 10.606,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "chat_agent",
+    "qualityMode": "fast_adoption",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.5167,
+    "low": 0.4452,
+    "high": 0.5882,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.1981,
+    "low": 0,
+    "high": 0.4211,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.1692,
+    "low": -0.0305,
+    "high": 0.3688,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1823.91,
+    "low": 1655.9922,
+    "high": 1991.8278,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3934,
+     "low": 0.3743,
+     "high": 0.4125,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.2411,
+     "low": 0.02,
+     "high": 0.4622,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": -0.0229,
+     "low": -0.1925,
+     "high": 0.1466,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1230.1226,
+     "low": 1092.5277,
+     "high": 1367.7176,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 190,
+    "low": 177.091,
+    "high": 202.909,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0.3333,
+    "low": 0,
+    "high": 1.7677,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "ai_ide",
+    "qualityMode": "fast_adoption",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.5113,
+    "low": 0.4198,
+    "high": 0.6028,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.2231,
+    "low": 0.0106,
+    "high": 0.4357,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.1513,
+    "low": -0.039,
+    "high": 0.3417,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1918.2413,
+    "low": 1770.0286,
+    "high": 2066.454,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3903,
+     "low": 0.3668,
+     "high": 0.4138,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.2707,
+     "low": 0.0485,
+     "high": 0.4928,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": -0.0444,
+     "low": -0.2121,
+     "high": 0.1234,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1324.7242,
+     "low": 1205.3174,
+     "high": 1444.131,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 191.3333,
+    "low": 179.0784,
+    "high": 203.5883,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 2,
+    "low": 0,
+    "high": 10.606,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "sessions": "thread",
+    "runtime": true
+   },
+   "accuracy": {
+    "mean": 0.5303,
+    "low": 0.4638,
+    "high": 0.5968,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.2511,
+    "low": 0.1389,
+    "high": 0.3633,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.1452,
+    "low": 0.0336,
+    "high": 0.2569,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 3117.0806,
+    "low": 2880.2005,
+    "high": 3353.9607,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.4155,
+     "low": 0.4124,
+     "high": 0.4187,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.2976,
+     "low": 0.1981,
+     "high": 0.397,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": -0.0448,
+     "low": -0.1599,
+     "high": 0.0703,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 2588.406,
+     "low": 2407.0376,
+     "high": 2769.7744,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4656,
+     "low": 0.4342,
+     "high": 0.4971,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0061,
+     "low": 0,
+     "high": 0.0193,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2676,
+     "low": 0.2511,
+     "high": 0.2842,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 594.0278,
+     "low": 557.2877,
+     "high": 630.768,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 95,
+    "low": 73.7738,
+    "high": 116.2262,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 349,
+    "low": 344.697,
+    "high": 353.303,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 94.3333,
+    "low": 25.6499,
+    "high": 163.0168,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "preset": "autonomous_agent",
+    "qualityMode": "fast_adoption",
+    "sessions": "thread",
+    "provisional": true
+   },
+   "accuracy": {
+    "mean": 0.5115,
+    "low": 0.4413,
+    "high": 0.5817,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0.2302,
+    "low": 0,
+    "high": 0.4755,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0.1355,
+    "low": -0.0657,
+    "high": 0.3367,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 1947.8028,
+    "low": 1830.9281,
+    "high": 2064.6775,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.3943,
+     "low": 0.3845,
+     "high": 0.4041,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.2788,
+     "low": 0.0122,
+     "high": 0.5453,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": -0.0556,
+     "low": -0.246,
+     "high": 0.1349,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 1412.2908,
+     "low": 1330.6812,
+     "high": 1493.9004,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.4622,
+     "low": 0.4333,
+     "high": 0.4912,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0.0051,
+     "low": 0,
+     "high": 0.0209,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0.2635,
+     "low": 0.2486,
+     "high": 0.2785,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 536.1121,
+     "low": 483.0594,
+     "high": 589.1647,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 185.6667,
+    "low": 165.7403,
+    "high": 205.5931,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 323.6667,
+    "low": 322.2323,
+    "high": 325.101,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 2,
+    "low": 0,
+    "high": 10.606,
+    "lives": 3
+   }
+  },
+  {
+   "variant": {
+    "sessions": "daily"
+   },
+   "accuracy": {
+    "mean": 0.2308,
+    "low": 0.2308,
+    "high": 0.2308,
+    "lives": 3
+   },
+   "wrong": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   },
+   "netValue": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   },
+   "tokens": {
+    "mean": 120,
+    "low": 120,
+    "high": 120,
+    "lives": 3
+   },
+   "memoryTextOnly": {
+    "accuracy": {
+     "mean": 0.2308,
+     "low": 0.2308,
+     "high": 0.2308,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 120,
+     "low": 120,
+     "high": 120,
+     "lives": 3
+    }
+   },
+   "returnedTurnsOnly": {
+    "accuracy": {
+     "mean": 0.2308,
+     "low": 0.2308,
+     "high": 0.2308,
+     "lives": 3
+    },
+    "wrong": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 3
+    },
+    "netValue": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 3
+    },
+    "tokens": {
+     "mean": 0,
+     "low": 0,
+     "high": 0,
+     "lives": 3
+    }
+   },
+   "activeFacts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   },
+   "compactions": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   },
+   "budgetCuts": {
+    "mean": 0,
+    "low": 0,
+    "high": 0,
+    "lives": 3
+   }
+  }
+ ]
+}

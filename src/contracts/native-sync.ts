@@ -1,5 +1,6 @@
 import type { StorageAdapter } from './storage.js';
 import type { AsyncStorageAdapter } from './async-storage.js';
+import { UnsupportedAsyncTransactionError } from './errors.js';
 
 /**
  * Well-known capability marker for async adapters that are a Promise-lifted
@@ -22,6 +23,12 @@ import type { AsyncStorageAdapter } from './async-storage.js';
 export const NATIVE_SYNC_ADAPTER = Symbol('nativeSyncAdapter');
 
 /**
+ * The wrappers themselves. A decorator that passes reads on to one, like a `Proxy`, shows its
+ * marker too, but writes past the decorator would not be what the host asked for.
+ */
+export const WRAPPERS = new WeakSet<object>();
+
+/**
  * Returns the underlying synchronous adapter if `adapter` was produced by
  * `wrapSyncAdapter`, else `null`.
  */
@@ -31,4 +38,69 @@ export function getNativeSyncAdapter(adapter: AsyncStorageAdapter): StorageAdapt
       NATIVE_SYNC_ADAPTER
     ] ?? null
   );
+}
+
+/**
+ * Runs one of this package's own write sequences in the adapter's transaction. A copy or a
+ * decorator of the wrapper of a synchronous adapter has no native adapter to turn to, and the
+ * wrapper refuses an async body before it starts: the writes then run one by one.
+ */
+export async function inTransaction<T>(
+  adapter: AsyncStorageAdapter,
+  body: () => Promise<T>,
+): Promise<T> {
+  let started = false;
+  try {
+    return await adapter.transaction(async () => {
+      started = true;
+      return body();
+    });
+  } catch (error) {
+    if (started || !(error instanceof UnsupportedAsyncTransactionError)) throw error;
+    return body();
+  }
+}
+
+/** Calls of an adapter, one after another. A synchronous adapter has answered each already. */
+export type Calls<T> = Generator<unknown, T, unknown>;
+
+/** One of them: `const turn = yield* call(store.insertTurn(input))`. */
+export function* call<T>(answer: T | Promise<T>): Calls<T> {
+  return (yield answer) as T;
+}
+
+/** Makes a call that may fail: then it gives what `onError` makes of the error, or throws what that throws. */
+export function attempt(callIt: () => unknown, onError: (error: unknown) => unknown): unknown {
+  try {
+    const answer = callIt();
+    return answer instanceof Promise ? answer.catch(onError) : answer;
+  } catch (error) {
+    return onError(error);
+  }
+}
+
+export function now<T>(calls: Calls<T>): T {
+  let step = calls.next();
+  while (!step.done) step = calls.next(step.value);
+  return step.value;
+}
+
+export async function later<T>(calls: Calls<T>): Promise<T> {
+  let step = calls.next();
+  while (!step.done) step = calls.next(await step.value);
+  return step.value;
+}
+
+/**
+ * Runs calls that belong together in one transaction of either kind of adapter. On a decorator of
+ * the wrapper of a synchronous one they go through the decorator, one by one.
+ */
+export async function atomically<T>(
+  adapter: AsyncStorageAdapter,
+  calls: (store: StorageAdapter | AsyncStorageAdapter) => Calls<T>,
+): Promise<T> {
+  const native = WRAPPERS.has(adapter) ? getNativeSyncAdapter(adapter) : null;
+  return native
+    ? native.transaction(() => now(calls(native)))
+    : inTransaction(adapter, () => later(calls(adapter)));
 }

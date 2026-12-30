@@ -1,82 +1,197 @@
 /**
- * Operation registry types (Phase 6.3).
- *
- * The registry is the single structural source of truth for the server's
- * transport surface. Each entry declares one HTTP operation — its method,
- * path (OpenAPI-style `{param}` templates with an optional `:type` matcher
- * hint), authentication tier, and (optionally) the MCP tool it is exposed as.
- *
- * The registry is pure data with zero server coupling: `http-server.ts`
- * imports it to drive dispatch by construction (a loop over the entries),
- * `mcp-server.ts` imports it to curate the advertised tool list, and the
- * OpenAPI parity test imports it to assert spec ⇆ registry path coverage.
- *
- * Manager decision D-REG (scoped down from the plan text): the registry drives
- * HTTP dispatch and MCP tool *membership* by construction; `openapi.yaml`
- * remains the authored source of truth for request/response *shapes* (full
- * YAML generation is deferred). Parity is therefore structural — registry ⇆
- * spec path/method sets are asserted bidirectionally in tests.
+ * One row of the operation table describes an operation to every surface: the HTTP server and
+ * the MCP server answer from it, and openapi.yaml, the MCP tool schemas and the Python client
+ * are generated from it.
  */
+import type { MemoryScope, ScopeLevel } from '../../contracts/identity.js';
+import type { MemoryEventType } from '../../contracts/observability.js';
+import type { Principal, Reach } from '../../contracts/belief.js';
+import type { MemoryManager } from '../../core/manager.js';
+import type { ServerContext } from '../server-context.js';
+import type { DiffLimits, Field, Params, Schema, Values } from './params.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+export type Transport = 'http' | 'mcp';
 
-/** Authentication tier enforced by the HTTP dispatcher before the handler runs. */
-export type OperationAuth =
-  /** Tenant-scoped: the handler resolves scope via resolveRequestScope (tenant binding). */
-  | 'tenant'
-  /** Admin: requires the x-admin-key header (requireAdmin) in addition to scope resolution. */
-  | 'admin'
-  /** Unauthenticated: handled before the auth gate (health probes only). */
-  | 'none';
+/** `admin` needs the admin key over HTTP and the admin tools over MCP. */
+export type OperationAuth = 'tenant' | 'admin';
 
-/**
- * MCP exposure for an operation.
- *
- * D-REG note: the rich `description`/`inputSchema` for each tool stay authored
- * next to their `callTool` dispatch in `mcp-server.ts` (moving ~900 lines of
- * hand-written JSON Schema carries more risk than the parity it buys — the
- * same reasoning that deferred generated `openapi.yaml`). The registry owns
- * tool *membership* and *curation* (`core`), joined to the authored schema by
- * `toolName`, with a bidirectional parity test guarding drift.
- */
-export interface OperationMcp {
-  /** The MCP tool name (e.g. `memory_get_context`). */
-  toolName: string;
-  /**
-   * Whether this tool is in the default "core" set (the daily drivers). Core
-   * tools are always advertised; non-core tools require the admin/full set to
-   * be enabled (MEMORY_MCP_ADMIN_TOOLS=1 / config.adminTools / --admin-tools).
-   */
-  core: boolean;
+/** The frozen contexts of a server, one per session of a scope. */
+export interface Snapshots {
+  capture(
+    scope: string | MemoryScope,
+    sessionId: string,
+    options: SnapshotOptions,
+  ): Promise<unknown>;
+  refresh(
+    scope: string | MemoryScope,
+    sessionId: string,
+    options: SnapshotOptions,
+  ): Promise<unknown>;
+  get(scope: string | MemoryScope, sessionId: string): Promise<unknown>;
 }
 
-export interface OperationSpec {
+export interface SnapshotOptions {
+  relevanceQuery?: string;
+  contract?: string;
+}
+
+/** What an operation may use beside the memory of its scope. */
+export interface Call {
+  scope: string | MemoryScope;
+  speaker: Principal;
+  /** How far the speaker may rule. */
+  reach: Reach;
+  /** The widest level that the key may ask for, where it has one. */
+  keyLevel?: ScopeLevel;
+  server: ServerContext;
+  snapshots: Snapshots;
+  /** Refuses callers without admin rights. `what` is named in the answer. */
+  requireAdmin(what: string): void;
+}
+
+/** A response of server-sent events. It begins with the first event. */
+export interface EventStream {
+  send(event: unknown): void;
+  /** Also sends what the server's memories report, as far as the listener may see it. */
+  listen(level: ScopeLevel, types?: Set<MemoryEventType>): void;
+  /** Aborted when the client leaves. */
+  signal: AbortSignal;
+}
+
+export interface OperationSpec<P extends Params = Params, Result = unknown> {
   /** Unique, stable internal name for the operation. */
   name: string;
   http: {
     method: HttpMethod;
     /**
-     * Path template. Parameters use `{name}` (OpenAPI-compatible) with an
-     * optional matcher hint: `{id:int}` → digits, `{kind:slug}` → `[a-z_]+`,
-     * `{name}` / `{name:str}` → any non-slash segment.
+     * Parameters use `{name}` with an optional matcher hint: `{id:int}` for digits,
+     * `{kind:slug}` for `[a-z_]+`, `{name}` for any segment.
      */
     path: string;
+    /** Of a successful answer. Defaults to 200. */
+    status?: number;
+    /** A write that takes nothing from a body, so one that cannot be read does not fail it. */
+    ignoresBody?: boolean;
   };
   auth: OperationAuth;
-  mcp?: OperationMcp;
+  mcp?: {
+    toolName: string;
+    /** Advertised by default. The others need the admin tools to be on. */
+    core: boolean;
+    description: string;
+  };
+  params?: P;
+  run?(memory: MemoryManager, params: Values<P>, call: Call): Promise<Result> | Result;
+  /** `run` ignores `memory`: it uses that of a session, or none. An HTTP request then makes none. */
+  withoutMemory?: true;
+  /**
+   * Answers over HTTP with events instead of the result of `run`. It is given no memory: that
+   * one is made for a scope is an event too, and a listener who came first hears it.
+   */
+  stream?(params: Values<P>, call: Call, out: EventStream): Promise<void>;
+  /** Where a transport answers with something else than the result. */
+  reply?: { [T in Transport]?: (result: Result, params: Values<P>) => unknown };
+}
+
+/** Types `run` and `reply` by the row's own parameters. */
+export function operation<P extends Params, Result>(spec: OperationSpec<P, Result>): OperationSpec {
+  return spec as unknown as OperationSpec;
+}
+
+/** The names of the path's parameters. */
+function pathNames({ http }: OperationSpec): string[] {
+  return [...http.path.matchAll(/\{([^}:]+)/g)].map(([, name]) => name);
+}
+
+export function takesBody({ http }: OperationSpec): boolean {
+  return http.method !== 'GET' && !http.ignoresBody;
+}
+
+export interface TransportField {
+  key: string;
+  name: string;
+  field: Field<unknown>;
+  /** Where an HTTP request carries it. */
+  from: 'path' | 'query' | 'body';
+}
+
+/** The parameters that a transport takes. */
+export function fieldsOf(op: OperationSpec, transport: Transport): TransportField[] {
+  const inPath = pathNames(op);
+  return Object.entries(op.params ?? {}).flatMap(([key, param]) => {
+    const field = 'read' in param ? param : param[transport];
+    if (!field) return [];
+    const name = field.name ?? key;
+    const from = inPath.includes(name)
+      ? 'path'
+      : takesBody(op) && !field.inQuery
+        ? 'body'
+        : 'query';
+    return [{ key, name, field, from }];
+  });
+}
+
+/** Reads and checks the parameters of a request, in the order of the table. */
+export function readParams(
+  fields: TransportField[],
+  valueOf: (field: TransportField) => unknown,
+  limits: DiffLimits,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    fields.map((entry) => [entry.key, entry.field.read(valueOf(entry), entry.name, limits)]),
+  );
+}
+
+/** A server does not start with an operation it could not answer. */
+export function assertRunnable(operations: readonly OperationSpec[]): void {
+  for (const { name, run, stream, mcp } of operations) {
+    if (!run && (mcp || !stream)) throw new Error(`Operation has no run function: ${name}`);
+  }
+}
+
+/** MCP clients have always been told `number` for whole numbers, and `object` for named schemas. */
+function mcpSchema({ $ref, ...schema }: Schema): Schema {
+  if ($ref) return { type: 'object', ...schema };
+  if (schema.type === 'integer') return { ...schema, type: 'number' };
+  if (!schema.properties) return schema;
+  const properties = Object.entries(schema.properties as Record<string, Schema>);
+  return {
+    ...schema,
+    properties: Object.fromEntries(properties.map(([name, inner]) => [name, mcpSchema(inner)])),
+  };
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+export function toolOf(op: OperationSpec & { mcp: object }): McpTool {
+  const fields = fieldsOf(op, 'mcp').filter(({ field }) => !field.unlisted);
+  const required = fields.filter(({ field }) => field.required).map(({ name }) => name);
+  return {
+    name: op.mcp.toolName,
+    description: op.mcp.description,
+    inputSchema: {
+      type: 'object',
+      properties: Object.fromEntries(
+        fields.map(({ name, field }) => [name, mcpSchema(field.schema)]),
+      ),
+      ...(required.length > 0 ? { required } : {}),
+    },
+  };
 }
 
 /** Collapse every `{...}` path parameter to `{}` so a registry path and its
- * documented spec path compare equal regardless of param name or matcher hint.
- * Mirrors the normalization used by the OpenAPI parity test. */
+ * documented spec path compare equal regardless of param name or matcher hint. */
 export function normalizeOperationPath(path: string): string {
   return path.replace(/\{[^}]+\}/g, '{}');
-}
-
-interface CompiledMatcher {
-  spec: OperationSpec;
-  regexp: RegExp;
-  paramNames: string[];
 }
 
 function paramPattern(hint: string | undefined): string {
@@ -90,45 +205,28 @@ function paramPattern(hint: string | undefined): string {
   }
 }
 
-function compile(spec: OperationSpec): CompiledMatcher {
-  const paramNames: string[] = [];
-  const source = spec.http.path.replace(/\{([^}]+)\}/g, (_full, inner: string) => {
-    const [rawName, hint] = inner.split(':');
-    paramNames.push(rawName);
-    return paramPattern(hint);
-  });
-  return {
-    spec,
-    regexp: new RegExp(`^${source}$`),
-    paramNames,
-  };
-}
-
 export interface OperationMatch {
   spec: OperationSpec;
   params: Record<string, string>;
 }
 
-/**
- * Build a matcher over a set of operations. Returns a function that resolves
- * a `(method, path)` pair to the matching operation and its extracted path
- * params, or `undefined` when nothing matches. Matching is order-preserving
- * (first match wins), mirroring the original if-chain semantics.
- */
+/** Finds the operation of a method and path, with the values in the path. The first match wins. */
 export function createOperationMatcher(
   operations: readonly OperationSpec[],
 ): (method: string, path: string) => OperationMatch | undefined {
-  const compiled = operations.map(compile);
+  const compiled = operations.map((spec) => ({
+    spec,
+    names: pathNames(spec),
+    regexp: new RegExp(
+      `^${spec.http.path.replace(/\{[^}:]+:?([^}]*)\}/g, (_all, hint: string) => paramPattern(hint))}$`,
+    ),
+  }));
   return (method, path) => {
-    for (const entry of compiled) {
-      if (entry.spec.http.method !== method) continue;
-      const match = entry.regexp.exec(path);
+    for (const { spec, names, regexp } of compiled) {
+      const match = spec.http.method === method && regexp.exec(path);
       if (!match) continue;
-      const params: Record<string, string> = {};
-      entry.paramNames.forEach((paramName, index) => {
-        params[paramName] = decodeURIComponent(match[index + 1]);
-      });
-      return { spec: entry.spec, params };
+      const params = names.map((name, index) => [name, decodeURIComponent(match[index + 1])]);
+      return { spec, params: Object.fromEntries(params) };
     }
     return undefined;
   };

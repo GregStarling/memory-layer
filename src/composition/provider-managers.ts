@@ -41,19 +41,8 @@ import {
   type OpenAISummarizerOptions,
 } from '../summarizers/openai.js';
 
-function getOptionalEmbeddingAdapter(
-  adapter: ReturnType<typeof createSQLiteAdapter> | ReturnType<typeof createSQLiteAdapterWithEmbeddings>,
-  embeddingGenerator: EmbeddingGenerator | undefined,
-) {
-  if (!embeddingGenerator || !('embeddings' in adapter)) {
-    return undefined;
-  }
-  return adapter.embeddings;
-}
-
-interface ProviderFailurePolicy extends NonNullable<MemoryManagerConfig['failurePolicy']> {}
-
 interface ProviderMemoryManagerBaseOptions {
+  extractor?: (ProviderExtractorOptions & { enabled?: boolean }) | false;
   dbPath: string | ':memory:';
   scope: MemoryScope;
   sessionId?: string;
@@ -74,41 +63,61 @@ interface ProviderMemoryManagerBaseOptions {
   extractionPolicy?: Partial<ExtractionPolicy>;
   contextPolicy?: Partial<ContextPolicy>;
   maintenancePolicy?: Partial<MaintenancePolicy>;
-  failurePolicy?: Partial<ProviderFailurePolicy>;
+  failurePolicy?: Partial<NonNullable<MemoryManagerConfig['failurePolicy']>>;
 }
 
 export interface ClaudeMemoryManagerOptions extends ProviderMemoryManagerBaseOptions {
   summarizer?: ClaudeSummarizerOptions;
-  extractor?: (ProviderExtractorOptions & { enabled?: boolean }) | false;
 }
 
 export interface OpenAIMemoryManagerOptions extends ProviderMemoryManagerBaseOptions {
   summarizer?: OpenAISummarizerOptions;
-  extractor?: (ProviderExtractorOptions & { enabled?: boolean }) | false;
 }
 
-function resolveProviderConfig<TSummarizer, TExtractor extends { enabled?: boolean } | false | undefined>(
-  options: ProviderMemoryManagerBaseOptions & {
-    summarizer?: TSummarizer;
-    extractor?: TExtractor;
-  },
-) {
+/** Both presets use the same storage and policies. Only the two model calls differ. */
+function createProviderManager<T>(
+  options: ProviderMemoryManagerBaseOptions & { summarizer?: T },
+  summarize: (options?: T) => NonNullable<MemoryManagerConfig['summarizer']>,
+  extract: typeof createClaudeExtractor,
+): MemoryManager {
   const preset = resolveMemoryManagerPreset(options.preset);
-  const adapter =
-    options.embeddingGenerator !== undefined
-      ? createSQLiteAdapterWithEmbeddings(options.dbPath, {
-          logger: options.logger,
-          onEvent: options.onEvent,
-        })
-      : createSQLiteAdapter(options.dbPath, {
-          logger: options.logger,
-          onEvent: options.onEvent,
-        });
+  const {
+    dbPath,
+    embeddingGenerator,
+    extractor,
+    scope,
+    logger,
+    onEvent,
+    eventEmitter,
+    redactText,
+    contextContract,
+    contextContracts,
+    invariants,
+    escalationPolicy,
+  } = options;
+  const hooks = { logger, onEvent };
+  const withEmbeddings = embeddingGenerator
+    ? createSQLiteAdapterWithEmbeddings(dbPath, hooks)
+    : undefined;
+  const adapter = withEmbeddings ?? createSQLiteAdapter(dbPath, hooks);
+  const enabled = extractor !== false && extractor?.enabled !== false;
 
-  return {
+  return createMemoryManager({
     adapter,
-    preset,
-    sessionId: options.sessionId ?? createSessionId(options.scope),
+    scope,
+    sessionId: options.sessionId ?? createSessionId(scope),
+    summarizer: summarize(options.summarizer),
+    extractor: enabled ? extract(extractor) : undefined,
+    embeddingGenerator,
+    embeddingAdapter: withEmbeddings?.embeddings,
+    logger,
+    onEvent,
+    eventEmitter,
+    redactText,
+    contextContract,
+    contextContracts,
+    invariants,
+    escalationPolicy,
     monitorPolicy: {
       ...preset.monitorPolicy,
       ...options.monitorPolicy,
@@ -126,86 +135,32 @@ function resolveProviderConfig<TSummarizer, TExtractor extends { enabled?: boole
       ...options.maintenancePolicy,
     },
     autoCompact: options.autoCompact ?? preset.autoCompact,
-    autoExtract:
-      options.autoExtract ??
-      (options.extractor === false || options.extractor?.enabled === false
-        ? false
-        : preset.autoExtract),
+    autoExtract: options.autoExtract ?? (enabled && preset.autoExtract),
     crossScopeLevel: options.crossScopeLevel ?? preset.crossScopeLevel,
     failurePolicy: {
-      summarizer: 'retry_once' as const,
-      extractor: 'disable_auto_extract' as const,
+      summarizer: 'retry_once',
+      extractor: 'disable_auto_extract',
       ...options.failurePolicy,
     },
-  };
+  });
 }
 
 export function createClaudeMemoryManager(
   options: ClaudeMemoryManagerOptions,
 ): MemoryManager {
-  const resolved = resolveProviderConfig(options);
-  const extractorEnabled = options.extractor !== false && options.extractor?.enabled !== false;
-
-  return createMemoryManager({
-    adapter: resolved.adapter,
-    scope: options.scope,
-    sessionId: resolved.sessionId,
-    summarizer: createClaudeSummarizer(options.summarizer),
-    extractor: extractorEnabled
-      ? createClaudeExtractor(options.extractor === false ? undefined : options.extractor)
-      : undefined,
-    embeddingAdapter: getOptionalEmbeddingAdapter(resolved.adapter, options.embeddingGenerator),
-    embeddingGenerator: options.embeddingGenerator,
-    logger: options.logger,
-    onEvent: options.onEvent,
-    eventEmitter: options.eventEmitter,
-    redactText: options.redactText,
-    monitorPolicy: resolved.monitorPolicy,
-    extractionPolicy: resolved.extractionPolicy,
-    contextPolicy: resolved.contextPolicy,
-    maintenancePolicy: resolved.maintenancePolicy,
-    autoCompact: resolved.autoCompact,
-    autoExtract: resolved.autoExtract,
-    crossScopeLevel: resolved.crossScopeLevel,
-    contextContract: options.contextContract,
-    contextContracts: options.contextContracts,
-    invariants: options.invariants,
-    escalationPolicy: options.escalationPolicy,
-    failurePolicy: resolved.failurePolicy,
-  });
+  return createProviderManager(
+    options,
+    createClaudeSummarizer,
+    createClaudeExtractor,
+  );
 }
 
 export function createOpenAIMemoryManager(
   options: OpenAIMemoryManagerOptions,
 ): MemoryManager {
-  const resolved = resolveProviderConfig(options);
-  const extractorEnabled = options.extractor !== false && options.extractor?.enabled !== false;
-
-  return createMemoryManager({
-    adapter: resolved.adapter,
-    scope: options.scope,
-    sessionId: resolved.sessionId,
-    summarizer: createOpenAISummarizer(options.summarizer),
-    extractor: extractorEnabled
-      ? createOpenAIExtractor(options.extractor === false ? undefined : options.extractor)
-      : undefined,
-    embeddingAdapter: getOptionalEmbeddingAdapter(resolved.adapter, options.embeddingGenerator),
-    embeddingGenerator: options.embeddingGenerator,
-    logger: options.logger,
-    onEvent: options.onEvent,
-    eventEmitter: options.eventEmitter,
-    redactText: options.redactText,
-    monitorPolicy: resolved.monitorPolicy,
-    extractionPolicy: resolved.extractionPolicy,
-    contextPolicy: resolved.contextPolicy,
-    maintenancePolicy: resolved.maintenancePolicy,
-    autoCompact: resolved.autoCompact,
-    autoExtract: resolved.autoExtract,
-    crossScopeLevel: resolved.crossScopeLevel,
-    contextContract: options.contextContract,
-    contextContracts: options.contextContracts,
-    invariants: options.invariants,
-    escalationPolicy: options.escalationPolicy,
-    failurePolicy: resolved.failurePolicy,
-  });
+  return createProviderManager(
+    options,
+    createOpenAISummarizer,
+    createOpenAIExtractor,
+  );
 }

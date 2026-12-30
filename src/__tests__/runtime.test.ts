@@ -33,8 +33,12 @@ describe('memory runtime helpers', () => {
     });
     const runtime = createMemoryRuntime(manager);
 
+    const empty = await runtime.beforeModelCall('ship memory');
+    expect(empty.prompt).toMatch(/^<memory-layer id=\w+>\nMode:\nchat\n/);
+    expect(empty.prompt).not.toContain('None');
+    await manager.processTurn('user', 'Please ship the memory layer.');
     const payload = await runtime.beforeModelCall('ship memory');
-    expect(payload.prompt).toContain('Current Objective');
+    expect(payload.prompt).toContain('Current Objective:\nPlease ship the memory layer.');
     expect(payload.messages[0]?.role).toBe('system');
     await manager.close();
   });
@@ -201,8 +205,8 @@ describe('memory runtime helpers', () => {
       expect(initialWatermark).toBeTruthy();
 
       let injectedLateTurn = false;
-      const originalListMemoryEvents = asyncAdapter.listMemoryEvents.bind(asyncAdapter);
-      asyncAdapter.listMemoryEvents = async (listedScope, query) => {
+      const originalListEntitiesAt = asyncAdapter.listEntitiesAt!.bind(asyncAdapter);
+      asyncAdapter.listEntitiesAt = async (...args) => {
         if (!injectedLateTurn) {
           injectedLateTurn = true;
           syncAdapter.insertTurn({
@@ -214,7 +218,7 @@ describe('memory runtime helpers', () => {
             created_at: initialWatermark!.updated_at,
           });
         }
-        return originalListMemoryEvents(listedScope, query);
+        return originalListEntitiesAt(...args);
       };
 
       await runtime.startSession('seed');
@@ -317,8 +321,10 @@ describe('memory runtime helpers', () => {
       await expect(manager.getContext('rollback')).resolves.toBeTruthy();
       await expect(runtime.refreshSnapshot('rollback')).resolves.toBeTruthy();
 
-      const refreshedKnowledge = memoryAdapter.getKnowledgeMemoryById(knowledge.id);
-      expect(refreshedKnowledge?.access_count ?? 0).toBeGreaterThan(1);
+      // Reading no longer counts, so the live row shows by a stored answer that it is not frozen.
+      const { access_count: before } = memoryAdapter.getKnowledgeMemoryById(knowledge.id)!;
+      await manager.processTurn('assistant', 'It is in the runbook.');
+      expect(memoryAdapter.getKnowledgeMemoryById(knowledge.id)?.access_count).toBe(before + 1);
       await manager.close();
       memoryAdapter.close();
     });

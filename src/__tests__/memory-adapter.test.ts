@@ -4,6 +4,7 @@ import { createInMemoryAdapter } from '../adapters/memory/index.js';
 import { createSessionId } from '../core/tokens.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import type { StorageAdapter } from '../contracts/storage.js';
+import { NEW_MEMBERS } from './contract-new-members.js';
 
 function scope(overrides: Partial<MemoryScope> = {}): MemoryScope {
   return {
@@ -169,5 +170,35 @@ describe('in-memory adapter', () => {
     expect(adapter.getKnowledgeCandidateById(candidate.id)?.promoted_knowledge_id).toBe(promoted.id);
     expect(adapter.listKnowledgeEvidenceForCandidate(candidate.id)[0]?.id).toBe(evidence.id);
     expect(adapter.getKnowledgeMemoryById(promoted.id)?.knowledge_class).toBe('strategy');
+  });
+
+  for (const [promise, check] of Object.entries(NEW_MEMBERS)) {
+    it(promise, () => check(adapter));
+  }
+
+  it('puts a deleted row back in its place when the transaction fails', () => {
+    const memoryScope = scope();
+    const link = (target_id: number) =>
+      adapter.insertAssociation({
+        ...memoryScope,
+        source_kind: 'knowledge',
+        source_id: 1,
+        target_kind: 'knowledge',
+        target_id,
+        association_type: 'supports',
+      });
+    const links = [link(2), link(3), link(6)];
+    const events = adapter.listMemoryEvents(memoryScope).events;
+    expect(() =>
+      adapter.transaction(() => {
+        adapter.deleteAssociation(links[1].id);
+        adapter.deleteAssociation(links[0].id);
+        link(4);
+        throw new Error('stop');
+      }),
+    ).toThrow('stop');
+    expect(adapter.listAssociations(memoryScope)).toEqual([...links].reverse());
+    expect(adapter.listMemoryEvents(memoryScope).events).toEqual(events);
+    expect(link(5).id).toBe(4);
   });
 });

@@ -1,14 +1,13 @@
 import type { MemoryScope } from '../contracts/identity.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import { ValidationError } from '../contracts/errors.js';
-import type { KnowledgeMemory } from '../contracts/types.js';
+import type { KnowledgeClass, KnowledgeMemory, Playbook, WorkItem } from '../contracts/types.js';
 import type { CoreMemoryBundle, CoreMemoryOptions } from '../contracts/core-memory.js';
+import { readable } from './readable.js';
 import { estimateTokens } from './tokens.js';
 
-
-function sectionTokens(facts: KnowledgeMemory[]): number {
-  return facts.reduce((sum, f) => sum + estimateTokens(f.fact), 0);
-}
+const cost = (item: KnowledgeMemory | WorkItem) =>
+  estimateTokens('fact' in item ? item.fact : item.title + (item.detail ?? ''));
 
 /**
  * Build a token-budgeted core memory bundle from existing storage.
@@ -33,109 +32,62 @@ export async function getCoreMemory(
   const allKnowledge = await adapter.getActiveKnowledgeMemory(scope);
 
   // Filter to trusted knowledge only
-  const trusted = allKnowledge.filter(
-    (km) => km.knowledge_state === 'trusted',
-  );
+  const trusted = allKnowledge.filter((km) => km.knowledge_state === 'trusted');
 
-  // Classify into sections
   // Sort by trust_score descending, then id ascending for deterministic tie-breaking
   const deterministic = (a: KnowledgeMemory, b: KnowledgeMemory) =>
     b.trust_score - a.trust_score || a.id - b.id;
+  const wanted = options.includeClasses;
+  const sectionOf = (holds: (held: KnowledgeClass) => boolean): KnowledgeMemory[] =>
+    trusted
+      .filter(
+        ({ knowledge_class: held }) => holds(held) && (!wanted?.length || wanted.includes(held)),
+      )
+      .sort(deterministic);
+  const isRule = (held: KnowledgeClass) => held === 'constraint' || held === 'anti_pattern';
 
-  const identity = trusted
-    .filter((km) => km.knowledge_class === 'identity')
-    .sort(deterministic);
+  const identity = sectionOf((held) => held === 'identity');
+  const constraints = sectionOf(isRule);
+  const norms = sectionOf((held) => held !== 'identity' && held !== 'procedure' && !isRule(held));
 
-  const constraints = trusted
-    .filter((km) => km.knowledge_class === 'constraint' || km.knowledge_class === 'anti_pattern')
-    .sort(deterministic);
-
-  const norms = trusted
-    .filter(
-      (km) =>
-        km.knowledge_class !== 'identity' &&
-        km.knowledge_class !== 'constraint' &&
-        km.knowledge_class !== 'anti_pattern' &&
-        km.knowledge_class !== 'procedure',
-    )
-    .sort(deterministic);
-
+  const reads = readable(adapter);
   // Work items (sorted by id for deterministic ordering across adapters)
-  const workItems = (await adapter.getActiveWorkItems(scope))
-    .sort((a, b) => a.id - b.id);
+  const workItems = (await reads.getActiveWorkItems(scope)).sort((a, b) => a.id - b.id);
   // Only include active playbooks (not drafts), sorted deterministically
-  const playbooks = (await adapter.getActivePlaybooks(scope))
+  const [best = null] = (await reads.getActivePlaybooks(scope))
     .filter((p) => p.status === 'active')
     .sort((a, b) => b.revision_count - a.revision_count || a.id - b.id);
-  const topPlaybook = playbooks.length > 0 ? playbooks[0] : null;
+  let topPlaybook: Playbook | null = best;
 
-  // Apply includeClasses filter if specified
-  const filterByClass = (facts: KnowledgeMemory[]) => {
-    if (!options.includeClasses || options.includeClasses.length === 0) return facts;
-    return facts.filter((km) => options.includeClasses!.includes(km.knowledge_class));
+  // Dropping a suffix must not rescan everything that still fits after each removal.
+  const playbookCost = best ? estimateTokens(best.title + best.description + best.instructions) : 0;
+  let tokenEstimate = playbookCost;
+  for (const section of [identity, constraints, norms, workItems])
+    for (const item of section) tokenEstimate += cost(item);
+
+  if (tokenEstimate > tokenBudget) {
+    topPlaybook = null;
+    tokenEstimate -= playbookCost;
+  }
+  const trim = (items: (WorkItem | KnowledgeMemory)[]) => {
+    while (items.length && tokenEstimate > tokenBudget) tokenEstimate -= cost(items.pop()!);
   };
-
-  let filteredIdentity = filterByClass(identity);
-  let filteredConstraints = filterByClass(constraints);
-  let filteredNorms = filterByClass(norms);
-  let filteredWorkItems = [...workItems];
-  let filteredTopPlaybook = topPlaybook;
-
-  // Calculate token estimate per section
-  const workTokens = () => filteredWorkItems.reduce((s, w) => s + estimateTokens(w.title + (w.detail ?? '')), 0);
-  const playbookTokens = () =>
-    filteredTopPlaybook
-      ? estimateTokens(filteredTopPlaybook.title + filteredTopPlaybook.description + filteredTopPlaybook.instructions)
-      : 0;
-  const totalTokens = () =>
-    sectionTokens(filteredIdentity) +
-    sectionTokens(filteredConstraints) +
-    sectionTokens(filteredNorms) +
-    workTokens() +
-    playbookTokens();
-
-  const overflowStrategy = options.overflowStrategy ?? 'truncate';
-
-  // Overflow trimming by class priority (highest priority number trimmed first)
-  // Playbook → work items → norms → constraints → identity
-  if (totalTokens() > tokenBudget) {
-    // Trim playbook first
-    if (filteredTopPlaybook && totalTokens() > tokenBudget) {
-      filteredTopPlaybook = null;
-    }
-    // Trim work items
-    while (filteredWorkItems.length > 0 && totalTokens() > tokenBudget) {
-      filteredWorkItems.pop();
-    }
-    // Trim norms (lowest trust first)
-    while (filteredNorms.length > 0 && totalTokens() > tokenBudget) {
-      filteredNorms.pop();
-    }
-    // 'prioritize' preserves identity and constraints; 'truncate'/'error' trim them as fallback
-    if (overflowStrategy !== 'prioritize') {
-      // Trim constraints (lowest trust first) as fallback
-      while (filteredConstraints.length > 0 && totalTokens() > tokenBudget) {
-        filteredConstraints.pop();
-      }
-      // Trim identity (lowest trust first) as last resort
-      while (filteredIdentity.length > 0 && totalTokens() > tokenBudget) {
-        filteredIdentity.pop();
-      }
-    }
+  trim(workItems);
+  trim(norms);
+  if (options.overflowStrategy !== 'prioritize') {
+    trim(constraints);
+    trim(identity);
   }
-
-  if (overflowStrategy === 'error' && totalTokens() > tokenBudget) {
-    throw new Error(`Core memory exceeds token budget: ${totalTokens()} > ${tokenBudget}`);
+  if (options.overflowStrategy === 'error' && tokenEstimate > tokenBudget) {
+    throw new Error(`Core memory exceeds token budget: ${tokenEstimate} > ${tokenBudget}`);
   }
-
-  const tokenEstimate = totalTokens();
 
   return {
-    identity: filteredIdentity,
-    constraints: filteredConstraints,
-    norms: filteredNorms,
-    workItems: filteredWorkItems,
-    topPlaybook: filteredTopPlaybook,
+    identity,
+    constraints,
+    norms,
+    workItems,
+    topPlaybook,
     tokenEstimate,
     generatedAt: Math.floor(Date.now() / 1000),
   };

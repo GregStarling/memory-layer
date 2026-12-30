@@ -4,7 +4,7 @@ import {
   type CreateMemoryOptions,
 } from '../composition/quick.js';
 import type { MemoryManager } from '../core/manager.js';
-import type { MemoryScope, ScopeLevel } from '../contracts/identity.js';
+import { oddlySpacedNames, type MemoryScope, type ScopeLevel } from '../contracts/identity.js';
 import type {
   CompactionLog,
   ContextMonitor,
@@ -49,7 +49,7 @@ function resolveScope(options: InspectCliOptions): string | MemoryScope {
   return options.scope ?? 'default';
 }
 
-async function createInspectionManager(options: InspectCliOptions): Promise<MemoryManager> {
+export async function createInspectionManager(options: InspectCliOptions): Promise<MemoryManager> {
   const scope = resolveScope(options);
   const baseOptions: CreateMemoryOptions = {
     adapter: 'sqlite',
@@ -208,7 +208,7 @@ export function renderDueReverification(items: KnowledgeMemory[]): string {
   );
 }
 
-export async function runInspectCommand(
+async function inspect(
   target: 'knowledge' | 'audits' | 'monitor' | 'compactions' | 'reverification' | 'changes',
   options: InspectCliOptions,
 ): Promise<string> {
@@ -262,4 +262,17 @@ export async function runInspectCommand(
   } finally {
     await manager.close();
   }
+}
+
+export async function runInspectCommand(
+  target: Parameters<typeof inspect>[0],
+  options: InspectCliOptions,
+): Promise<string> {
+  const output = await inspect(target, options);
+  const scope = resolveScope(options);
+  const odd = oddlySpacedNames(
+    typeof scope === 'string' ? { tenant_id: '', system_id: '', scope_id: scope } : scope,
+  );
+  if (odd.length === 0) return output;
+  return `Unusual whitespace around a scope name is ignored and will be refused from 6.0: ${odd.join(', ')}\n\n${output}`;
 }

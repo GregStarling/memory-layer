@@ -1,3 +1,4 @@
+import type { VoiceOf } from './claims/statements.js';
 import type { AliasMap } from '../contracts/aliases.js';
 import type { OntologyConfig } from '../contracts/ontology.js';
 import type {
@@ -22,6 +23,7 @@ import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { MemoryEventEmitter } from './events.js';
 import type { Extractor } from './extractor.js';
 import type { Summarizer } from './orchestrator.js';
+import type { MemoryContext } from './memory-context.js';
 import type { TokenEstimator } from './tokens.js';
 import type { CircuitBreakerOptions } from './circuit-breaker.js';
 import type { StructuredGenerationClient } from '../contracts/generation-client.js';
@@ -66,16 +68,37 @@ export interface MemoryManagerConfig {
   autoExtract?: boolean;
   failurePolicy?: {
     summarizer?: 'throw' | 'retry_once' | 'log_and_continue';
-    extractor?: 'throw' | 'retry_once' | 'log_and_continue' | 'disable_auto_extract';
+    extractor?:
+      'throw' | 'retry_once' | 'log_and_continue' | 'disable_auto_extract';
   };
   circuitBreaker?: {
     summarizer?: CircuitBreakerOptions;
     extractor?: CircuitBreakerOptions;
     embeddings?: CircuitBreakerOptions;
   };
-  redactText?: (input: { kind: 'turn' | 'fact' | 'work_item'; text: string }) => string;
+  redactText?: (input: {
+    kind: 'turn' | 'fact' | 'work_item';
+    text: string;
+  }) => string;
   structuredClient?: StructuredGenerationClient;
   closeAdapter?: boolean;
   aliasMap?: AliasMap;
+  /**
+   * Whose voice a stored turn is in. By default its role says it: `user` is a person and `assistant`
+   * a model. A host whose agents write turns as `user` tells them apart here, or they are believed.
+   * @experimental
+   */
+  voiceOf?: VoiceOf;
+  /**
+   * Allow ordinary context requests to recheck up to three kept questions.
+   * Off by default because the reader can be expensive.
+   * @experimental
+   */
+  experimentalAutoRecheck?: boolean;
+  /** Called up to twice per keep. Return null for an unknown answer. @experimental */
+  answerFrom?: (
+    context: MemoryContext,
+    question: string,
+  ) => string | null | Promise<string | null>;
   ontology?: OntologyConfig;
 }

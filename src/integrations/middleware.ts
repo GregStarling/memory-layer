@@ -53,16 +53,19 @@ export function wrapWithMemory(
     await memory.processTurn('user', lastMessage.content, 'user');
 
     let nextMessages = messages;
+    let receipt: MemoryContext['receipt'];
     if (options.injectContext ?? true) {
       const query = (options.relevanceFromLastMessage ?? true) ? lastMessage.content : undefined;
       let context: MemoryContext;
       if (options.snapshotMode) {
         if (cachedContext == null) {
-          cachedContext = await memory.getContext(query);
+          // Recall answers one question. Cached, it would be shown for every later one.
+          cachedContext = { ...(await memory.getContext(query)), recall: undefined };
         }
         context = cachedContext;
       } else {
         context = await memory.getContext(query);
+        receipt = context.receipt;
       }
       const formatOpts: FormatOptions = {
         includeCitations: true,
@@ -70,9 +73,13 @@ export function wrapWithMemory(
       };
       if (options.includeProvisionalKnowledge) formatOpts.includeProvisionalKnowledge = true;
       if (options.includeDisputedKnowledge) formatOpts.includeDisputedKnowledge = true;
+      // The handler gets the messages of the host, which may hold fewer turns than the memory.
+      const activeTurns = context.activeTurns.filter((turn) =>
+        messages.some(({ content }) => content === turn.content),
+      );
       const memoryMessage = {
         role: 'system',
-        content: formatContextForPrompt(context, formatOpts),
+        content: formatContextForPrompt({ ...context, activeTurns }, formatOpts),
       };
       nextMessages =
         options.contextPosition === 'prepend'
@@ -81,7 +88,7 @@ export function wrapWithMemory(
     }
 
     const response = await handler(nextMessages);
-    await memory.processTurn('assistant', response, 'assistant');
+    await memory.processTurn('assistant', response, 'assistant', receipt);
     return response;
   };
 }

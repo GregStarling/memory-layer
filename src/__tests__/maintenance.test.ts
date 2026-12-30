@@ -41,6 +41,7 @@ describe('maintenance workflow', () => {
       ...scope,
       fact: 'Obsolete preference',
       fact_type: 'preference',
+      knowledge_state: 'provisional',
       source: 'manual',
       confidence: 'high',
     });
@@ -212,6 +213,7 @@ describe('maintenance workflow', () => {
     const baseAsyncAdapter = wrapSyncAdapter(adapter);
     const asyncWithBatch: AsyncStorageAdapter = {
       ...baseAsyncAdapter,
+      listBrokenAssociations: undefined,
       getExistingKnowledgeMemoryIds: vi.fn((ids) => baseAsyncAdapter.getExistingKnowledgeMemoryIds!(ids)),
       getExistingWorkItemIds: vi.fn((ids) => baseAsyncAdapter.getExistingWorkItemIds!(ids)),
       getExistingPlaybookIds: vi.fn((ids) => baseAsyncAdapter.getExistingPlaybookIds!(ids)),
@@ -244,6 +246,7 @@ describe('maintenance workflow', () => {
     const baseAsyncAdapter = wrapSyncAdapter(adapter);
     asyncAdapter = {
       ...baseAsyncAdapter,
+      listBrokenAssociations: undefined,
       getExistingKnowledgeMemoryIds: undefined,
       getExistingWorkItemIds: undefined,
       getExistingPlaybookIds: undefined,

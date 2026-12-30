@@ -4,6 +4,7 @@ import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { StorageAdapter } from '../contracts/storage.js';
+import { estimateTokens } from '../core/tokens.js';
 import { getCoreMemory } from '../core/core-memory.js';
 import { makeScope, seedTurns } from './test-helpers.js';
 
@@ -20,6 +21,55 @@ describe('getCoreMemory', () => {
 
   afterEach(() => {
     adapter.close();
+  });
+
+  it('keeps the longest affordable prefix and reads each fact at most twice for every budget', async () => {
+    const classes = ['identity', 'constraint', 'anti_pattern', 'preference'] as const;
+    for (let i = 0; i < 16; i++) {
+      adapter.insertKnowledgeMemory({
+        ...scope,
+        fact: 'a'.repeat(i + 1),
+        fact_type: 'reference',
+        knowledge_state: 'trusted',
+        knowledge_class: classes[i % classes.length],
+        source: 'user_stated',
+        confidence: 'high',
+        trust_score: (i % 3) / 3 + 0.25,
+      });
+    }
+    adapter.insertWorkItem({ ...scope, kind: 'objective', title: 'test', detail: 'ing' });
+    const full = await getCoreMemory(asyncAdapter, scope);
+    const required = [...full.identity, ...full.constraints];
+    const priority = [...required, ...full.norms, ...full.workItems];
+    expect(priority).toHaveLength(17);
+    const costs = priority.map((row) =>
+      estimateTokens('fact' in row ? row.fact : row.title + (row.detail ?? '')),
+    );
+    const through = (end: number) => costs.slice(0, end).reduce((a, b) => a + b, 0);
+    const facts = adapter.getActiveKnowledgeMemory(scope);
+    let reads = 0;
+    const counted = Object.create(asyncAdapter) as AsyncStorageAdapter;
+    counted.getActiveKnowledgeMemory = async () =>
+      facts.map((row) => ({
+        ...row,
+        get fact() {
+          reads++;
+          return row.fact;
+        },
+      }));
+    for (const overflowStrategy of ['error', 'prioritize', 'truncate'] as const) {
+      for (let tokenBudget = 1; tokenBudget <= through(priority.length) + 1; tokenBudget++) {
+        reads = 0;
+        const got = await getCoreMemory(counted, scope, { tokenBudget, overflowStrategy });
+        expect(reads).toBeLessThanOrEqual(2 * facts.length);
+        let end = overflowStrategy === 'prioritize' ? required.length : 0;
+        while (end < priority.length && through(end + 1) <= tokenBudget) end++;
+        expect([...got.identity, ...got.constraints, ...got.norms, ...got.workItems]).toEqual(
+          priority.slice(0, end),
+        );
+        expect(got.tokenEstimate).toBe(through(end));
+      }
+    }
   });
 
   it('returns deterministic section ordering: identity → constraints → norms → work → playbook', async () => {

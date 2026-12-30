@@ -647,7 +647,8 @@ describe('HTTP server', () => {
 
     expect(reviseRes.status).toBe(404);
     await expect(reviseRes.json()).resolves.toMatchObject({
-      error: expect.stringContaining('does not belong'),
+      error: 'Not found',
+      code: 'resource_not_found',
     });
   });
 
@@ -754,7 +755,7 @@ describe('HTTP server', () => {
     const res = await fetch(`${base}/v1/reverification/999`, { method: 'POST' });
     expect(res.status).toBe(404);
     const body = await res.json();
-    expect(body.error).toContain('was not found');
+    expect(body).toEqual({ error: 'Not found', code: 'resource_not_found' });
   });
 
   it('returns health report', async () => {
@@ -765,6 +766,40 @@ describe('HTTP server', () => {
     expect(health.activeTurnCount).toBe(0);
     expect(health.tokenEstimate).toBeDefined();
     expect(health.circuitBreakers.embeddings.state).toBeDefined();
+  });
+
+  it('stores an answer with the context its client was given, or with none, never with that of another read', async () => {
+    const base = await setup(13157);
+    const send = async (method: string, path: string, body?: object) => {
+      const headers = { 'Content-Type': 'application/json' };
+      const response = await fetch(`${base}${path}`, { method, headers, body: body && JSON.stringify(body) });
+      expect(response.ok).toBe(true);
+      return response.json();
+    };
+    async function answersNamed(userContent: string, ...between: string[]): Promise<string[]> {
+      const { knowledgeId: id } = await send('POST', '/v1/facts', { fact: 'The database is MySQL', factType: 'reference' });
+      for (let i = 0; i < 12; i += 1) await send('POST', '/v1/facts', { fact: `Lunch ${i} is in cafe ${i}`, factType: 'reference' });
+      const context = await send('GET', '/v1/context?query=Which%20database%20do%20we%20use%3F');
+      expect(JSON.stringify(context)).toContain('The database is MySQL');
+      for (const path of between) await send('GET', path);
+      await send('POST', '/v1/exchanges', { userContent, assistantContent: 'MySQL.' });
+      return (await send('POST', '/v1/beliefs/correct', { ref: { kind: 'fact', id }, kind: 'wrong', reason: 'misheard' })).leftTheStore;
+    }
+    const question = 'Which database do we use?';
+    expect(await answersNamed(question, '/v1/health', '/v1/inspect/context', '/v1/inspect/session-state', '/v1/inspect/retrieval?query=lunch')).toHaveLength(1);
+    // Another client was given a context too. The question says whose answer this is, or nothing does.
+    expect(await answersNamed(question, '/v1/context?query=lunch')).toHaveLength(1);
+    expect(await answersNamed('And the database?', '/v1/context?query=lunch')).toEqual([]);
+  });
+
+  it('a question that no store can hold does not cost the answers of other clients', async () => {
+    const base = await setup(13158, { dbPath: undefined, asyncAdapter: createAsyncOnlyAdapter() });
+    expect((await fetch(`${base}/v1/context?query=hello%00world`)).status).toBe(200);
+    for (const content of ['One.', 'Two.']) {
+      const headers = { 'Content-Type': 'application/json' };
+      const answer = await fetch(`${base}/v1/turns`, { method: 'POST', headers, body: JSON.stringify({ role: 'assistant', content }) });
+      expect(answer.status).toBe(201);
+    }
   });
 
   it('exposes session-state and retrieval debug inspectors', async () => {

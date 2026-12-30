@@ -3,7 +3,7 @@
  *
  * N agents concurrently `updateWorkItem` the SAME item with the SAME
  * `expectedVersion` (the seeded version, 1). The guard lives in the UPDATE's
- * WHERE (`... AND COALESCE(version,1) = $expected`) and `rowCount` is the
+ * WHERE (`... AND version = $expected`) and `rowCount` is the
  * authority (Phase 0.7): under READ COMMITTED, losers block on the winner's row
  * lock, re-evaluate the WHERE against the now-bumped version, match zero rows,
  * and throw a version-mismatch ConflictError. Exactly one wins and the final

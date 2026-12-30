@@ -1,3 +1,4 @@
+import type { Turn } from '../contracts/types.js';
 import type { Extractor } from '../core/extractor.js';
 import type { Summarizer } from '../core/orchestrator.js';
 import {
@@ -17,6 +18,10 @@ export type {
 } from '../contracts/generation-client.js';
 import type { StructuredGenerationClient } from '../contracts/generation-client.js';
 
+/** With the numbers by which a summary names the turns that it rests on. */
+const formatNumberedTurns = (turns: Turn[]): string =>
+  turns.map((turn) => `#${turn.id} ${formatTurnsForSummarization([turn])}`).join('\n');
+
 export function createClientSummarizer(
   client: StructuredGenerationClient,
   options?: { model?: string; maxTokens?: number; prompt?: string },
@@ -25,7 +30,7 @@ export function createClientSummarizer(
     parseSummarizerResponse(
       await client.generate({
         systemPrompt: options?.prompt ?? SUMMARIZATION_SYSTEM_PROMPT,
-        userPrompt: formatTurnsForSummarization(turns),
+        userPrompt: (options?.prompt ? formatTurnsForSummarization : formatNumberedTurns)(turns),
         model: options?.model,
         maxTokens: options?.maxTokens,
         expectedFormat: 'object',

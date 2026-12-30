@@ -1,10 +1,12 @@
-export type LintCategory =
-  | 'orphan_knowledge'
-  | 'evidence_concentration'
-  | 'trust_distribution'
-  | 'contradiction_cluster'
-  | 'stale_provisional'
-  | 'ontology_violation';
+export const LINT_CATEGORIES = [
+  'orphan_knowledge',
+  'evidence_concentration',
+  'trust_distribution',
+  'contradiction_cluster',
+  'stale_provisional',
+  'ontology_violation',
+] as const;
+export type LintCategory = (typeof LINT_CATEGORIES)[number];
 
 export interface LintIssue {
   severity: 'info' | 'warning' | 'error';

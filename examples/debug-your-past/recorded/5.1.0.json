@@ -1,0 +1,64 @@
+{
+  "recorded": "2026-12-25",
+  "plan": "48f9047f2e2e",
+  "store": "SQLite",
+  "facts": 5510,
+  "bytes": 12849152,
+  "answer": "leave it",
+  "before": {
+    "copies": 2,
+    "conclusions": 2070,
+    "trueOnes": 730
+  },
+  "after": {
+    "copies": 0,
+    "conclusions": 2070,
+    "trueOnes": 730,
+    "answer": "send somebody"
+  },
+  "explains": false,
+  "waysBack": [
+    {
+      "way": "an agent says it again",
+      "at": 1771509420,
+      "back": 0,
+      "answer": "send somebody",
+      "lost": 0
+    },
+    {
+      "way": "the old handbook is read again",
+      "at": 1771513020,
+      "back": 0,
+      "answer": "send somebody",
+      "lost": 0
+    },
+    {
+      "way": "an agent saves it as a fact",
+      "at": 1771516620,
+      "back": 1,
+      "answer": "send somebody",
+      "lost": 0
+    },
+    {
+      "way": "an old bundle is imported",
+      "at": 1771520220,
+      "back": 1,
+      "answer": "send somebody",
+      "lost": 0
+    },
+    {
+      "way": "a month passes, with maintenance",
+      "at": 1774202220,
+      "back": -2071,
+      "answer": "send somebody",
+      "lost": 730
+    },
+    {
+      "way": "the planner concludes it again",
+      "at": 1774205820,
+      "back": 1,
+      "answer": "send somebody",
+      "lost": 0
+    }
+  ]
+}

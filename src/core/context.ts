@@ -1,4 +1,5 @@
 import type { EmbeddingAdapter, EmbeddingVector } from '../contracts/embedding.js';
+import type { Ref, SearchHits } from '../contracts/belief.js';
 import { normalizeScope, type MemoryScope, type ScopeLevel } from '../contracts/identity.js';
 import type {
   ActorRef,
@@ -17,23 +18,36 @@ import type {
   ContextContract,
   ContextWarning,
   ContextInvariant,
-  DegradedContext,
 } from '../contracts/context-contract.js';
 import type {
-  Association,
   KnowledgeClass,
   KnowledgeMemory,
   Playbook,
+  SearchOptions,
   SearchResult,
   Turn,
   WorkItem,
   WorkingMemory,
 } from '../contracts/types.js';
-import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import { estimateTokens, type TokenEstimator } from './tokens.js';
+import { cutText, estimateTokens, type TokenEstimator } from './tokens.js';
 import { emitMemoryEvent } from './telemetry.js';
-import { getLineageScore, rankKnowledge } from './retrieval.js';
-import { isBaseVisible } from '../adapters/shared/index.js';
+import { isNearby, normalizeSemanticRanks, relevantWords, searchShown } from './retrieval.js';
+import { selectKnowledge, type RankQuestion } from './select.js';
+import { formatContextForPrompt } from './formatter.js';
+import type {
+  AssociationExpansionTrace,
+  ExcludedKnowledgeReason,
+  MemoryContext,
+  TokenTrimTrace,
+} from './memory-context.js';
+import { formatStatement, recallStatements } from './recall.js';
+import { factReader, type ContextStore } from './context-store.js';
+import { hasWords, toFollow } from './readable.js';
+import type { VoiceOf } from './claims/statements.js';
+import { isBaseVisible, turnsBehind } from '../adapters/shared/index.js';
+import { limitFor } from '../adapters/shared/input.js';
+
+export type * from './memory-context.js';
 
 export interface ContextAssemblyOptions {
   sessionId?: string;
@@ -54,6 +68,16 @@ export interface ContextAssemblyOptions {
   onEvent?: EventHook;
   tokenEstimator?: TokenEstimator;
   asOf?: number;
+  /** Lists every fact left out in `debugTrace.excludedKnowledge`, which reads them all. @experimental */
+  listAllExcluded?: boolean;
+  /** The clock of the ranking, as epoch seconds: `asOf`, or else the present. @experimental */
+  now?: number;
+  /** Told what the searches gave, before anything is chosen. @experimental */
+  onSearched?: (found: SearchHits) => void;
+  /** What a search by meaning gave at the time, for a context of the past. @experimental */
+  similar?: SearchHits['similar'];
+  /** What an earlier answer rests on. It is found again for as long as it stands. @experimental */
+  told?: Ref[];
   /** @deprecated No longer used — all associations are included, ordered by confidence. */
   associationMinConfidence?: number;
   view?: ContextViewPolicy;
@@ -61,260 +85,110 @@ export interface ContextAssemblyOptions {
   includeCoordinationState?: boolean;
   contract?: ContextContract;
   invariants?: ContextInvariant[];
+  /** @experimental */
+  voiceOf?: VoiceOf;
   knowledgeClasses?: KnowledgeClass[];
   minimumTrustScore?: number;
 }
 
-export interface KnowledgeSelectionReason {
-  knowledgeMemoryId: number;
-  bucket: 'trusted_core' | 'task_relevant' | 'provisional' | 'disputed';
-  lexicalScore: number;
-  semanticScore: number;
-  recencyScore: number;
-  importanceScore: number;
-  trustScore: number;
-  classImportanceScore: number;
-  diversityPenalty: number;
-  finalScore: number;
-  explanation: string;
-}
+const MOST_EXCLUDED = 100;
 
-export interface ExcludedKnowledgeReason {
-  knowledgeMemoryId: number;
-  reason: 'not_selected' | 'token_budget';
-  detail: string;
-}
-
-export interface AssociationExpansionTrace {
-  seedKnowledgeIds: number[];
-  candidateKnowledgeIds: number[];
-  includedKnowledgeIds: number[];
-  truncatedKnowledgeIds: number[];
-  maxSeedKnowledgeItems: number;
-  maxAssociatedKnowledgeItems: number;
-}
-
-export interface TokenTrimTrace {
-  initialTokenEstimate: number;
-  finalTokenEstimate: number;
-  droppedInvariantIds: string[];
-  droppedTurnIds: number[];
-  droppedSummaryIds: number[];
-  droppedPlaybookIds: number[];
-  droppedAssociatedKnowledgeIds: number[];
-  droppedKnowledgeIds: number[];
-}
-
-export interface ContextScopeTrace {
-  normalizedScope: MemoryScope;
-  scopeSource: 'local' | 'cross_scope';
-  scopeLevel: ScopeLevel;
-  asOf: number | null;
-}
-
-export interface ContextDebugTrace {
-  scope: ContextScopeTrace;
-  selectedKnowledge: KnowledgeSelectionReason[];
-  excludedKnowledge: ExcludedKnowledgeReason[];
-  associationExpansion: AssociationExpansionTrace;
-  tokenTrimming: TokenTrimTrace;
-}
-
-export interface MemoryContext {
-  mode: ContextMode;
-  activeTurns: Turn[];
-  workingMemory: WorkingMemory | null;
-  trustedCoreMemory: KnowledgeMemory[];
-  taskRelevantKnowledge: KnowledgeMemory[];
-  provisionalKnowledge: KnowledgeMemory[];
-  disputedKnowledge: KnowledgeMemory[];
-  relevantKnowledge: KnowledgeMemory[];
-  durableKnowledge: KnowledgeMemory[];
-  recentSummaries: WorkingMemory[];
-  currentObjective: string | null;
-  sessionState: SessionState;
-  activeObjectives: WorkItem[];
-  activeState: string[];
-  unresolvedWork: string[];
-  coordinationState: CoordinationState | null;
-  relevantPlaybooks?: Playbook[];
-  associatedKnowledge: KnowledgeMemory[];
-  invariants?: ContextInvariant[];
-  appliedContract?: AppliedContextContract | null;
-  warnings?: ContextWarning[];
-  degradedContext?: DegradedContext;
-  knowledgeSelectionReasons: KnowledgeSelectionReason[];
-  debugTrace: ContextDebugTrace;
-  tokenEstimate: number;
-}
-
-interface CandidateKnowledge {
-  item: KnowledgeMemory;
-  lexicalScore: number;
-  semanticScore: number;
-  recencyScore: number;
-  importanceScore: number;
-  trustScore: number;
-  classImportanceScore: number;
-  baseScore: number;
-}
+/** What a host is always told, whatever is asked. */
+const CORE_CLASSES = new Set<KnowledgeMemory['knowledge_class'] | KnowledgeMemory['fact_type']>([
+  'identity',
+  'constraint',
+  'preference',
+]);
+const isCore = (fact: KnowledgeMemory): boolean =>
+  fact.knowledge_state === 'trusted' &&
+  (CORE_CLASSES.has(fact.knowledge_class) || CORE_CLASSES.has(fact.fact_type));
+const textOf = ({ title, description, instructions }: Playbook): string =>
+  `${title}\n${description}\n${instructions}`;
+/** A fact this similar to the question bears on it, whatever its words. */
+const SIMILAR = 0.5;
 
 const DEFAULT_MAX_ASSOCIATION_SEED_ITEMS = 8;
 const DEFAULT_MAX_ASSOCIATED_KNOWLEDGE_ITEMS = 12;
 const DEFAULT_RECENT_OUTPUT_LIMIT = 3;
-const BLOCKER_PATTERN = /\b(blocked|blocker|waiting on|pending|stuck|cannot proceed|can't proceed)\b/i;
+const BLOCKER_PATTERN =
+  /\b(blocked|blocker|waiting on|pending|stuck|cannot proceed|can't proceed)\b/i;
 const ASSUMPTION_PATTERN = /\b(assume|assuming|assumption|likely|probably)\b/i;
 const DECISION_PATTERN = /\b(decide|decision|choose|choice|whether|should we|need to determine)\b/i;
 const TOOL_PATTERN = /\b(?:tool|command|script|query|search|fetch|deploy|build|test|lint|run)\b/i;
 
-function isVisibilityAllowed(
-  visibilityClass: MemoryVisibilityClass,
-  item: MemoryScope,
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): boolean {
-  // De-duped onto the single source of truth in adapters/shared/visibility.ts
-  // (P6 base access gate). The former local `matchesVisibility` copy was
-  // char-identical; keeping two copies risked the two drifting apart.
-  if (!isBaseVisible(visibilityClass, item, scope)) {
-    return false;
-  }
-  if (view === 'local_only') {
-    return visibilityClass === 'private';
-  }
-  if (view === 'local_plus_shared_collaboration') {
-    return visibilityClass === 'private' || visibilityClass === 'shared_collaboration';
-  }
-  if (view === 'workspace_shared') {
-    return (
-      visibilityClass === 'private' ||
-      visibilityClass === 'shared_collaboration' ||
-      visibilityClass === 'workspace'
-    );
-  }
+/** The classes that a view shows, each view with those of the ones before it. */
+const VIEWS: Array<[ContextViewPolicy, MemoryVisibilityClass]> = [
+  ['local_only', 'private'],
+  ['local_plus_shared_collaboration', 'shared_collaboration'],
+  ['workspace_shared', 'workspace'],
+  ['operator_supervisor', 'tenant'],
+];
+
+export type Visible = MemoryScope & { visibility_class: MemoryVisibilityClass };
+
+function isShown(item: Visible, scope: MemoryScope, view: ContextViewPolicy): boolean {
+  const shown = VIEWS.slice(0, VIEWS.findIndex(([name]) => name === view) + 1);
   return (
-    visibilityClass === 'private' ||
-    visibilityClass === 'shared_collaboration' ||
-    visibilityClass === 'workspace' ||
-    visibilityClass === 'tenant'
+    shown.some(([, visibility]) => visibility === item.visibility_class) &&
+    isBaseVisible(item.visibility_class, item, scope)
   );
 }
+export const visibleOnly = <T extends Visible>(
+  items: T[],
+  scope: MemoryScope,
+  view: ContextViewPolicy,
+): T[] => items.filter((item) => isShown(item, scope, view));
+export const resolveVisibleKnowledge = visibleOnly<KnowledgeMemory>;
 
-export function resolveVisibleKnowledge(
+interface ContextRequirements {
+  knowledgeClasses?: KnowledgeClass[];
+  minimumTrustScore?: number;
+}
+
+const meetsRequirements = (
+  item: Pick<KnowledgeMemory, 'knowledge_class' | 'trust_score'>,
+  { knowledgeClasses: classes, minimumTrustScore: trust }: ContextRequirements,
+): boolean =>
+  (!classes?.length || classes.includes(item.knowledge_class)) &&
+  (trust == null || item.trust_score >= trust);
+
+export const filterKnowledgeByContextRequirements = (
   items: KnowledgeMemory[],
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): KnowledgeMemory[] {
-  return items.filter((item) => isVisibilityAllowed(item.visibility_class, item, scope, view));
-}
+  requirements: ContextRequirements = {},
+): KnowledgeMemory[] => items.filter((item) => meetsRequirements(item, requirements));
 
-export function filterKnowledgeByContextRequirements(
-  items: KnowledgeMemory[],
-  options?: {
-    knowledgeClasses?: KnowledgeClass[];
-    minimumTrustScore?: number;
-  },
-): KnowledgeMemory[] {
-  return items.filter((item) => {
-    if (
-      options?.knowledgeClasses &&
-      options.knowledgeClasses.length > 0 &&
-      !options.knowledgeClasses.includes(item.knowledge_class)
-    ) {
-      return false;
-    }
-    if (options?.minimumTrustScore != null && item.trust_score < options.minimumTrustScore) {
-      return false;
-    }
-    return true;
-  });
-}
-
-export function resolveVisibleWorkItems(
-  items: WorkItem[],
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): WorkItem[] {
-  return items.filter((item) => isVisibilityAllowed(item.visibility_class, item, scope, view));
-}
-
-export function resolveVisiblePlaybooks(
-  items: Playbook[],
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): Playbook[] {
-  return items.filter((item) => isVisibilityAllowed(item.visibility_class, item, scope, view));
-}
-
-export function resolveVisibleAssociations(
-  items: Association[],
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): Association[] {
-  return items.filter((item) => isVisibilityAllowed(item.visibility_class, item, scope, view));
-}
-
-export function resolveVisibleWorkClaims(
-  items: WorkClaim[],
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): WorkClaim[] {
-  return items.filter((item) => isVisibilityAllowed(item.visibility_class, item, scope, view));
-}
-
-export function resolveVisibleHandoffs(
-  items: HandoffRecord[],
-  scope: MemoryScope,
-  view: ContextViewPolicy,
-): HandoffRecord[] {
-  return items.filter((item) => isVisibilityAllowed(item.visibility_class, item, scope, view));
-}
+type WeightName = 'lexicalWeight' | 'semanticWeight' | 'importanceWeight';
+/** What a mode counts for more than the policy does. */
+const LEAST_WEIGHTS: Record<string, Partial<Record<WeightName, number>>> = {
+  coding: { lexicalWeight: 1.2, importanceWeight: 0.4 },
+  autonomous_agent: { semanticWeight: 1.2, importanceWeight: 0.6 },
+  review: { lexicalWeight: 1.1, importanceWeight: 0.5 },
+};
 
 function resolveContextPolicy(options?: ContextAssemblyOptions): Required<ContextPolicy> {
-  const contract = options?.contract;
+  const limit = (name: 'maxKnowledgeItems' | 'maxRecentSummaries' | 'tokenBudget'): number =>
+    options?.[name] ??
+    options?.contract?.[name] ??
+    options?.policy?.[name] ??
+    DEFAULT_CONTEXT_POLICY[name];
   const base = {
     ...DEFAULT_CONTEXT_POLICY,
     ...options?.policy,
     mode: options?.mode ?? options?.policy?.mode ?? DEFAULT_CONTEXT_POLICY.mode,
-    maxKnowledgeItems:
-      options?.maxKnowledgeItems ??
-      contract?.maxKnowledgeItems ??
-      options?.policy?.maxKnowledgeItems ??
-      DEFAULT_CONTEXT_POLICY.maxKnowledgeItems,
-    maxRecentSummaries:
-      options?.maxRecentSummaries ??
-      contract?.maxRecentSummaries ??
-      options?.policy?.maxRecentSummaries ??
-      DEFAULT_CONTEXT_POLICY.maxRecentSummaries,
-    tokenBudget:
-      options?.tokenBudget ??
-      contract?.tokenBudget ??
-      options?.policy?.tokenBudget ??
-      DEFAULT_CONTEXT_POLICY.tokenBudget,
+    maxKnowledgeItems: limit('maxKnowledgeItems'),
+    maxRecentSummaries: limit('maxRecentSummaries'),
+    tokenBudget: limit('tokenBudget'),
   };
-  if (base.mode === 'coding') {
-    return {
-      ...base,
-      lexicalWeight: Math.max(base.lexicalWeight, 1.2),
-      importanceWeight: Math.max(base.importanceWeight, 0.4),
-    };
-  }
-  if (base.mode === 'autonomous_agent') {
-    return {
-      ...base,
-      semanticWeight: Math.max(base.semanticWeight, 1.2),
-      importanceWeight: Math.max(base.importanceWeight, 0.6),
-    };
-  }
-  if (base.mode === 'review') {
-    return {
-      ...base,
-      lexicalWeight: Math.max(base.lexicalWeight, 1.1),
-      importanceWeight: Math.max(base.importanceWeight, 0.5),
-    };
-  }
+  const least = LEAST_WEIGHTS[base.mode] ?? {};
+  for (const [name, weight] of Object.entries(least) as Array<[WeightName, number]>)
+    base[name] = Math.max(base[name], weight);
   return base;
 }
+
+const CONTRACT_FIELDS = [
+  ...(['knowledgeClasses', 'minimumTrustScore', 'includeCoordinationState', 'view'] as const),
+  ...(['crossScopeLevel', 'tokenBudget', 'maxKnowledgeItems', 'maxRecentSummaries'] as const),
+];
 
 function resolveAppliedContextContract(
   options: ContextAssemblyOptions | undefined,
@@ -326,17 +200,7 @@ function resolveAppliedContextContract(
   const contract = options?.contract;
   const knowledgeClasses = options?.knowledgeClasses ?? contract?.knowledgeClasses;
   const minimumTrustScore = options?.minimumTrustScore ?? contract?.minimumTrustScore ?? null;
-  const hasContractFields =
-    contract != null ||
-    options?.knowledgeClasses != null ||
-    options?.minimumTrustScore != null ||
-    options?.includeCoordinationState != null ||
-    options?.view != null ||
-    options?.crossScopeLevel != null ||
-    options?.tokenBudget != null ||
-    options?.maxKnowledgeItems != null ||
-    options?.maxRecentSummaries != null;
-  if (!hasContractFields) return null;
+  if (contract == null && CONTRACT_FIELDS.every((name) => options?.[name] == null)) return null;
   return {
     name: contract?.name,
     view,
@@ -350,120 +214,94 @@ function resolveAppliedContextContract(
   };
 }
 
-function normalizeContextInvariants(invariants: ContextInvariant[] | undefined): ContextInvariant[] {
-  if (!invariants || invariants.length === 0) return [];
-  const seen = new Set<string>();
-  const normalized: ContextInvariant[] = [];
-  for (const invariant of invariants) {
-    if (!invariant?.id || seen.has(invariant.id)) continue;
-    seen.add(invariant.id);
-    normalized.push({
+/** Each once, as it was given first. */
+const normalizeContextInvariants = (invariants: ContextInvariant[] = []): ContextInvariant[] =>
+  invariants
+    .filter((one, i) => one?.id && invariants.findIndex((other) => other?.id === one.id) === i)
+    .map((invariant) => ({
       ...invariant,
       severity: invariant.severity ?? 'important',
       scopeLevel: invariant.scopeLevel ?? 'scope',
-    });
-  }
-  return normalized;
-}
+    }));
 
-function scopeLevelPriority(level: ScopeLevel): number {
-  switch (level) {
-    case 'scope':
-      return 4;
-    case 'system':
-      return 3;
-    case 'workspace':
-      return 2;
-    case 'tenant':
-    default:
-      return 1;
-  }
-}
+const SEVERITIES = ['critical', 'important', 'advisory'];
+const LEVELS = ['scope', 'system', 'workspace', 'tenant'];
 
-function severityPriority(severity: NonNullable<ContextInvariant['severity']>): number {
-  switch (severity) {
-    case 'critical':
-      return 3;
-    case 'important':
-      return 2;
-    case 'advisory':
-    default:
-      return 1;
-  }
-}
-
-function sortContextInvariants(invariants: ContextInvariant[]): ContextInvariant[] {
-  return [...invariants].sort((left, right) => {
-    const severityDelta =
-      severityPriority(right.severity ?? 'important') - severityPriority(left.severity ?? 'important');
-    if (severityDelta !== 0) return severityDelta;
-    const scopeDelta =
-      scopeLevelPriority(right.scopeLevel ?? 'scope') - scopeLevelPriority(left.scopeLevel ?? 'scope');
-    if (scopeDelta !== 0) return scopeDelta;
-    return left.id.localeCompare(right.id);
-  });
-}
+const sortContextInvariants = (invariants: ContextInvariant[]): ContextInvariant[] =>
+  [...invariants].sort(
+    (a, b) =>
+      SEVERITIES.indexOf(a.severity!) - SEVERITIES.indexOf(b.severity!) ||
+      LEVELS.indexOf(a.scopeLevel!) - LEVELS.indexOf(b.scopeLevel!) ||
+      a.id.localeCompare(b.id),
+  );
 
 function buildContextWarnings(input: {
   appliedContract: AppliedContextContract | null;
+  tokenBudget: number;
+  isTrimmed: boolean;
   tokenTrimming: TokenTrimTrace;
   originalInvariants: ContextInvariant[];
   retainedInvariants: ContextInvariant[];
 }): ContextWarning[] {
   const warnings: ContextWarning[] = [];
-  if (input.appliedContract) {
-    const contractDetails: string[] = [];
-    if (input.appliedContract.knowledgeClasses?.length) {
-      contractDetails.push(`classes=${input.appliedContract.knowledgeClasses.join(',')}`);
-    }
-    if (input.appliedContract.minimumTrustScore != null) {
-      contractDetails.push(`minTrust=${input.appliedContract.minimumTrustScore.toFixed(2)}`);
-    }
-    if (input.appliedContract.view) {
-      contractDetails.push(`view=${input.appliedContract.view}`);
-    }
-    if (input.appliedContract.crossScopeLevel) {
-      contractDetails.push(`scope=${input.appliedContract.crossScopeLevel}`);
-    }
-    if (contractDetails.length > 0) {
-      warnings.push({
-        code: 'contract_filtered',
-        severity: 'info',
-        message: `Context is filtered by contract${input.appliedContract.name ? ` ${input.appliedContract.name}` : ''}.`,
-        metadata: { details: contractDetails },
-      });
-    }
+  const contract = input.appliedContract;
+  const details = [
+    contract?.knowledgeClasses?.length && `classes=${contract.knowledgeClasses.join(',')}`,
+    contract?.minimumTrustScore != null && `minTrust=${contract.minimumTrustScore.toFixed(2)}`,
+    contract?.view && `view=${contract.view}`,
+    contract?.crossScopeLevel && `scope=${contract.crossScopeLevel}`,
+  ].filter(Boolean);
+  if (details.length > 0) {
+    warnings.push({
+      code: 'contract_filtered',
+      severity: 'info',
+      message: `Context is filtered by contract${contract?.name ? ` ${contract.name}` : ''}.`,
+      metadata: { details },
+    });
   }
-  const tokenBudgetApplied =
-    input.tokenTrimming.droppedKnowledgeIds.length > 0 ||
-    input.tokenTrimming.droppedSummaryIds.length > 0 ||
-    input.tokenTrimming.droppedPlaybookIds.length > 0 ||
-    input.tokenTrimming.droppedAssociatedKnowledgeIds.length > 0;
-  if (tokenBudgetApplied) {
+  if (input.isTrimmed) {
+    const {
+      droppedTurnIds,
+      droppedKnowledgeIds,
+      droppedSummaryIds,
+      droppedPlaybookIds,
+      droppedAssociatedKnowledgeIds,
+      droppedWorkItemIds,
+      droppedStatementTurnIds,
+      finalTokenEstimate,
+    } = input.tokenTrimming;
     warnings.push({
       code: 'token_budget_trimmed',
       severity: 'warning',
-      message: 'Context was trimmed to fit the token budget. Some knowledge or summaries were omitted.',
+      message:
+        finalTokenEstimate > input.tokenBudget
+          ? 'Context is over the token budget, though all that may be omitted was.'
+          : 'Context was trimmed to fit the token budget. Some turns, knowledge or summaries were omitted or shortened.',
       metadata: {
-        droppedKnowledgeIds: input.tokenTrimming.droppedKnowledgeIds,
-        droppedSummaryIds: input.tokenTrimming.droppedSummaryIds,
-        droppedPlaybookIds: input.tokenTrimming.droppedPlaybookIds,
-        droppedAssociatedKnowledgeIds: input.tokenTrimming.droppedAssociatedKnowledgeIds,
+        droppedTurnIds,
+        droppedKnowledgeIds,
+        droppedSummaryIds,
+        droppedPlaybookIds,
+        droppedAssociatedKnowledgeIds,
+        droppedWorkItemIds,
+        droppedStatementTurnIds,
       },
     });
   }
-  if (input.tokenTrimming.droppedInvariantIds.length > 0) {
+  const { droppedInvariantIds } = input.tokenTrimming;
+  if (droppedInvariantIds.length > 0) {
     const dropped = input.originalInvariants
-      .filter((invariant) => input.tokenTrimming.droppedInvariantIds.includes(invariant.id))
+      .filter((invariant) => droppedInvariantIds.includes(invariant.id))
       .map((invariant) => invariant.title);
     warnings.push({
       code: 'invariants_trimmed',
       severity: 'warning',
-      message: 'Some lower-priority invariants were omitted to fit the token budget. Ask for broader context if they matter.',
+      message:
+        'Some lower-priority invariants were omitted to fit the token budget. Ask for broader context if they matter.',
       metadata: {
-        droppedInvariantIds: input.tokenTrimming.droppedInvariantIds,
+        droppedInvariantIds,
         droppedInvariantTitles: dropped,
-        retainedInvariantIds: input.retainedInvariants.map((invariant) => invariant.id),
+        retainedInvariantIds: input.retainedInvariants.map(({ id }) => id),
       },
     });
   }
@@ -475,26 +313,21 @@ function deriveCurrentObjective(
   activeTurns: Turn[],
 ): string | null {
   if (workingMemory?.summary) {
-    return workingMemory.summary.split(/[.?!]/)[0]?.trim() || null;
+    return workingMemory.summary.split(/[.?!]/).find(hasWords)?.trim() ?? null;
   }
-  const latestUserTurn = [...activeTurns].reverse().find((turn) => turn.role === 'user');
+  const latestUserTurn = [...activeTurns]
+    .reverse()
+    .find((turn) => turn.role === 'user' && hasWords(turn.content));
   return latestUserTurn?.content ?? null;
 }
 
-function deriveActiveState(
-  workingMemory: WorkingMemory | null,
-  activeTurns: Turn[],
-): string[] {
-  const state = new Set<string>();
-  if (workingMemory) {
-    for (const entity of workingMemory.key_entities) state.add(`entity:${entity}`);
-    for (const tag of workingMemory.topic_tags) state.add(`topic:${tag}`);
-  }
-  for (const turn of activeTurns.slice(-3)) {
-    state.add(`${turn.role}:${turn.content}`);
-  }
-  return [...state];
-}
+const deriveActiveState = (memory: WorkingMemory | null, activeTurns: Turn[]): string[] => [
+  ...new Set([
+    ...(memory?.key_entities ?? []).map((entity) => `entity:${entity}`),
+    ...(memory?.topic_tags ?? []).map((tag) => `topic:${tag}`),
+    ...activeTurns.slice(-3).map(({ role, content }) => `${role}:${content}`),
+  ]),
+];
 
 function deriveUnresolvedWork(
   workingMemory: WorkingMemory | null,
@@ -502,49 +335,34 @@ function deriveUnresolvedWork(
   relevantKnowledge: KnowledgeMemory[],
   workItems: WorkItem[],
 ): string[] {
-  const unresolved = new Set<string>();
-  const unresolvedPattern = /\b(todo|next|follow up|need to|remaining|blocked|pending)\b/i;
-  for (const turn of activeTurns) {
-    if (unresolvedPattern.test(turn.content)) {
-      unresolved.add(turn.content);
-    }
-  }
-  if (workingMemory?.summary && unresolvedPattern.test(workingMemory.summary)) {
-    unresolved.add(workingMemory.summary);
-  }
-  for (const knowledge of relevantKnowledge) {
-    if (knowledge.fact_type === 'constraint' || knowledge.fact_type === 'decision') {
-      unresolved.add(knowledge.fact);
-    }
-  }
-  for (const item of workItems) {
-    if (item.kind === 'unresolved_work' || item.status === 'blocked') {
-      unresolved.add(item.title);
-    }
-  }
-  return [...unresolved];
+  const isOpen = (text: string): boolean =>
+    /\b(todo|next|follow up|need to|remaining|blocked|pending)\b/i.test(text);
+  const isRule = ({ fact_type }: KnowledgeMemory): boolean =>
+    fact_type === 'constraint' || fact_type === 'decision';
+  const isLeft = ({ kind, status }: WorkItem): boolean =>
+    kind === 'unresolved_work' || status === 'blocked';
+  return [
+    ...new Set([
+      ...activeTurns.map(({ content }) => content).filter(isOpen),
+      ...[workingMemory?.summary ?? ''].filter(isOpen),
+      ...relevantKnowledge.filter(isRule).map(({ fact }) => fact),
+      ...workItems.filter(isLeft).map(({ title }) => title),
+    ]),
+  ];
 }
 
-function compactSnippet(text: string, maxLength = 160): string {
+const SNIPPET_LENGTH = 160;
+
+function compactSnippet(text: string, maxLength = SNIPPET_LENGTH): string {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength - 3).trimEnd()}...`;
+  return `${cutText(normalized, 0, maxLength - 3).trimEnd()}...`;
 }
 
-function collectSignalSnippets(
-  values: string[],
-  pattern: RegExp,
-  limit = 4,
-): string[] {
-  const matches = new Set<string>();
-  for (const value of values) {
-    if (matches.size >= limit) break;
-    if (pattern.test(value)) {
-      matches.add(compactSnippet(value));
-    }
-  }
-  return [...matches];
-}
+const collectSignalSnippets = (values: string[], pattern: RegExp): string[] =>
+  [
+    ...new Set(values.filter((value) => pattern.test(value)).map((value) => compactSnippet(value))),
+  ].slice(0, 4);
 
 function deriveSessionState(
   workingMemory: WorkingMemory | null,
@@ -622,11 +440,13 @@ export function buildDerivedShortTermState(input: {
   relevantKnowledge?: KnowledgeMemory[];
   maxRecentSummaries?: number;
 }): DerivedShortTermState {
-  const workingMemory = [...input.workingMemoryCandidates]
-    .sort((a, b) => b.id - a.id)[0] ?? null;
-  const recentSummaries = input.workingMemoryCandidates
-    .filter((summary) => summary.id !== workingMemory?.id)
-    .slice(0, input.maxRecentSummaries ?? DEFAULT_CONTEXT_POLICY.maxRecentSummaries);
+  const [workingMemory = null, ...earlier] = [...input.workingMemoryCandidates].sort(
+    (a, b) => b.id - a.id,
+  );
+  const recentSummaries = earlier.slice(
+    0,
+    input.maxRecentSummaries ?? DEFAULT_CONTEXT_POLICY.maxRecentSummaries,
+  );
   const activeObjectives = input.contextWorkItems.filter((item) => item.kind === 'objective');
   const currentObjective = deriveCurrentObjective(workingMemory, input.activeTurns);
   return {
@@ -635,8 +455,6 @@ export function buildDerivedShortTermState(input: {
     activeObjectives,
     currentObjective,
     activeState: deriveActiveState(workingMemory, input.activeTurns),
-    // The session-state projection intentionally computes a fast-resume subset
-    // even when relevantKnowledge is omitted by projection refresh.
     unresolvedWork: deriveUnresolvedWork(
       workingMemory,
       input.activeTurns,
@@ -659,7 +477,7 @@ function isWorkItemActiveAt(item: WorkItem, asOf: number): boolean {
 }
 
 export async function getContextWorkItems(
-  adapter: AsyncStorageAdapter,
+  adapter: ContextStore,
   scope: MemoryScope,
   asOf?: number,
   level?: ScopeLevel,
@@ -688,283 +506,99 @@ export function resolveContextScopeLevel(
   return crossScopeLevel;
 }
 
-function computeContextTokenEstimate(
-  activeTurns: Turn[],
-  workingMemory: WorkingMemory | null,
-  relevantKnowledge: KnowledgeMemory[],
-  recentSummaries: WorkingMemory[],
-  tokenEstimator: TokenEstimator = estimateTokens,
-  playbooks: Playbook[] = [],
-  associatedKnowledge: KnowledgeMemory[] = [],
-): number {
-  const turnTokens = activeTurns.reduce((acc, turn) => acc + turn.token_estimate, 0);
-  const workingTokens = workingMemory
-    ? tokenEstimator(workingMemory.summary) +
-      workingMemory.key_entities.reduce((acc, entity) => acc + tokenEstimator(entity), 0) +
-      workingMemory.topic_tags.reduce((acc, tag) => acc + tokenEstimator(tag), 0)
-    : 0;
-  const knowledgeTokens = relevantKnowledge.reduce(
-    (acc, knowledge) => acc + tokenEstimator(knowledge.fact),
-    0,
-  );
-  const summaryTokens = recentSummaries.reduce(
-    (acc, summary) => acc + tokenEstimator(summary.summary),
-    0,
-  );
-  const playbookTokens = playbooks.reduce(
-    (acc, pb) => acc + tokenEstimator(pb.title) + tokenEstimator(pb.description) + tokenEstimator(pb.instructions),
-    0,
-  );
-  const associatedTokens = associatedKnowledge.reduce(
-    (acc, knowledge) => acc + tokenEstimator(knowledge.fact),
-    0,
-  );
-
-  return turnTokens + workingTokens + knowledgeTokens + summaryTokens + playbookTokens + associatedTokens;
-}
-
-function dropLowestPriorityTurn(activeTurns: Turn[]): Turn[] {
-  if (activeTurns.length === 0) return activeTurns;
-  const removal = [...activeTurns]
-    .sort((a, b) => a.priority - b.priority || a.created_at - b.created_at)[0];
-  return activeTurns.filter((turn) => turn.id !== removal.id);
-}
-
 function normalizeLexicalRanks(results: SearchResult<KnowledgeMemory>[]): Map<number, number> {
-  if (results.length === 0) return new Map();
-  const maxRank = Math.max(...results.map((result) => result.rank), 1);
-  return new Map(results.map((result) => [result.item.id, result.rank / maxRank]));
-}
-
-function normalizeSemanticRanks(
-  results: Array<{ knowledgeMemoryId: number; similarity: number }>,
-): Map<number, number> {
-  if (results.length === 0) return new Map();
-  const maxSimilarity = Math.max(...results.map((result) => result.similarity), 1);
-  return new Map(
-    results.map((result) => [result.knowledgeMemoryId, result.similarity / maxSimilarity]),
-  );
-}
-
-function buildCandidates(
-  items: KnowledgeMemory[],
-  lexicalRanks: Map<number, number>,
-  semanticRanks: Map<number, number>,
-  policy: Required<ContextPolicy>,
-  scope: MemoryScope,
-  relevanceTexts: string[],
-  preferLineageMemory: boolean,
-): CandidateKnowledge[] {
-  const now = Math.floor(Date.now() / 1000);
-  return items.map((item) => {
-    const lexicalScore = lexicalRanks.get(item.id) ?? 0;
-    const semanticScore = semanticRanks.get(item.id) ?? 0;
-    const recencyScore =
-      item.last_accessed_at > 0
-        ? 1 / (1 + Math.max(0, now - item.last_accessed_at) / 86400)
-        : 0;
-    const importanceScore = Math.min(1, item.access_count / 10);
-    const ranking = rankKnowledge({
-      knowledge: item,
-      lexicalScore,
-      semanticScore,
-      recencyScore,
-      importanceScore,
-      policy,
-      scope,
-      relevanceTexts,
-      preferLocalTrusted: true,
-      preferLineageMemory,
-    });
-    return {
-      item,
-      lexicalScore,
-      semanticScore,
-      recencyScore,
-      importanceScore,
-      trustScore: ranking.trustScore,
-      classImportanceScore: ranking.classImportanceScore,
-      baseScore: ranking.finalScore,
-    };
-  });
-}
-
-function selectKnowledge(
-  candidates: CandidateKnowledge[],
-  policy: Required<ContextPolicy>,
-  bucket: KnowledgeSelectionReason['bucket'],
-  limit = policy.maxKnowledgeItems,
-): {
-  relevantKnowledge: KnowledgeMemory[];
-  knowledgeSelectionReasons: KnowledgeSelectionReason[];
-} {
-  const remaining = [...candidates];
-  const selected: CandidateKnowledge[] = [];
-  const reasons: KnowledgeSelectionReason[] = [];
-  const perTypeCount = new Map<string, number>();
-
-  while (remaining.length > 0 && selected.length < limit) {
-    let bestIndex = -1;
-    let bestScore = Number.NEGATIVE_INFINITY;
-    let bestPenalty = 0;
-
-    for (let i = 0; i < remaining.length; i += 1) {
-      const candidate = remaining[i];
-      const currentTypeCount = perTypeCount.get(candidate.item.fact_type) ?? 0;
-      if (currentTypeCount >= policy.maxPerFactType) {
-        continue;
-      }
-
-      const sameTypePenalty = currentTypeCount * policy.diversityPenalty;
-      const sameSlotPenalty = selected.reduce((penalty, existing) => {
-        if (
-          existing.item.slot_key &&
-          candidate.item.slot_key &&
-          existing.item.slot_key === candidate.item.slot_key
-        ) {
-          return penalty + policy.diversityPenalty;
-        }
-        return penalty;
-      }, 0);
-      const diversityPenalty = sameTypePenalty + sameSlotPenalty;
-
-      const finalScore = candidate.baseScore - diversityPenalty;
-      if (finalScore > bestScore) {
-        bestScore = finalScore;
-        bestIndex = i;
-        bestPenalty = diversityPenalty;
-      }
-    }
-
-    if (bestIndex === -1) {
-      break;
-    }
-
-    const [winner] = remaining.splice(bestIndex, 1);
-    selected.push(winner);
-    perTypeCount.set(winner.item.fact_type, (perTypeCount.get(winner.item.fact_type) ?? 0) + 1);
-    reasons.push({
-      knowledgeMemoryId: winner.item.id,
-      bucket,
-      lexicalScore: winner.lexicalScore,
-      semanticScore: winner.semanticScore,
-      recencyScore: winner.recencyScore,
-      importanceScore: winner.importanceScore,
-      trustScore: winner.trustScore,
-      classImportanceScore: winner.classImportanceScore,
-      diversityPenalty: bestPenalty,
-      finalScore: bestScore,
-      explanation: `${bucket}:${winner.item.knowledge_state}:${winner.item.knowledge_class}`,
-    });
-  }
-
-  return {
-    relevantKnowledge: selected.map((entry) => entry.item),
-    knowledgeSelectionReasons: reasons,
-  };
+  const maxRank = Math.max(...results.map(({ rank }) => rank), 1);
+  return new Map(results.map(({ item, rank }) => [item.id, rank / maxRank]));
 }
 
 export async function buildMemoryContext(
-  adapter: AsyncStorageAdapter,
-  scope: MemoryScope,
+  adapter: ContextStore,
+  inputScope: MemoryScope,
   options?: ContextAssemblyOptions,
 ): Promise<MemoryContext> {
   const startedAt = Date.now();
-  const normalizedScope = normalizeScope(scope);
+  const scope = normalizeScope(inputScope);
   const policy = resolveContextPolicy(options);
   const tokenEstimator = options?.tokenEstimator ?? estimateTokens;
   const asOf = options?.asOf;
   const view = options?.view ?? options?.contract?.view;
-  const configuredScopeLevel = options?.crossScopeLevel ?? options?.contract?.crossScopeLevel;
-  const effectiveScopeLevel = resolveContextScopeLevel(configuredScopeLevel, view);
+  const configured = options?.crossScopeLevel ?? options?.contract?.crossScopeLevel;
+  const level = resolveContextScopeLevel(configured, view);
+  const isWide = level != null && level !== 'scope';
   const includeCoordinationState =
     options?.includeCoordinationState ?? options?.contract?.includeCoordinationState ?? false;
   const appliedContract = resolveAppliedContextContract(
     options,
     policy,
     view,
-    effectiveScopeLevel,
+    level,
     includeCoordinationState,
   );
   const invariants = sortContextInvariants(normalizeContextInvariants(options?.invariants));
-  const originalInvariants = [...invariants];
 
-  let activeTurns = await adapter.getActiveTurns(normalizedScope, options?.sessionId);
-  if (asOf != null) {
-    activeTurns = activeTurns.filter((turn) => turn.created_at <= asOf);
-  }
+  const wasThere = (item: { created_at: number }): boolean =>
+    asOf == null || item.created_at <= asOf;
+  let activeTurns = await adapter.getActiveTurns(scope, options?.sessionId);
+  if (asOf != null) activeTurns = activeTurns.filter(wasThere);
+  const foundItems = await getContextWorkItems(adapter, scope, asOf, level);
   const contextWorkItems = view
-    ? resolveVisibleWorkItems(
-        await getContextWorkItems(adapter, normalizedScope, asOf, effectiveScopeLevel),
-        normalizedScope,
-        view,
-      )
-    : await getContextWorkItems(adapter, normalizedScope, asOf, effectiveScopeLevel);
+    ? visibleOnly(foundItems, scope, view)
+    : foundItems;
   const workingMemoryCandidates = await adapter.getActiveWorkingMemory(
-    normalizedScope,
+    scope,
     options?.sessionId,
   );
-  const allWorkingMemory = workingMemoryCandidates.filter((item) => asOf == null || item.created_at <= asOf);
-  const initialShortTermState = buildDerivedShortTermState({
+  const allWorkingMemory = workingMemoryCandidates.filter(wasThere);
+  const initial = buildDerivedShortTermState({
     activeTurns,
     workingMemoryCandidates: allWorkingMemory,
     contextWorkItems,
     maxRecentSummaries: policy.maxRecentSummaries,
   });
-  const {
-    activeObjectives,
-    currentObjective,
-    recentSummaries,
-    workingMemory,
-  } = initialShortTermState;
+  const { activeObjectives, workingMemory } = initial;
+  /** A long text is cut where it is only quoted, or it would fill the budget section by section. */
+  const longest = Math.max(SNIPPET_LENGTH, Math.floor(policy.tokenBudget / 3));
+  const cut = new Set<string>();
+  const quote = (text: string): string => {
+    if (text.length <= longest) return text;
+    cut.add(text);
+    return compactSnippet(text, longest);
+  };
+  const currentObjective =
+    initial.currentObjective && quote(initial.currentObjective);
 
-  const activeKnowledge = effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-    ? await adapter.getActiveKnowledgeCrossScope(normalizedScope, effectiveScopeLevel)
-    : await adapter.getActiveKnowledgeMemory(normalizedScope);
-  const temporalKnowledge = view
-    ? resolveVisibleKnowledge(
-        activeKnowledge.filter((item) => asOf == null || item.created_at <= asOf),
-        normalizedScope,
-        view,
-      )
-    : activeKnowledge.filter((item) => asOf == null || item.created_at <= asOf);
-  const lexicalRanks = options?.relevanceQuery
-    ? normalizeLexicalRanks(
-        effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-          ? await adapter.searchKnowledgeCrossScope(
-              normalizedScope,
-              effectiveScopeLevel,
-              options.relevanceQuery,
-              {
-                limit: policy.maxKnowledgeItems * 2,
-                activeOnly: true,
-              },
-            )
-          : await adapter.searchKnowledge(normalizedScope, options.relevanceQuery, {
-              limit: policy.maxKnowledgeItems * 2,
-              activeOnly: true,
-            }),
-      )
-    : new Map<number, number>();
-  let semanticRanks = new Map<number, number>();
-  if (options?.embeddingAdapter && options.queryVector) {
+  const searchLimit = limitFor(policy.maxKnowledgeItems * 2);
+  const query = options?.relevanceQuery;
+  const reach = level ?? 'scope';
+  const searchFacts = (wanted: SearchOptions): Promise<SearchResult<KnowledgeMemory>[]> =>
+    reach === 'scope'
+      ? adapter.searchKnowledge(scope, query!, wanted)
+      : adapter.searchKnowledgeCrossScope(scope, reach, query!, wanted);
+  const hits =
+    query && searchLimit > 0
+      ? await searchShown(searchFacts, { limit: searchLimit, activeOnly: true })
+      : [];
+  const lexicalRanks = normalizeLexicalRanks(hits);
+  const toldOf = (kind: Ref['kind']): number[] =>
+    (options?.told ?? []).flatMap((ref) => (ref.kind === kind ? ref.id : []));
+  for (const id of toldOf('fact')) lexicalRanks.set(id, 1);
+  let semanticRanks = new Map<number, number>(options?.similar);
+  if (options?.embeddingAdapter && options.queryVector && searchLimit > 0) {
     try {
-      const semanticResults = effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? await options.embeddingAdapter.findSimilarCrossScope(
-            normalizedScope,
-            effectiveScopeLevel,
-            options.queryVector,
-            {
-              limit: policy.maxKnowledgeItems * 2,
-              minSimilarity: policy.semanticMinSimilarity,
-              filter: options.embeddingFilter,
-            },
+      const wanted = {
+        limit: searchLimit,
+        minSimilarity: policy.semanticMinSimilarity,
+        filter: options.embeddingFilter,
+      };
+      const { embeddingAdapter, queryVector } = options;
+      const semanticResults = isWide
+        ? await embeddingAdapter.findSimilarCrossScope(
+            scope,
+            level,
+            queryVector,
+            wanted,
           )
-        : await options.embeddingAdapter.findSimilar(normalizedScope, options.queryVector, {
-            limit: policy.maxKnowledgeItems * 2,
-            minSimilarity: policy.semanticMinSimilarity,
-            filter: options.embeddingFilter,
-          });
+        : await embeddingAdapter.findSimilar(scope, queryVector, wanted);
       semanticRanks = normalizeSemanticRanks(semanticResults);
     } catch (error) {
       options.logger?.warn?.('memory.context.semantic_search_failed', {
@@ -973,191 +607,226 @@ export async function buildMemoryContext(
     }
   }
 
-  const scopedKnowledge =
-    view && view !== 'local_only'
-      ? temporalKnowledge
-      : effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-      ? temporalKnowledge.filter(
-          (item) =>
-            item.scope_id === normalizedScope.scope_id ||
-            (normalizedScope.collaboration_id.length > 0 &&
-              item.collaboration_id === normalizedScope.collaboration_id) ||
-              getLineageScore(normalizedScope.scope_id, item.scope_id) >= policy.minimumLineageScore,
-        )
-      : temporalKnowledge;
-  const filteredKnowledge = filterKnowledgeByContextRequirements(scopedKnowledge, {
+  const requirements = {
     knowledgeClasses: options?.knowledgeClasses ?? options?.contract?.knowledgeClasses,
     minimumTrustScore: options?.minimumTrustScore ?? options?.contract?.minimumTrustScore,
-  });
-  const relevanceTexts = [
-    options?.relevanceQuery ?? '',
-    workingMemory?.summary ?? '',
-    ...activeObjectives.map((item) => item.title),
-  ].filter((value) => value.trim().length > 0);
-  const candidates = buildCandidates(
-    filteredKnowledge,
-    lexicalRanks,
-    semanticRanks,
-    policy,
-    normalizedScope,
-    relevanceTexts,
-    effectiveScopeLevel != null && effectiveScopeLevel !== 'scope',
+  };
+  const admits: RankQuestion['admits'] = (fact) =>
+    (!view || isShown(fact, scope, view)) &&
+    (!isWide ||
+      (view && view !== 'local_only') ||
+      isNearby(fact, scope, policy.minimumLineageScore)) &&
+    meetsRequirements(fact, requirements);
+  const mayRecall = (fact: KnowledgeMemory) => admits(fact) && wasThere(fact);
+  const readFacts = factReader(adapter, scope, reach);
+  const selection = await readFacts(() =>
+    selectKnowledge({
+      scope,
+      policy,
+      relevant: relevantWords([
+        query ?? '',
+        workingMemory?.summary ?? '',
+        ...activeObjectives.map((item) => item.title),
+      ]),
+      lexicalRanks,
+      semanticRanks,
+      now: options?.now ?? asOf ?? Math.floor(Date.now() / 1000),
+      isWide,
+      admits,
+      asOf,
+      readsAll: options?.listAllExcluded,
+    }),
   );
-  const trustedCoreClasses = new Set(['identity', 'constraint', 'preference']);
-  const trustedCoreSelection = selectKnowledge(
-    candidates.filter(
-      (candidate) =>
-        candidate.item.knowledge_state === 'trusted' &&
-        trustedCoreClasses.has(candidate.item.knowledge_class),
-    ),
-    policy,
-    'trusted_core',
-    Math.min(policy.trustedCoreLimit, Math.max(3, Math.floor(policy.maxKnowledgeItems / 2))),
-  );
-  let trustedCoreMemory = trustedCoreSelection.relevantKnowledge;
-  const trustedCoreIds = new Set(trustedCoreMemory.map((item) => item.id));
-  const taskRelevantSelection = selectKnowledge(
-    candidates.filter(
-      (candidate) =>
-        candidate.item.knowledge_state === 'trusted' && !trustedCoreIds.has(candidate.item.id),
-    ),
-    policy,
-    'task_relevant',
-    Math.min(policy.taskRelevantLimit, Math.max(0, policy.maxKnowledgeItems - trustedCoreMemory.length)),
-  );
-  let taskRelevantKnowledge = taskRelevantSelection.relevantKnowledge;
-  const provisionalSelection = selectKnowledge(
-    candidates.filter((candidate) => candidate.item.knowledge_state === 'provisional'),
-    policy,
-    'provisional',
-    4,
-  );
-  const provisionalKnowledge = provisionalSelection.relevantKnowledge;
-  const disputedSelection = selectKnowledge(
-    candidates.filter((candidate) => candidate.item.knowledge_state === 'disputed'),
-    policy,
-    'disputed',
-    4,
-  );
-  const disputedKnowledge = disputedSelection.relevantKnowledge;
+  const trustedCoreMemory = selection.trustedCore.facts;
+  const taskRelevantKnowledge = selection.taskRelevant.facts;
+  const provisionalKnowledge = selection.provisional.facts;
+  const disputedKnowledge = selection.disputed.facts;
   let relevantKnowledge = [...trustedCoreMemory, ...taskRelevantKnowledge];
-  let knowledgeSelectionReasons = [
-    ...trustedCoreSelection.knowledgeSelectionReasons,
-    ...taskRelevantSelection.knowledgeSelectionReasons,
-    ...provisionalSelection.knowledgeSelectionReasons,
-    ...disputedSelection.knowledgeSelectionReasons,
+  const reasons = [
+    ...selection.trustedCore.reasons,
+    ...selection.taskRelevant.reasons,
+    ...selection.provisional.reasons,
+    ...selection.disputed.reasons,
   ];
-  const initiallySelectedIds = new Set(relevantKnowledge.map((item) => item.id));
-  const excludedKnowledge: ExcludedKnowledgeReason[] = candidates
-    .filter((candidate) => !initiallySelectedIds.has(candidate.item.id))
-    .map((candidate) => ({
-      knowledgeMemoryId: candidate.item.id,
+  const selectedIds = new Set(relevantKnowledge.map(({ id }) => id));
+  const notSelected = selection.considered.filter((item) => !selectedIds.has(item.id));
+  const excludedKnowledge: ExcludedKnowledgeReason[] = notSelected
+    .slice(0, options?.listAllExcluded ? undefined : MOST_EXCLUDED)
+    .map((item) => ({
+      knowledgeMemoryId: item.id,
       reason: 'not_selected',
-      detail: `excluded:${candidate.item.knowledge_state}:${candidate.item.knowledge_class}`,
+      detail: `excluded:${item.knowledge_state}:${item.knowledge_class}`,
     }));
 
-  const scopedKnowledgeById = new Map(filteredKnowledge.map((item) => [item.id, item]));
-  let relevantPlaybooks: Playbook[] = options?.relevanceQuery
-    ? (
-        effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-          ? await adapter.searchPlaybooksCrossScope(
-              normalizedScope,
-              effectiveScopeLevel,
-              options.relevanceQuery,
-              { limit: 3, activeOnly: true },
-            )
-          : await adapter.searchPlaybooks(normalizedScope, options.relevanceQuery, {
-              limit: 3,
-              activeOnly: true,
-            })
-      ).map((hit) => hit.item)
+  const playbookOptions = { limit: 3, activeOnly: true };
+  const playbookHits = query
+    ? isWide
+      ? await adapter.searchPlaybooksCrossScope(scope, level, query, playbookOptions)
+      : await adapter.searchPlaybooks(scope, query, playbookOptions)
     : [];
-  relevantPlaybooks = view
-    ? resolveVisiblePlaybooks(relevantPlaybooks, normalizedScope, view)
-    : relevantPlaybooks;
+  options?.onSearched?.({
+    facts: [...lexicalRanks],
+    similar: [...semanticRanks],
+    playbooks: playbookHits.map(({ item, rank }) => [item.id, rank]),
+  });
+  let relevantPlaybooks: Playbook[] = await toFollow(
+    adapter,
+    playbookHits.map((hit) => hit.item),
+  );
+  if (view) relevantPlaybooks = visibleOnly(relevantPlaybooks, scope, view);
 
   // Single-hop association expansion via supports + related_to edges
-  const maxAssociationSeedItems = options?.maxAssociationSeedItems ?? DEFAULT_MAX_ASSOCIATION_SEED_ITEMS;
-  const maxAssociatedKnowledgeItems =
+  const seedLimit = options?.maxAssociationSeedItems ?? DEFAULT_MAX_ASSOCIATION_SEED_ITEMS;
+  const neighbourLimit =
     options?.maxAssociatedKnowledgeItems ?? DEFAULT_MAX_ASSOCIATED_KNOWLEDGE_ITEMS;
-  const selectedIds = new Set(relevantKnowledge.map((k) => k.id));
   const associatedKnowledge: KnowledgeMemory[] = [];
-  const associationTrace: AssociationExpansionTrace = {
-    seedKnowledgeIds: relevantKnowledge.slice(0, maxAssociationSeedItems).map((knowledge) => knowledge.id),
+  const seeds = relevantKnowledge.slice(0, seedLimit);
+  const expansion: AssociationExpansionTrace = {
+    seedKnowledgeIds: seeds.map(({ id }) => id),
     candidateKnowledgeIds: [],
     includedKnowledgeIds: [],
     truncatedKnowledgeIds: [],
-    maxSeedKnowledgeItems: maxAssociationSeedItems,
-    maxAssociatedKnowledgeItems,
+    maxSeedKnowledgeItems: seedLimit,
+    maxAssociatedKnowledgeItems: neighbourLimit,
   };
   if (relevantKnowledge.length > 0) {
-    const associationSeeds = relevantKnowledge.slice(0, maxAssociationSeedItems);
-    const associationResults = await Promise.all(
-      associationSeeds.map(async (knowledge) => {
-        const associationScope = normalizeScope(knowledge);
+    const edges = await Promise.all(
+      seeds.map(async (knowledge) => {
+        const seedScope = normalizeScope(knowledge);
         const [from, to] = await Promise.all([
-          adapter.getAssociationsFrom('knowledge', knowledge.id, associationScope),
-          adapter.getAssociationsTo('knowledge', knowledge.id, associationScope),
+          adapter.getAssociationsFrom('knowledge', knowledge.id, seedScope),
+          adapter.getAssociationsTo('knowledge', knowledge.id, seedScope),
         ]);
-        return { from, to };
+        return [
+          ...from.map((edge) => ({ edge, kind: edge.target_kind, id: edge.target_id })),
+          ...to.map((edge) => ({ edge, kind: edge.source_kind, id: edge.source_id })),
+        ];
       }),
     );
-    const expandScores = new Map<number, number>();
-    // Provenance weight: extracted edges rank highest, inferred next, ambiguous lowest.
-    // All edges are included — provenance influences ranking, not inclusion.
+    const scores = new Map<number, number>();
+    // Provenance influences ranking, not inclusion.
     const provenanceWeight = (provenance: string): number => {
       if (provenance === 'extracted') return 1.0;
       if (provenance === 'inferred') return 0.7;
       return 0.5; // ambiguous or unknown
     };
-    // Outbound: current node is source, neighbor is target
-    for (const { from: assocs } of associationResults) {
-      for (const a of assocs) {
-        if (
-          (a.association_type === 'supports' || a.association_type === 'related_to') &&
-          a.target_kind === 'knowledge' &&
-          !selectedIds.has(a.target_id)
-        ) {
-          const weighted = a.confidence * provenanceWeight(a.provenance);
-          expandScores.set(a.target_id, Math.max(expandScores.get(a.target_id) ?? 0, weighted));
-        }
-      }
+    for (const { edge, kind, id } of edges.flat()) {
+      const leadsOn =
+        edge.association_type === 'supports' || edge.association_type === 'related_to';
+      if (!leadsOn || kind !== 'knowledge' || selectedIds.has(id)) continue;
+      const weighted = edge.confidence * provenanceWeight(edge.provenance);
+      scores.set(id, Math.max(scores.get(id) ?? 0, weighted));
     }
-    // Inbound: current node is target, neighbor is source
-    for (const { to: assocs } of associationResults) {
-      for (const a of assocs) {
-        if (
-          (a.association_type === 'supports' || a.association_type === 'related_to') &&
-          a.source_kind === 'knowledge' &&
-          !selectedIds.has(a.source_id)
-        ) {
-          const weighted = a.confidence * provenanceWeight(a.provenance);
-          expandScores.set(a.source_id, Math.max(expandScores.get(a.source_id) ?? 0, weighted));
-        }
-      }
-    }
-    const candidateAssociationIds = [...expandScores.entries()]
+    const neighbours = await readFacts(function* () {
+      return (yield { op: 'facts', ids: [...scores.keys()] }) as KnowledgeMemory[];
+    });
+    const neighbourById = new Map(
+      neighbours.filter(mayRecall).map((fact) => [fact.id, fact]),
+    );
+    const candidates = [...scores.entries()]
+      .filter(([id]) => neighbourById.has(id))
       .sort((a, b) => b[1] - a[1] || a[0] - b[0])
       .map(([id]) => id);
-    associationTrace.candidateKnowledgeIds = candidateAssociationIds;
-    if (candidateAssociationIds.length > maxAssociatedKnowledgeItems) {
-      associationTrace.truncatedKnowledgeIds = candidateAssociationIds.slice(
-        maxAssociatedKnowledgeItems,
-      );
+    expansion.candidateKnowledgeIds = candidates;
+    if (candidates.length > neighbourLimit) {
+      expansion.truncatedKnowledgeIds = candidates.slice(neighbourLimit);
     }
-    for (const targetId of candidateAssociationIds.slice(0, maxAssociatedKnowledgeItems)) {
-      const knowledge = scopedKnowledgeById.get(targetId);
-      if (knowledge && knowledge.knowledge_state !== 'retired' && knowledge.knowledge_state !== 'superseded') {
-        associatedKnowledge.push(knowledge);
-      }
-    }
-    associationTrace.includedKnowledgeIds = associatedKnowledge.map((knowledge) => knowledge.id);
+    associatedKnowledge.push(
+      ...candidates
+        .slice(0, neighbourLimit)
+        .map((id) => neighbourById.get(id)!)
+        .filter((fact) => !/^(?:disputed|retired|superseded)$/.test(fact.knowledge_state)),
+    );
+    expansion.includedKnowledgeIds = associatedKnowledge.map(({ id }) => id);
   }
 
-  let trimmedSummaries = [...recentSummaries];
-  let trimmedAssociated = [...associatedKnowledge];
-  let trimmedInvariants = [...invariants];
-  const tokenTrimTrace: TokenTrimTrace = {
+  const recallTokens = Math.min(policy.recallTokenBudget, Math.floor(policy.tokenBudget / 4));
+  const isGated =
+    (appliedContract?.knowledgeClasses?.length ?? 0) > 0 ||
+    appliedContract?.minimumTrustScore != null;
+  const admittedFacts = async (): Promise<KnowledgeMemory[]> => {
+    const facts = isWide
+      ? await adapter.getActiveKnowledgeCrossScope(scope, level)
+      : await adapter.getActiveKnowledgeMemory(scope);
+    return facts.filter(mayRecall);
+  };
+  const printable = [
+    ...relevantKnowledge,
+    ...associatedKnowledge,
+    ...provisionalKnowledge,
+    ...disputedKnowledge,
+  ];
+  // A neighbour of a selected fact is no rule that was selected itself.
+  const pinned = [
+    ...relevantKnowledge.filter(isCore),
+    ...printable.filter(({ id }) => (semanticRanks.get(id) ?? 0) >= SIMILAR),
+  ];
+  const isCoordinated = includeCoordinationState || Boolean(view);
+  const viewer = options?.viewer;
+  const ofViewer = {
+    actor: viewer && { actor_kind: viewer.actor_kind, actor_id: viewer.actor_id },
+  };
+  const isViewer = ({ actor_kind, actor_id }: ActorRef): boolean =>
+    actor_kind === viewer?.actor_kind && actor_id === viewer.actor_id;
+  let workClaims: WorkClaim[] = [];
+  let handoffs: HandoffRecord[] = [];
+  if (isCoordinated) {
+    workClaims = isWide
+      ? await adapter.listWorkClaimsCrossScope(scope, level, ofViewer)
+      : await adapter.listWorkClaims(scope, ofViewer);
+    handoffs = isWide
+      ? await adapter.listHandoffsCrossScope(scope, level, ofViewer)
+      : await adapter.listHandoffs(scope, ofViewer);
+  }
+  if (view) {
+    workClaims = visibleOnly(workClaims, scope, view);
+    handoffs = visibleOnly(handoffs, scope, view);
+  }
+  const pending = handoffs.filter(({ status }) => status === 'pending');
+  const coordinationState: CoordinationState | null = isCoordinated
+    ? {
+        ownedClaims: workClaims.filter(
+          ({ actor, status }) => status === 'active' && isViewer(actor),
+        ),
+        pendingInboundHandoffs: pending.filter(({ to_actor }) => isViewer(to_actor)),
+        pendingOutboundHandoffs: pending.filter(({ from_actor }) => isViewer(from_actor)),
+        sharedWorkItems: contextWorkItems.filter((item) => item.visibility_class !== 'private'),
+      }
+    : null;
+
+  let recall =
+    query?.trim() && recallTokens > 0
+      ? await recallStatements(adapter, scope, {
+          query,
+          knowledge: printable,
+          pinnedIds: new Set(pinned.map(({ id }) => id)),
+          beside: [
+            ...hits.filter(({ item }) => mayRecall(item)).map(({ item }) => item.fact),
+            ...activeTurns.map(({ content }) => content),
+            ...allWorkingMemory.map(({ summary }) => summary),
+            ...contextWorkItems.map(({ title }) => title),
+            ...invariants.map(({ title, instruction }) => `${title}\n${instruction}`),
+            ...relevantPlaybooks.map(textOf),
+            ...handoffs.map(({ summary }) => summary),
+          ],
+          onlyTurnIds: isGated
+            ? new Set((await admittedFacts()).flatMap(turnsBehind))
+            : undefined,
+          maxTokens: recallTokens,
+          tokenEstimator,
+          asOf,
+          voiceOf: options?.voiceOf,
+          toldTurnIds: toldOf('turn'),
+        })
+      : undefined;
+
+  let { recentSummaries } = initial;
+  let workItems = contextWorkItems;
+  let keptAssociated = associatedKnowledge;
+  let keptInvariants = invariants;
+  const droppedWorkItemIds: number[] = [];
+  const droppedStatementTurnIds: number[] = [];
+  const trim: TokenTrimTrace = {
     initialTokenEstimate: 0,
     finalTokenEstimate: 0,
     droppedInvariantIds: [],
@@ -1166,291 +835,268 @@ export async function buildMemoryContext(
     droppedPlaybookIds: [],
     droppedAssociatedKnowledgeIds: [],
     droppedKnowledgeIds: [],
+    droppedWorkItemIds,
+    droppedStatementTurnIds,
   };
 
-  function recomputeTokens() {
-    return computeContextTokenEstimate(
-      activeTurns, workingMemory, relevantKnowledge, trimmedSummaries,
-      tokenEstimator, relevantPlaybooks, trimmedAssociated,
-    ) + trimmedInvariants.reduce(
-      (acc, invariant) => acc + tokenEstimator(invariant.title) + tokenEstimator(invariant.instruction),
-      0,
+  // Of the whole session: what is blocked is no less so because its turn found no room.
+  const { sessionState: state } = initial;
+  /** The context as it stands, trimmed or not. */
+  const assemble = (): MemoryContext => {
+    const derived = buildDerivedShortTermState({
+      activeTurns,
+      workingMemoryCandidates: allWorkingMemory,
+      contextWorkItems: workItems,
+      relevantKnowledge,
+      maxRecentSummaries: policy.maxRecentSummaries,
+    });
+    const isKept = ({ id }: KnowledgeMemory): boolean =>
+      !trim.droppedKnowledgeIds.includes(id);
+    const trustedCore = trustedCoreMemory.filter(isKept);
+    const {
+      droppedInvariantIds,
+      droppedKnowledgeIds,
+      droppedSummaryIds,
+      droppedPlaybookIds,
+      droppedAssociatedKnowledgeIds,
+    } = trim;
+    const selectedReasons = reasons.filter(
+      ({ knowledgeMemoryId }) => !droppedKnowledgeIds.includes(knowledgeMemoryId),
     );
-  }
+    const sessionState: SessionState = {
+      currentObjective: state.currentObjective && quote(state.currentObjective),
+      blockers: state.blockers.map(quote),
+      assumptions: state.assumptions.map(quote),
+      pendingDecisions: state.pendingDecisions.map(quote),
+      activeTools: state.activeTools.map(quote),
+      recentOutputs: state.recentOutputs.map(quote),
+      updatedAt: state.updatedAt,
+    };
+    const objectives = derived.activeObjectives.map((item) => ({
+      ...item,
+      title: quote(item.title),
+    }));
+    const activeState = derived.activeState.map(quote);
+    const unresolvedWork = derived.unresolvedWork.map(quote);
+    // What is cut here and still stands whole among the turns is not lost.
+    const isTrimmed =
+      trim.initialTokenEstimate > policy.tokenBudget ||
+      [...cut].some((text) => !activeTurns.some(({ content }) => text.endsWith(content)));
+    return {
+      mode: policy.mode,
+      activeTurns,
+      workingMemory,
+      trustedCoreMemory: trustedCore,
+      taskRelevantKnowledge: taskRelevantKnowledge.filter(isKept),
+      provisionalKnowledge,
+      disputedKnowledge,
+      relevantKnowledge,
+      durableKnowledge: trustedCore,
+      recentSummaries,
+      currentObjective,
+      sessionState,
+      activeObjectives: objectives,
+      activeState,
+      coordinationState,
+      relevantPlaybooks,
+      associatedKnowledge: keptAssociated,
+      ...(Object.keys(selection.copies).length > 0 && { copies: selection.copies }),
+      ...(recall ? { recall } : {}),
+      invariants: keptInvariants,
+      appliedContract,
+      warnings: buildContextWarnings({
+        appliedContract,
+        tokenBudget: policy.tokenBudget,
+        isTrimmed,
+        tokenTrimming: trim,
+        originalInvariants: invariants,
+        retainedInvariants: keptInvariants,
+      }),
+      degradedContext: {
+        isDegraded: isTrimmed,
+        droppedInvariantIds,
+        droppedKnowledgeIds,
+        droppedSummaryIds,
+        droppedPlaybookIds,
+        droppedAssociatedKnowledgeIds,
+      },
+      unresolvedWork,
+      knowledgeSelectionReasons: selectedReasons,
+      debugTrace: {
+        scope: {
+          normalizedScope: scope,
+          scopeSource: isWide ? 'cross_scope' : 'local',
+          scopeLevel: reach,
+          asOf: asOf ?? null,
+        },
+        selectedKnowledge: [...selectedReasons],
+        excludedKnowledge: [
+          ...excludedKnowledge,
+          ...droppedKnowledgeIds.map((knowledgeMemoryId) => ({
+            knowledgeMemoryId,
+            reason: 'token_budget' as const,
+            detail: 'trimmed:token_budget',
+          })),
+          ...(recall?.leftOutKnowledgeIds ?? []).map((knowledgeMemoryId) => ({
+            knowledgeMemoryId,
+            reason: 'off_question' as const,
+            detail: 'left_out:shares_no_word_with_question',
+          })),
+        ],
+        excludedTotal: notSelected.length,
+        associationExpansion: expansion,
+        tokenTrimming: trim,
+      },
+      tokenEstimate: trim.finalTokenEstimate,
+    };
+  };
 
-  let tokenEstimate = recomputeTokens();
-  tokenTrimTrace.initialTokenEstimate = tokenEstimate;
+  /** Everything a host sends: the turns, and the prompt with all its sections. */
+  const measure = (): number =>
+    activeTurns.reduce((sum, turn) => sum + turn.token_estimate, 0) +
+    tokenEstimator(formatContextForPrompt(assemble()));
+  let tokenEstimate = measure();
+  trim.initialTokenEstimate = tokenEstimate;
+  const isTooLong = (): boolean => tokenEstimate > policy.tokenBudget;
 
-  while (tokenEstimate > policy.tokenBudget && activeTurns.length > 0) {
-    const beforeIds = new Set(activeTurns.map((turn) => turn.id));
-    activeTurns = dropLowestPriorityTurn(activeTurns);
-    const afterIds = new Set(activeTurns.map((turn) => turn.id));
-    for (const id of beforeIds) {
-      if (!afterIds.has(id)) {
-        tokenTrimTrace.droppedTurnIds.push(id);
+  /** Leaves out as many items at a time as their sizes say, for there may be thousands. */
+  function shedBySize<T extends { id: number }>(
+    leastFirst: T[],
+    sizeOf: (item: T) => number,
+    droppedIds: number[],
+    keep: (isKept: (item: T) => boolean) => void,
+  ): void {
+    for (let next = 0; isTooLong() && next < leastFirst.length; ) {
+      for (let excess = tokenEstimate - policy.tokenBudget; excess > 0; next += 1) {
+        if (next === leastFirst.length) break;
+        droppedIds.push(leastFirst[next].id);
+        excess -= sizeOf(leastFirst[next]);
       }
+      const dropped = new Set(droppedIds);
+      keep(({ id }) => !dropped.has(id));
+      tokenEstimate = measure();
     }
-    tokenEstimate = recomputeTokens();
   }
-
-  while (tokenEstimate > policy.tokenBudget && trimmedSummaries.length > 0) {
-    const removed = trimmedSummaries[trimmedSummaries.length - 1];
-    if (removed) tokenTrimTrace.droppedSummaryIds.push(removed.id);
-    trimmedSummaries = trimmedSummaries.slice(0, -1);
-    tokenEstimate = recomputeTokens();
-  }
-
-  while (
-    tokenEstimate > policy.tokenBudget &&
-    trimmedInvariants.some((invariant) => invariant.severity !== 'critical')
-  ) {
-    const removableIndex = [...trimmedInvariants]
-      .map((invariant, index) => ({ invariant, index }))
-      .reverse()
-      .find(({ invariant }) => invariant.severity !== 'critical')?.index;
-    if (removableIndex == null) break;
-    const [removed] = trimmedInvariants.splice(removableIndex, 1);
-    if (removed) tokenTrimTrace.droppedInvariantIds.push(removed.id);
-    tokenEstimate = recomputeTokens();
-  }
-
-  // Trim playbooks (procedural guidance) before associated knowledge or core
-  // relevant knowledge. A few large playbooks can otherwise push the context
-  // over budget after every other lower-priority category has been trimmed.
-  // Drop the largest playbook first so we shed bytes aggressively rather
-  // than dropping smaller playbooks that may still be useful alongside a
-  // single outsized offender.
-  while (tokenEstimate > policy.tokenBudget && relevantPlaybooks.length > 0) {
-    const sizes = relevantPlaybooks.map((pb) => tokenEstimator(
-      `${pb.title}\n${pb.description}\n${pb.instructions}`,
-    ));
-    let worstIdx = 0;
-    for (let i = 1; i < sizes.length; i++) {
-      if (sizes[i] > sizes[worstIdx]) worstIdx = i;
-    }
-    const removed = relevantPlaybooks[worstIdx];
-    if (removed) tokenTrimTrace.droppedPlaybookIds.push(removed.id);
-    relevantPlaybooks = relevantPlaybooks.filter((_, i) => i !== worstIdx);
-    tokenEstimate = recomputeTokens();
-  }
-
-  // Trim associated knowledge before core relevant knowledge
-  while (tokenEstimate > policy.tokenBudget && trimmedAssociated.length > 0) {
-    const removed = trimmedAssociated[trimmedAssociated.length - 1];
-    if (removed) tokenTrimTrace.droppedAssociatedKnowledgeIds.push(removed.id);
-    trimmedAssociated = trimmedAssociated.slice(0, -1);
-    tokenEstimate = recomputeTokens();
-  }
-
-  while (tokenEstimate > policy.tokenBudget && relevantKnowledge.length > 0) {
-    const removed = relevantKnowledge[relevantKnowledge.length - 1];
-    if (removed) {
-      tokenTrimTrace.droppedKnowledgeIds.push(removed.id);
-      excludedKnowledge.push({
-        knowledgeMemoryId: removed.id,
-        reason: 'token_budget',
-        detail: 'trimmed:token_budget',
-      });
-    }
-    relevantKnowledge = relevantKnowledge.slice(0, -1);
-    trustedCoreMemory = trustedCoreMemory.filter((item) => relevantKnowledge.some((entry) => entry.id === item.id));
-    taskRelevantKnowledge = taskRelevantKnowledge.filter((item) =>
-      relevantKnowledge.some((entry) => entry.id === item.id),
-    );
-    const retainedIds = new Set(relevantKnowledge.map((item) => item.id));
-    knowledgeSelectionReasons = knowledgeSelectionReasons.filter((entry) =>
-      retainedIds.has(entry.knowledgeMemoryId),
-    );
-    tokenEstimate = recomputeTokens();
-  }
-  tokenTrimTrace.finalTokenEstimate = tokenEstimate;
-
-  if (policy.touchSelectedKnowledge) {
-    await adapter.touchKnowledgeMemories(relevantKnowledge.map((knowledge) => knowledge.id));
-  }
-
-  const rawWorkClaims = includeCoordinationState || view
-    ? await (
-      effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? adapter.listWorkClaimsCrossScope(normalizedScope, effectiveScopeLevel, {
-            actor: options?.viewer
-              ? {
-                  actor_kind: options.viewer.actor_kind,
-                  actor_id: options.viewer.actor_id,
-                }
-              : undefined,
-          })
-        : adapter.listWorkClaims(normalizedScope, {
-            actor: options?.viewer
-              ? {
-                  actor_kind: options.viewer.actor_kind,
-                  actor_id: options.viewer.actor_id,
-                }
-              : undefined,
-          })
-    )
-    : [];
-  const workClaims = view
-    ? resolveVisibleWorkClaims(rawWorkClaims, normalizedScope, view)
-    : rawWorkClaims;
-  const rawHandoffs = includeCoordinationState || view
-    ? await (
-      effectiveScopeLevel && effectiveScopeLevel !== 'scope'
-        ? adapter.listHandoffsCrossScope(normalizedScope, effectiveScopeLevel, {
-            actor: options?.viewer
-              ? {
-                  actor_kind: options.viewer.actor_kind,
-                  actor_id: options.viewer.actor_id,
-                }
-              : undefined,
-          })
-        : adapter.listHandoffs(normalizedScope, {
-            actor: options?.viewer
-              ? {
-                  actor_kind: options.viewer.actor_kind,
-                  actor_id: options.viewer.actor_id,
-                }
-              : undefined,
-          })
-    )
-    : [];
-  const handoffs = view ? resolveVisibleHandoffs(rawHandoffs, normalizedScope, view) : rawHandoffs;
-  const coordinationState: CoordinationState | null =
-    includeCoordinationState || view
-      ? {
-          ownedClaims: options?.viewer
-            ? workClaims.filter(
-                (claim) =>
-                  claim.actor.actor_kind === options.viewer!.actor_kind &&
-                  claim.actor.actor_id === options.viewer!.actor_id &&
-                  claim.status === 'active',
-              )
-            : [],
-          pendingInboundHandoffs: options?.viewer
-            ? handoffs.filter(
-                (handoff) =>
-                  handoff.status === 'pending' &&
-                  handoff.to_actor.actor_kind === options.viewer!.actor_kind &&
-                  handoff.to_actor.actor_id === options.viewer!.actor_id,
-              )
-            : [],
-          pendingOutboundHandoffs: options?.viewer
-            ? handoffs.filter(
-                (handoff) =>
-                  handoff.status === 'pending' &&
-                  handoff.from_actor.actor_kind === options.viewer!.actor_kind &&
-                  handoff.from_actor.actor_id === options.viewer!.actor_id,
-              )
-            : [],
-          sharedWorkItems: contextWorkItems.filter((item) => item.visibility_class !== 'private'),
-        }
-      : null;
-
-  const shortTermState = buildDerivedShortTermState({
-    activeTurns,
-    workingMemoryCandidates: allWorkingMemory,
-    contextWorkItems,
-    relevantKnowledge,
-    maxRecentSummaries: policy.maxRecentSummaries,
-  });
-  const {
-    activeState,
-    sessionState: derivedSessionState,
-    unresolvedWork,
-  } = shortTermState;
-  const projectedSessionState =
-    asOf == null && options?.sessionId
-      ? await adapter.getSessionState(normalizedScope, options.sessionId)
-      : null;
-  const sessionState = projectedSessionState && projectedSessionState.updatedAt >= derivedSessionState.updatedAt
-    ? {
-        currentObjective: projectedSessionState.currentObjective,
-        blockers: projectedSessionState.blockers,
-        assumptions: projectedSessionState.assumptions,
-        pendingDecisions: projectedSessionState.pendingDecisions,
-        activeTools: projectedSessionState.activeTools,
-        recentOutputs: projectedSessionState.recentOutputs,
-        updatedAt: projectedSessionState.updatedAt,
+  // A backlog can fill the entire prompt. Give up the oldest optional work
+  // before giving up the answer to the question or any standing constraints.
+  if (isTooLong()) {
+    const optional = workItems
+      .filter(({ kind, status }) => kind !== 'constraint' || status === 'blocked')
+      .sort((a, b) => a.updated_at - b.updated_at || a.id - b.id);
+    const drop = new Set(optional.map(({ id }) => id));
+    const keepWork = () => contextWorkItems.filter(({ id }) => !drop.has(id));
+    workItems = keepWork();
+    // Measure the rest once, including the warning. Fill the space with the newest items.
+    tokenEstimate = measure();
+    if (drop.size && !isTooLong()) {
+      let left = policy.tokenBudget - tokenEstimate;
+      for (const { id, title, status } of optional.reverse()) {
+        left -= tokenEstimator(`- ${quote(title)} (${status})\n`);
+        if (left < 0) break;
+        drop.delete(id);
       }
-    : derivedSessionState;
-  const debugTrace: ContextDebugTrace = {
-    scope: {
-      normalizedScope,
-      scopeSource:
-        effectiveScopeLevel != null && effectiveScopeLevel !== 'scope'
-          ? 'cross_scope'
-          : 'local',
-      scopeLevel: effectiveScopeLevel ?? 'scope',
-      asOf: asOf ?? null,
+      workItems = keepWork();
+      tokenEstimate = measure();
+    }
+    droppedWorkItemIds.push(...drop);
+  }
+  shedBySize(
+    [...activeTurns].sort((a, b) => a.priority - b.priority || a.created_at - b.created_at),
+    (turn) => turn.token_estimate,
+    trim.droppedTurnIds,
+    (isKept) => {
+      activeTurns = activeTurns.filter(isKept);
     },
-    selectedKnowledge: knowledgeSelectionReasons,
-    excludedKnowledge,
-    associationExpansion: associationTrace,
-    tokenTrimming: tokenTrimTrace,
-  };
-  const warnings = buildContextWarnings({
-    appliedContract,
-    tokenTrimming: tokenTrimTrace,
-    originalInvariants,
-    retainedInvariants: trimmedInvariants,
-  });
-  const degradedContext: DegradedContext = {
-    isDegraded:
-      tokenTrimTrace.droppedInvariantIds.length > 0 ||
-      tokenTrimTrace.droppedKnowledgeIds.length > 0 ||
-      tokenTrimTrace.droppedSummaryIds.length > 0 ||
-      tokenTrimTrace.droppedPlaybookIds.length > 0 ||
-      tokenTrimTrace.droppedAssociatedKnowledgeIds.length > 0,
-    droppedInvariantIds: tokenTrimTrace.droppedInvariantIds,
-    droppedKnowledgeIds: tokenTrimTrace.droppedKnowledgeIds,
-    droppedSummaryIds: tokenTrimTrace.droppedSummaryIds,
-    droppedPlaybookIds: tokenTrimTrace.droppedPlaybookIds,
-    droppedAssociatedKnowledgeIds: tokenTrimTrace.droppedAssociatedKnowledgeIds,
-  };
+  );
 
-  emitMemoryEvent('context_assembly', normalizedScope, options, Date.now() - startedAt, {
+  /** Leaves items out while the context is too long, but none that is not printed anyway. */
+  function shed<T extends { id: number | string }>(
+    leastFirst: T[],
+    dropped: Array<T['id']>,
+    keep: (isKept: (item: T) => boolean) => void,
+  ): void {
+    for (const item of leastFirst) {
+      if (!isTooLong()) return;
+      dropped.push(item.id);
+      keep(({ id }) => !dropped.includes(id));
+      const without = measure();
+      if (without === tokenEstimate) {
+        dropped.pop();
+        keep(({ id }) => !dropped.includes(id));
+      }
+      tokenEstimate = without;
+    }
+  }
+  const summaries = recentSummaries;
+  shed([...summaries].reverse(), trim.droppedSummaryIds, (isKept) => {
+    recentSummaries = summaries.filter(isKept);
+  });
+  shed(
+    invariants.filter(({ severity }) => severity !== 'critical').reverse(),
+    trim.droppedInvariantIds,
+    (isKept) => {
+      keptInvariants = invariants.filter(isKept);
+    },
+  );
+  const playbooks = relevantPlaybooks;
+  const sizeOf = (playbook: Playbook): number => tokenEstimator(textOf(playbook));
+  shed(
+    [...playbooks].sort((a, b) => sizeOf(b) - sizeOf(a)),
+    trim.droppedPlaybookIds,
+    (isKept) => {
+      relevantPlaybooks = playbooks.filter(isKept);
+    },
+  );
+  shed(
+    [...associatedKnowledge].reverse(),
+    trim.droppedAssociatedKnowledgeIds,
+    (isKept) => {
+      keptAssociated = associatedKnowledge.filter(isKept);
+    },
+  );
+  const selected = relevantKnowledge;
+  // What the question finds stays longer than what has nothing to do with it, however trusted.
+  const foundAt = ({ id }: KnowledgeMemory): number =>
+    Math.max(lexicalRanks.get(id) ?? 0, semanticRanks.get(id) ?? 0);
+  const [best, ...others] = [...selected].sort((a, b) => foundAt(b) - foundAt(a));
+  const shedKnowledge = (leastFirst: KnowledgeMemory[]): void =>
+    shed(leastFirst, trim.droppedKnowledgeIds, (isKept) => {
+      relevantKnowledge = selected.filter(isKept);
+    });
+  // The best fact stays longer than what was said, of which the oldest goes first.
+  shedKnowledge(others.reverse());
+  if (recall) {
+    const { statements, ...found } = recall;
+    const said = statements.map((statement) => ({ id: statement.turnId, statement }));
+    shed(said, droppedStatementTurnIds, (isKept) => {
+      const kept = said.filter(isKept).map(({ statement }) => statement);
+      const tokens = kept.map((statement) => tokenEstimator(formatStatement(statement)));
+      const recalled = tokens.reduce((sum, size) => sum + size, 0);
+      recall = { ...found, statements: kept, tokenEstimate: recalled };
+    });
+  }
+  shedKnowledge(best ? [best] : []);
+  trim.finalTokenEstimate = tokenEstimate;
+  // The warning reads differently when the context did not fit after all.
+  if (isTooLong()) trim.finalTokenEstimate = tokenEstimate = measure();
+
+  const context = assemble();
+  emitMemoryEvent('context_assembly', scope, options, Date.now() - startedAt, {
     mode: policy.mode,
     activeTurnCount: activeTurns.length,
     workingMemoryId: workingMemory?.id ?? null,
     relevantKnowledgeCount: relevantKnowledge.length,
-    recentSummaryCount: trimmedSummaries.length,
+    recentSummaryCount: recentSummaries.length,
     tokenEstimate,
-    relevanceQuery: options?.relevanceQuery ?? null,
-    crossScopeLevel: effectiveScopeLevel ?? 'scope',
+    relevanceQuery: query ?? null,
+    crossScopeLevel: reach,
     currentObjective,
-    unresolvedWorkCount: unresolvedWork.length,
-    sessionState,
-    selectionReasons: knowledgeSelectionReasons,
-    excludedKnowledgeCount: excludedKnowledge.length,
-    associationExpansion: associationTrace,
-    tokenTrimming: tokenTrimTrace,
+    unresolvedWorkCount: context.unresolvedWork.length,
+    sessionState: context.sessionState,
+    selectionReasons: context.knowledgeSelectionReasons,
+    excludedKnowledgeCount: context.debugTrace.excludedKnowledge.length,
+    associationExpansion: expansion,
+    tokenTrimming: trim,
   });
-
-  return {
-    mode: policy.mode,
-    activeTurns,
-    workingMemory,
-    trustedCoreMemory,
-    taskRelevantKnowledge,
-    provisionalKnowledge,
-    disputedKnowledge,
-    relevantKnowledge,
-    durableKnowledge: trustedCoreMemory,
-    recentSummaries: trimmedSummaries,
-    currentObjective,
-    sessionState,
-    activeObjectives,
-    activeState,
-    coordinationState,
-    relevantPlaybooks,
-    associatedKnowledge: trimmedAssociated,
-    invariants: trimmedInvariants,
-    appliedContract,
-    warnings,
-    degradedContext,
-    unresolvedWork,
-    knowledgeSelectionReasons,
-    debugTrace,
-    tokenEstimate,
-  };
+  return context;
 }

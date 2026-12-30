@@ -66,7 +66,7 @@ describe('knowledge contradictions', () => {
     ]);
   }
 
-  it('marks prior contradictory fact disputed when new evidence is weak', async () => {
+  it('marks a fact disputed that somebody else denies', async () => {
     const memoryScope = scope({ scope_id: 'dispute-prior' });
     const initial = await extractFact(memoryScope, ['The system must use Docker.', 'The system must use Docker.'], 'The system must use Docker.');
     const original = initial[0]!;
@@ -74,7 +74,7 @@ describe('knowledge contradictions', () => {
     const next = await extractFact(memoryScope, ['The system must not use Docker.'], 'The system must not use Docker.');
     const originalAfter = adapter.getKnowledgeMemoryById(original.id);
 
-    expect(next).toHaveLength(0);
+    expect(next.map(({ knowledge_state }) => knowledge_state)).toEqual(['trusted']);
     expect(originalAfter?.knowledge_state).toBe('disputed');
     expect(originalAfter?.disputed_at).not.toBeNull();
   });

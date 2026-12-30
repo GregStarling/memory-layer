@@ -1,6 +1,7 @@
 import type { StorageAdapter } from '../contracts/storage.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import { NATIVE_SYNC_ADAPTER, getNativeSyncAdapter } from '../contracts/native-sync.js';
+import { UnsupportedAsyncTransactionError } from '../contracts/errors.js';
+import { NATIVE_SYNC_ADAPTER, WRAPPERS } from '../contracts/native-sync.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -26,10 +27,13 @@ type AnyFn = (...args: unknown[]) => unknown;
  *   several sync methods call siblings via `this` (e.g. `insertTurns` →
  *   `this.insertTurn`).
  *
- * The wrapper itself does not provide rollback semantics for arbitrary async
- * functions. Higher-level workflows that need true sync transactions can
- * detect the native adapter through `getNativeSyncAdapter()` and execute the
- * full write sequence inside `adapter.transaction(...)`.
+ * A synchronous store cannot hold a transaction open across an `await`, so
+ * `transaction` refuses an `async` body before it starts. A body that only returns a
+ * promise is refused too, and what it wrote before returning is taken back; what it
+ * writes after its first `await` cannot be stopped.
+ * The package's own workflows detect the native adapter through `getNativeSyncAdapter()`
+ * and write inside its `transaction(...)`; on a copy of the wrapper, which has none,
+ * they write one by one (`inTransaction`). Turns are written one by one through a `Proxy` too.
  */
 export function wrapSyncAdapter(adapter: StorageAdapter): AsyncStorageAdapter {
   const wrapped: Record<string | symbol, unknown> = {};
@@ -47,35 +51,21 @@ export function wrapSyncAdapter(adapter: StorageAdapter): AsyncStorageAdapter {
 
   const asyncAdapter = wrapped as unknown as AsyncStorageAdapter;
 
-  asyncAdapter.transaction = async function transaction<T>(
-    fn: () => Promise<T> | T,
-  ): Promise<T> {
-    // Delegate to the native synchronous adapter's transaction so a failing
-    // body rolls back (Phase 3.7). The sniff is internal to the wrapper —
-    // core no longer reaches for getNativeSyncAdapter to do this. `async` so a
-    // native synchronous rollback-throw surfaces as a rejected promise.
-    const native = getNativeSyncAdapter(asyncAdapter);
-    if (native && typeof native.transaction === 'function') {
-      // A SYNCHRONOUS body is wrapped in the native transaction: in-memory
-      // restores its snapshot on throw; SQLite issues BEGIN/ROLLBACK. This is
-      // the path that yields real rollback.
-      //
-      // An ASYNC (promise-returning) body cannot be made atomic by a
-      // synchronous engine: better-sqlite3 rejects a promise-returning
-      // transaction function outright (verified empirically), and a
-      // synchronous BEGIN/COMMIT cannot span a body whose post-await writes
-      // run in a LATER microtask — running it inside the native transaction
-      // and retrying would double-apply those writes. So async bodies run
-      // directly (as before). Callers needing atomic multi-write on a sync
-      // backend must pass a synchronous body (which is delegated here), the
-      // pattern core/orchestrator.ts already uses for its atomic flows.
-      const isAsyncFn =
-        (fn as { constructor?: { name?: string } }).constructor?.name === 'AsyncFunction';
-      if (!isAsyncFn) {
-        return Promise.resolve(native.transaction(fn as () => T));
+  const refused = (): Error =>
+    new UnsupportedAsyncTransactionError(
+      'Memory transaction: a synchronous store cannot roll back an async body',
+    );
+  asyncAdapter.transaction = async function transaction<T>(fn: () => Promise<T> | T): Promise<T> {
+    if (fn.constructor.name === 'AsyncFunction') throw refused();
+    return adapter.transaction(() => {
+      const result = (fn as () => T)();
+      if (typeof (result as PromiseLike<unknown> | null)?.then === 'function') {
+        // Nobody else will hear of it: the caller gets the refusal.
+        (result as PromiseLike<unknown>).then(undefined, () => undefined);
+        throw refused();
       }
-    }
-    return Promise.resolve(fn());
+      return result;
+    });
   };
 
   Object.defineProperty(asyncAdapter, NATIVE_SYNC_ADAPTER, {
@@ -84,6 +74,7 @@ export function wrapSyncAdapter(adapter: StorageAdapter): AsyncStorageAdapter {
     configurable: false,
     writable: false,
   });
+  WRAPPERS.add(asyncAdapter);
 
   return asyncAdapter;
 }

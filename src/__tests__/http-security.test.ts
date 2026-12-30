@@ -241,6 +241,14 @@ describe('parseApiKeyRegistryEnv', () => {
     ]);
   });
 
+  it('parses a voice and the name of the speaker', () => {
+    expect(parseApiKeyRegistryEnv('k:tenantA:model:id=planner')).toEqual([
+      { key: 'k', tenantId: 'tenantA', admin: false, voice: 'model', principalId: 'planner' },
+    ]);
+    expect(() => parseApiKeyRegistryEnv('k:tenantA:operator')).toThrow('operator');
+    expect(() => parseApiKeyRegistryEnv('k:tenantA:id=')).toThrow();
+  });
+
   it('returns [] for empty/undefined', () => {
     expect(parseApiKeyRegistryEnv(undefined)).toEqual([]);
     expect(parseApiKeyRegistryEnv('   ')).toEqual([]);

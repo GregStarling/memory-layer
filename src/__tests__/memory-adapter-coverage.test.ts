@@ -428,11 +428,9 @@ describe('in-memory adapter coverage', () => {
       created_at: 120,
     });
 
-    const cloned = adapter.getWorkItemById(localItem.id);
-    expect(cloned).not.toBeNull();
-    if (cloned) {
-      cloned.title = 'mutated';
-    }
+    expect(() => {
+      adapter.getWorkItemById(localItem.id)!.title = 'mutated';
+    }).toThrow(TypeError);
     expect(adapter.getWorkItemById(localItem.id)?.title).toBe('Ship parser coverage');
     expect(adapter.getExistingWorkItemIds([crossScopeItem.id, 404, localItem.id, crossScopeItem.id])).toEqual([
       crossScopeItem.id,

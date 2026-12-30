@@ -1,13 +1,16 @@
 import type { FactConfidence, KnowledgeState } from './types.js';
 
-export type ProfileView = 'user' | 'operator' | 'workspace';
+export const PROFILE_VIEWS = ['user', 'operator', 'workspace'] as const;
+export type ProfileView = (typeof PROFILE_VIEWS)[number];
 
-export type ProfileSection =
-  | 'identity'
-  | 'preferences'
-  | 'communication'
-  | 'constraints'
-  | 'workflows';
+export const PROFILE_SECTIONS = [
+  'identity',
+  'preferences',
+  'communication',
+  'constraints',
+  'workflows',
+] as const;
+export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
 
 export interface ProfileEntry {
   knowledgeId: number;

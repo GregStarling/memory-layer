@@ -16,12 +16,16 @@ import { startHttpServer } from '../server/http-server.js';
 import { createInMemoryAdapter } from '../adapters/memory/index.js';
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import { OPERATIONS } from '../server/operations/registry.js';
-import { normalizeOperationPath } from '../server/operations/types.js';
+import * as operationTypes from '../server/operations/types.js';
 import {
   assertMatchesOpenApi,
   loadOpenApi,
   parseYaml,
 } from './helpers/openapi-validator.js';
+
+const { renderOpenApi } = await import(
+  new URL('../../scripts/generate-openapi.mjs', import.meta.url).href
+);
 
 /**
  * Collapse a path template's parameters (`{id}`, `{playbookId}`, `{id:int}`)
@@ -42,13 +46,13 @@ function normalizePathParams(p: string): string {
  * the parity assertions.
  */
 function discoverRoutePaths(): Set<string> {
-  return new Set(OPERATIONS.map((op) => normalizeOperationPath(op.http.path)));
+  return new Set(OPERATIONS.map((op) => operationTypes.normalizeOperationPath(op.http.path)));
 }
 
 /** Registry operations as normalized `METHOD /path` keys (per-method parity). */
 function registryMethodPaths(): Set<string> {
   return new Set(
-    OPERATIONS.map((op) => `${op.http.method} ${normalizeOperationPath(op.http.path)}`),
+    OPERATIONS.map((op) => `${op.http.method} ${operationTypes.normalizeOperationPath(op.http.path)}`),
   );
 }
 
@@ -516,6 +520,15 @@ describe('OpenAPI contract validation — Phase 1-3 endpoints', () => {
 });
 
 describe('OpenAPI path-set parity (spec ⇆ routes)', () => {
+  it('describes the requests of the operation table and the version of the package', () => {
+    const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    const spec = read('openapi.yaml');
+    const { version } = JSON.parse(read('package.json'));
+    // If this fails: npm run build && node scripts/generate-openapi.mjs
+    expect(renderOpenApi(spec, version, { OPERATIONS, ...operationTypes })).toBe(spec);
+    expect((loadOpenApi() as { info: { version: string } }).info.version).toBe(version);
+  });
+
   // Paths that are intentionally in the spec but not served through the
   // dispatch chain: the liveness/readiness probes are handled before routing
   // (they must answer without auth), so the route scanner never sees them.

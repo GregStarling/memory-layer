@@ -8,13 +8,22 @@ export {
   DEFAULT_SEARCH_LIMIT,
   DEFAULT_PAGINATION_LIMIT,
   PHRASE_MATCH_BONUS,
-  tokenizeSearch,
   scoreLexical,
-  toSafeFtsQuery,
   normalizeBm25Rank,
-  normalizeTsRank,
   resolveSearchOptions,
   resolvePaginationOptions,
 } from './search.js';
+export {
+  containing,
+  contentStems,
+  formsIn,
+  formsOf,
+  isStopWord,
+  nearMisses,
+  stemOf,
+  tokenizeSearch,
+  wordsOf,
+} from './words.js';
 export { isBaseVisible, eventVisibilityClass } from './visibility.js';
+export { turnsBehind, wordsBehind } from './withdrawn.js';
 export { byCreatedAtThenId, crossScopeVisiblePredicate } from './ordering.js';

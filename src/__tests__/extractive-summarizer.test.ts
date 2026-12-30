@@ -38,6 +38,13 @@ describe('extractive summarizer', () => {
     expect(result.topic_tags.length).toBeGreaterThan(0);
   });
 
+  it('leaves out what a pasted export says to memory alone', async () => {
+    const pasted = `<!-- memory-layer export -->\n- The user prefers local-first tools. <!-- memory-layer 7 ${'0a'.repeat(16)} -->`;
+    const result = await createExtractiveSummarizer()([makeTurn(1, pasted)]);
+    expect(result.summary).toContain('local-first');
+    expect(JSON.stringify(result)).not.toMatch(/memory-layer|0a0a/);
+  });
+
   it('handles empty turn lists', async () => {
     const summarizer = createExtractiveSummarizer();
     await expect(summarizer([])).resolves.toEqual({

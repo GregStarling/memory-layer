@@ -1,4 +1,6 @@
 import type { PaginationOptions, SearchOptions } from '../../contracts/types.js';
+import { boundedLimit } from './input.js';
+import { tokenizeSearch } from './words.js';
 
 /**
  * Shared search + ranking kernel (Phase 3.1 / 3.2).
@@ -21,19 +23,6 @@ export const DEFAULT_PAGINATION_LIMIT = 25;
  * The remainder is the query-term coverage fraction so the total stays in (0,1].
  */
 export const PHRASE_MATCH_BONUS = 0.25;
-
-/**
- * Lowercase + split on non-alphanumerics. Unicode-naive by design: the SQLite
- * and Postgres FTS engines tokenize differently, so this is used only for the
- * in-memory JS scorer and for turning free text into safe FTS terms. Adapters
- * must all agree on THIS tokenizer for the JS-side scoring paths.
- */
-export function tokenizeSearch(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^a-z0-9]+/g)
-    .filter((token) => token.length > 0);
-}
 
 /**
  * JS lexical relevance score, normalized to (0,1], higher = better (Phase 3.2 P2).
@@ -61,15 +50,6 @@ export function scoreLexical(query: string, text: string): number {
 }
 
 /**
- * Turn arbitrary user text into a safe FTS5 MATCH string by treating every
- * token as a literal term (operator syntax is dropped, not honored). Shared so
- * SQLite sanitizes on the FIRST attempt, not only on error-retry (Phase 3.2).
- */
-export function toSafeFtsQuery(query: string): string {
-  return tokenizeSearch(query).join(' ');
-}
-
-/**
  * Normalize a SQLite FTS5 `bm25()` raw score to (0,1], higher = better (P2).
  *
  * IMPORTANT — direction. FTS5 `bm25()` returns a value that is MORE NEGATIVE for
@@ -92,17 +72,6 @@ export function normalizeBm25Rank(rawRank: number | null): number {
 }
 
 /**
- * Normalize a Postgres `ts_rank`/`ts_rank_cd` raw score to (0,1], higher =
- * better (P2). ts_rank is non-negative, higher = better, and unbounded above;
- * `r / (1 + r)` maps it into (0,1) preserving order. Non-positive / non-finite
- * input → 0.
- */
-export function normalizeTsRank(rawRank: number | null): number {
-  if (rawRank == null || !Number.isFinite(rawRank) || rawRank <= 0) return 0;
-  return rawRank / (1 + rawRank);
-}
-
-/**
  * Resolve `SearchOptions` to a fully-defaulted object. The `activeOnly: true`
  * default is load-bearing: it is why superseded/retired records are excluded by
  * default on every adapter. All three adapters MUST resolve options through this
@@ -110,7 +79,7 @@ export function normalizeTsRank(rawRank: number | null): number {
  */
 export function resolveSearchOptions(options?: SearchOptions): Required<SearchOptions> {
   return {
-    limit: options?.limit ?? DEFAULT_SEARCH_LIMIT,
+    limit: boundedLimit(options?.limit ?? DEFAULT_SEARCH_LIMIT),
     activeOnly: options?.activeOnly ?? true,
     includeProvisional: options?.includeProvisional ?? false,
     includeDisputed: options?.includeDisputed ?? false,
@@ -120,15 +89,15 @@ export function resolveSearchOptions(options?: SearchOptions): Required<SearchOp
     tags: options?.tags ?? [],
     preferLocalTrusted: options?.preferLocalTrusted ?? false,
     preferLineageMemory: options?.preferLineageMemory ?? false,
+    everyWord: options?.everyWord ?? false,
+    mostReads: options?.mostReads ?? Infinity,
   };
 }
 
 /** Resolve `PaginationOptions` to a fully-defaulted object (shared defaults). */
-export function resolvePaginationOptions(
-  options?: PaginationOptions,
-): Required<PaginationOptions> {
+export function resolvePaginationOptions(options?: PaginationOptions): Required<PaginationOptions> {
   return {
-    limit: options?.limit ?? DEFAULT_PAGINATION_LIMIT,
+    limit: boundedLimit(options?.limit ?? DEFAULT_PAGINATION_LIMIT),
     offset: options?.offset ?? 0,
     cursor: options?.cursor ?? 0,
   };

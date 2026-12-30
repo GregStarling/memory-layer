@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: memory-layer HTTP API
-  version: 4.1.0
+  version: 6.0.0
   description: HTTP surface for the memory-layer standalone AI memory service.
 servers:
   - url: http://localhost:3100
@@ -15,6 +15,7 @@ tags:
   - name: associations
   - name: maintenance
   - name: observability
+  - name: beliefs
 components:
   securitySchemes:
     bearerAuth:
@@ -26,11 +27,6 @@ components:
       in: header
       name: x-admin-key
   parameters:
-    Query:
-      name: query
-      in: query
-      schema:
-        type: string
     ScopeTenant:
       name: tenant_id
       in: query
@@ -56,29 +52,431 @@ components:
       in: query
       schema:
         type: string
-    ScopeLevel:
-      name: scope_level
-      in: query
-      schema:
-        type: string
-        enum: [scope, workspace, system, tenant]
-    Since:
-      name: since
-      in: query
-      schema:
-        type: string
-        format: date-time
-    Cursor:
-      name: cursor
-      in: query
-      schema:
-        type: string
-    EventTypes:
-      name: event_types
-      in: query
-      schema:
-        type: string
   schemas:
+    BeliefRef:
+      type: object
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+        id:
+          type: integer
+        start:
+          type: integer
+        end:
+          type: integer
+    Moment:
+      type: object
+      required: [event, time]
+      properties:
+        event:
+          type: string
+        time:
+          type: integer
+    Witness:
+      type: object
+      required: [origin, voice, ref, saidAt, occasion, text]
+      properties:
+        origin:
+          type: string
+        voice:
+          type: string
+          enum: [operator, person, tool, document, model]
+        ref:
+          $ref: '#/components/schemas/BeliefRef'
+        saidAt:
+          type: integer
+        occasion:
+          type: string
+          nullable: true
+        text:
+          type: string
+    BeliefLink:
+      type: object
+      required: [from, to, grade, step]
+      properties:
+        from:
+          $ref: '#/components/schemas/BeliefRef'
+        to:
+          $ref: '#/components/schemas/BeliefRef'
+        grade:
+          type: string
+          enum: [demonstrated, sampled, recorded, attributed, coincident, not_recorded]
+        step:
+          type: string
+    Ruling:
+      type: object
+      required: [id, act, by, reason, at]
+      properties:
+        id:
+          type: integer
+        act:
+          type: string
+          enum: [withdraw, reject, refuse, close, propose, confirm, restore]
+        by:
+          type: object
+          required: [id, voice]
+          properties:
+            id:
+              type: string
+            voice:
+              type: string
+              enum: [operator, person, tool, document, model]
+        reason:
+          type: string
+        at:
+          $ref: '#/components/schemas/Moment'
+        refersTo:
+          type: integer
+        proposes:
+          type: string
+          enum: [withdraw, reject, refuse, close, propose, confirm, restore]
+        ref:
+          $ref: '#/components/schemas/BeliefRef'
+        replacement:
+          $ref: '#/components/schemas/BeliefRef'
+    Explanation:
+      type: object
+      required: [ref, at, standing, sets, complete, voices, echoes, against, rulings, path, unseen]
+      properties:
+        ref:
+          $ref: '#/components/schemas/BeliefRef'
+        at:
+          type: object
+        standing:
+          type: string
+          enum: [trusted, provisional, candidate, disputed, superseded, rejected]
+        sets:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/Witness'
+        complete:
+          type: boolean
+        voices:
+          type: integer
+        echoes:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        against:
+          type: array
+          items:
+            $ref: '#/components/schemas/Witness'
+        rulings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ruling'
+        path:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefLink'
+        unseen:
+          type: integer
+    BeliefInterval:
+      type: object
+      required: [standing, from, to, because, exact]
+      properties:
+        standing:
+          type: string
+          enum: [trusted, provisional, candidate, disputed, superseded, rejected]
+        from:
+          $ref: '#/components/schemas/Moment'
+        to:
+          anyOf:
+            - $ref: '#/components/schemas/Moment'
+            - type: 'null'
+        because:
+          anyOf:
+            - $ref: '#/components/schemas/BeliefRef'
+            - type: 'null'
+        exact:
+          type: boolean
+    Blame:
+      type: object
+      required: [ref, cause, completedAt, grade, unseen]
+      properties:
+        ref:
+          $ref: '#/components/schemas/BeliefRef'
+        cause:
+          anyOf:
+            - $ref: '#/components/schemas/Witness'
+            - type: 'null'
+        completedAt:
+          anyOf:
+            - $ref: '#/components/schemas/Moment'
+            - type: 'null'
+        grade:
+          type: string
+          enum: [demonstrated, sampled, recorded, attributed, coincident, not_recorded]
+        unseen:
+          type: integer
+    Dependents:
+      type: object
+      required: [total, byKind, sample, unseen]
+      properties:
+        total:
+          type: integer
+        byKind:
+          type: object
+        sample:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefLink'
+        unseen:
+          type: integer
+    CorrectionReport:
+      type: object
+      required: [status, rulingId, reach, replacement, changed, withdrawn, hidden, labelled, survived, restored, alsoSaid, review, lookalikes, sameOrigin, leftTheStore, notReproducible, unseen]
+      properties:
+        status:
+          type: string
+          enum: [applied, proposed]
+        rulingId:
+          type: integer
+        reach:
+          type: string
+          enum: [scope, workspace, tenant]
+        replacement:
+          anyOf:
+            - $ref: '#/components/schemas/BeliefRef'
+            - type: 'null'
+        changed:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        withdrawn:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        hidden:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        labelled:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        survived:
+          type: array
+          items:
+            type: object
+            required: [ref, because]
+            properties:
+              ref:
+                $ref: '#/components/schemas/BeliefRef'
+              because:
+                type: array
+                items:
+                  type: string
+        restored:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        alsoSaid:
+          type: array
+          items:
+            type: object
+            required: [ref, text]
+            properties:
+              ref:
+                $ref: '#/components/schemas/BeliefRef'
+              text:
+                type: string
+        review:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        lookalikes:
+          type: array
+          items:
+            type: object
+            required: [ref, match]
+            properties:
+              ref:
+                $ref: '#/components/schemas/BeliefRef'
+              match:
+                type: string
+                enum: [key, slot_and_value, text, earlier_correction]
+        sameOrigin:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        leftTheStore:
+          type: array
+          items:
+            type: string
+        notReproducible:
+          type: array
+          items:
+            type: object
+            required: [ref, why]
+            properties:
+              ref:
+                $ref: '#/components/schemas/BeliefRef'
+              why:
+                type: string
+        unseen:
+          type: object
+          required: [changed, withdrawn, survived, lookalikes]
+          properties:
+            changed:
+              type: integer
+            withdrawn:
+              type: integer
+            survived:
+              type: integer
+            lookalikes:
+              type: integer
+    ProposalPage:
+      type: object
+      required: [items, hasMore, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ruling'
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: integer
+          nullable: true
+    StandingChange:
+      type: object
+      required: [ref, before, after]
+      properties:
+        ref:
+          $ref: '#/components/schemas/BeliefRef'
+        before:
+          type: string
+          enum: [trusted, provisional, candidate, disputed, superseded, rejected]
+          nullable: true
+        after:
+          type: string
+          enum: [trusted, provisional, candidate, disputed, superseded, rejected]
+          nullable: true
+    BranchReport:
+      type: object
+      required: [cut, exact, reports, diff, before, after]
+      properties:
+        cut:
+          type: string
+        exact:
+          type: boolean
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorrectionReport'
+        diff:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandingChange'
+        before:
+          $ref: '#/components/schemas/ContextResponse'
+        after:
+          $ref: '#/components/schemas/ContextResponse'
+    BisectResult:
+      type: object
+      required: [event, time, turnedBy, cause, before, after, probes, onlyFlip]
+      properties:
+        event:
+          type: string
+        time:
+          type: integer
+        turnedBy:
+          type: string
+          enum: [event, time]
+        cause:
+          anyOf:
+            - $ref: '#/components/schemas/Witness'
+            - type: 'null'
+        before:
+          type: boolean
+        after:
+          type: boolean
+        probes:
+          type: integer
+        onlyFlip:
+          anyOf:
+            - type: boolean
+            - type: string
+              enum: [unknown]
+    SmallestChange:
+      type: object
+      required: [sets, claim, tests, grade, impact, limits]
+      properties:
+        sets:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/BeliefRef'
+        claim:
+          type: string
+          enum: [smallest, irreducible, gave_up]
+        tests:
+          type: integer
+        grade:
+          type: string
+          enum: [demonstrated, sampled, recorded, attributed, coincident, not_recorded]
+        impact:
+          $ref: '#/components/schemas/Dependents'
+        limits:
+          type: array
+          items:
+            type: string
+    ReplayReport:
+      type: object
+      required: [control, grade, decisions, standings, steps, unknown, limits]
+      properties:
+        control:
+          type: string
+          enum: [reproduced, failed]
+        grade:
+          type: string
+          enum: [demonstrated, sampled, recorded, attributed, coincident, not_recorded]
+        decisions:
+          type: array
+          items:
+            type: object
+        standings:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandingChange'
+        steps:
+          type: object
+          required: [recomputed, reused, skipped]
+          properties:
+            recomputed:
+              type: integer
+            reused:
+              type: integer
+            skipped:
+              type: integer
+        unknown:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        arms:
+          type: object
+        limits:
+          type: array
+          items:
+            type: string
+    VerifyReport:
+      type: object
+      required: [checked, wrong, unseen]
+      properties:
+        checked:
+          type: integer
+        wrong:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeliefRef'
+        unseen:
+          type: integer
     Error:
       type: object
       required: [error]
@@ -376,10 +774,13 @@ components:
         role:
           type: string
           enum: [user, assistant, system]
+          description: Turn role
         content:
           type: string
+          description: Turn content
         actor:
           type: string
+          description: Optional actor name
         scope:
           $ref: '#/components/schemas/Scope'
     ExchangeRequest:
@@ -388,8 +789,10 @@ components:
       properties:
         userContent:
           type: string
+          description: User message content
         assistantContent:
           type: string
+          description: Assistant response content
         scope:
           $ref: '#/components/schemas/Scope'
     FactRequest:
@@ -398,13 +801,20 @@ components:
       properties:
         fact:
           type: string
+          description: The fact to store
         factType:
           type: string
           enum: [preference, entity, decision, constraint, reference]
+          description: Fact classification
         confidence:
           type: string
           enum: [high, medium, low]
+          description: 'Confidence level (default: high)'
           default: high
+        visibility_class:
+          type: string
+          enum: [private, shared_collaboration, workspace, tenant]
+          description: 'Cross-scope visibility (default: private)'
         scope:
           $ref: '#/components/schemas/Scope'
     WorkRequest:
@@ -413,16 +823,20 @@ components:
       properties:
         title:
           type: string
+          description: Work item title
         kind:
           type: string
           enum: [objective, unresolved_work, constraint]
+          description: 'Item kind (default: objective)'
           default: objective
         status:
           type: string
           enum: [open, in_progress, blocked, done]
+          description: 'Item status (default: open)'
           default: open
         detail:
           type: string
+          description: Additional detail
         visibility_class:
           type: string
           enum: [private, shared_collaboration, workspace, tenant]
@@ -497,6 +911,85 @@ components:
                 type: string
               confidence:
                 type: string
+              knowledge_state:
+                type: string
+              trust_score:
+                type: number
+              evidence_count:
+                type: integer
+        disputedKnowledge:
+          type: array
+          description: Facts that a later statement contradicts. They are not among the relevant ones.
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              fact:
+                type: string
+              fact_type:
+                type: string
+              confidence:
+                type: string
+              knowledge_state:
+                type: string
+              trust_score:
+                type: number
+              evidence_count:
+                type: integer
+        recall:
+          type: object
+          description: What was said that bears on the question, word for word. Present only when a question was given.
+          properties:
+            question:
+              type: string
+            statements:
+              type: array
+              description: Oldest first. A later statement replaces an earlier one.
+              items:
+                type: object
+                properties:
+                  turnId:
+                    type: integer
+                  sessionId:
+                    type: string
+                  knowledgeIds:
+                    type: array
+                    items:
+                      type: integer
+                  speaker:
+                    type: string
+                  role:
+                    type: string
+                  saidAt:
+                    type: integer
+                  text:
+                    type: string
+                  reason:
+                    type: string
+                    enum: [question, later, about_speaker]
+            neverMentioned:
+              type: array
+              description: Names in the question that nobody ever mentioned in this scope.
+              items:
+                type: string
+            readAs:
+              type: array
+              description: Words of the question found nowhere, and the words one letter away that were taken for them.
+              items:
+                type: object
+                properties:
+                  word:
+                    type: string
+                  as:
+                    type: array
+                    items:
+                      type: string
+            leftOutKnowledgeIds:
+              type: array
+              description: Facts that the prompt leaves out, because they were formed from turns of this scope and share no word with the question.
+              items:
+                type: integer
         activeObjectives:
           type: array
           items:
@@ -857,6 +1350,9 @@ components:
           type: integer
         exact:
           type: boolean
+        reason:
+          type: string
+          description: Why the answer is not exact
         cutoverAt:
           type: integer
           nullable: true
@@ -913,6 +1409,9 @@ components:
           type: integer
         exact:
           type: boolean
+        reason:
+          type: string
+          description: Why the answer is not exact
         cutoverAt:
           type: integer
           nullable: true
@@ -931,6 +1430,7 @@ components:
           type: boolean
         scopes:
           type: integer
+          description: Scopes in use that the caller's key may act on. 0 without a valid key when keys are configured.
     EpisodeSourceReference:
       type: object
       required: [type, id, excerpt]
@@ -1199,37 +1699,42 @@ components:
       properties:
         title:
           type: string
+          description: Playbook title
         description:
           type: string
+          description: What this playbook is for
         instructions:
           type: string
+          description: Step-by-step instructions
         references:
           type: array
           items:
             type: string
+          description: Referenced files, URLs, or tools
         templates:
           type: array
           items:
             type: string
+          description: Reusable templates or patterns
         scripts:
           type: array
           items:
             type: string
+          description: Commands or scripts
         assets:
           type: array
           items:
             type: string
+          description: Associated assets
         tags:
           type: array
           items:
             type: string
+          description: Optional tags for categorization
         status:
           type: string
           enum: [draft, active, deprecated, archived]
-        source_session_id:
-          type: string
-        source_working_memory_id:
-          type: integer
+          description: 'Playbook status (default: draft)'
         scope:
           $ref: '#/components/schemas/Scope'
     PlaybookRevision:
@@ -1327,20 +1832,17 @@ paths:
       tags: [retrieval]
       summary: Assemble prompt-ready context
       parameters:
-        - $ref: '#/components/parameters/Query'
+        - name: query
+          in: query
+          description: Optional query to rank knowledge by relevance
+          schema:
+            type: string
         - name: view
           in: query
+          description: Optional context visibility/view policy
           schema:
             type: string
             enum: [local_only, local_plus_shared_collaboration, operator_supervisor, workspace_shared]
-        - name: include_coordination
-          in: query
-          schema:
-            type: boolean
-        - name: contract
-          in: query
-          schema:
-            type: string
         - name: viewer_actor_kind
           in: query
           schema:
@@ -1358,6 +1860,22 @@ paths:
           in: query
           schema:
             type: string
+        - name: include_coordination
+          in: query
+          description: Include coordination state in the response
+          schema:
+            type: boolean
+            default: false
+        - name: contract
+          in: query
+          description: Optional named context contract
+          schema:
+            type: string
+        - name: debug
+          in: query
+          description: Include selection reasons and debug trace
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -1385,12 +1903,18 @@ paths:
                 reason:
                   type: string
                   enum: [blocked, missing_constraint, missing_procedure, missing_workspace_context, need_coordination_state, need_higher_budget, other]
+                  description: Why the current context is insufficient
                 note:
                   type: string
+                  description: Optional human-readable explanation of what is missing
                 currentContract:
                   type: string
+                  description: Optional current named contract
                 contract:
                   $ref: '#/components/schemas/ContextContract'
+                  description: Requested contract delta or inline contract
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Context expansion decision
@@ -1420,7 +1944,7 @@ paths:
       tags: [retrieval]
       summary: Set the default context contract
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -1428,6 +1952,9 @@ paths:
               properties:
                 contract:
                   $ref: '#/components/schemas/ContextContract'
+                  description: Default contract to store; omit or null to clear it
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Updated context governance snapshot
@@ -1438,6 +1965,12 @@ paths:
     delete:
       tags: [retrieval]
       summary: Clear the default context contract
+      parameters:
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Updated context governance snapshot
@@ -1465,6 +1998,9 @@ paths:
               properties:
                 contract:
                   $ref: '#/components/schemas/ContextContract'
+                  description: Contract definition
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Updated context governance snapshot
@@ -1481,6 +2017,11 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Deletion result
@@ -1513,6 +2054,7 @@ paths:
               properties:
                 invariant:
                   type: object
+                  required: [title, instruction]
                   properties:
                     title:
                       type: string
@@ -1524,6 +2066,8 @@ paths:
                     scopeLevel:
                       type: string
                       enum: [scope, workspace, system, tenant]
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Updated context governance snapshot
@@ -1540,6 +2084,11 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Deletion result
@@ -1566,6 +2115,9 @@ paths:
               properties:
                 policy:
                   $ref: '#/components/schemas/ContextEscalationPolicy'
+                  description: Escalation policy definition
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Updated context governance snapshot
@@ -1581,22 +2133,20 @@ paths:
         - name: as_of
           in: query
           required: true
+          description: Unix timestamp to replay at
           schema:
             type: integer
-        - $ref: '#/components/parameters/Query'
+        - name: query
+          in: query
+          description: Optional query to rank knowledge
+          schema:
+            type: string
         - name: view
           in: query
+          description: Optional context visibility/view policy
           schema:
             type: string
             enum: [local_only, local_plus_shared_collaboration, operator_supervisor, workspace_shared]
-        - name: include_coordination
-          in: query
-          schema:
-            type: boolean
-        - name: contract
-          in: query
-          schema:
-            type: string
         - name: viewer_actor_kind
           in: query
           schema:
@@ -1614,6 +2164,22 @@ paths:
           in: query
           schema:
             type: string
+        - name: include_coordination
+          in: query
+          description: Include coordination state in the response
+          schema:
+            type: boolean
+            default: false
+        - name: contract
+          in: query
+          description: Optional named context contract
+          schema:
+            type: string
+        - name: include_debug
+          in: query
+          description: Include debug traces in the context payload
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -1633,25 +2199,40 @@ paths:
       parameters:
         - name: session_id
           in: query
-          schema: { type: string }
+          description: Optional session filter
+          schema:
+            type: string
         - name: entity_kind
           in: query
-          schema: { type: string }
+          description: Optional entity kind filter
+          schema:
+            type: string
+            enum: [turn, working_memory, knowledge_memory, work_item, association, playbook, playbook_revision, session_state, work_claim, handoff]
         - name: entity_id
           in: query
-          schema: { type: string }
+          description: Optional entity id filter
+          schema:
+            type: string
         - name: start_at
           in: query
-          schema: { type: integer }
+          description: Optional start unix timestamp
+          schema:
+            type: integer
         - name: end_at
           in: query
-          schema: { type: integer }
+          description: Optional end unix timestamp
+          schema:
+            type: integer
         - name: limit
           in: query
-          schema: { type: integer }
+          description: Optional page size
+          schema:
+            type: integer
         - name: cursor
           in: query
-          schema: { type: string }
+          description: Optional event-id cursor
+          schema:
+            type: string
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -1672,27 +2253,37 @@ paths:
         - name: from
           in: query
           required: true
-          schema: { type: integer }
+          description: Start unix timestamp (exclusive)
+          schema:
+            type: integer
         - name: to
           in: query
           required: true
-          schema: { type: integer }
+          description: End unix timestamp (inclusive)
+          schema:
+            type: integer
         - name: session_id
           in: query
-          schema: { type: string }
+          description: Optional session filter
+          schema:
+            type: string
         - name: entity_kind
           in: query
-          schema: { type: string }
+          description: Optional entity kind filter
+          schema:
+            type: string
+            enum: [turn, working_memory, knowledge_memory, work_item, association, playbook, playbook_revision, session_state, work_claim, handoff]
         - name: entity_id
           in: query
-          schema: { type: string }
+          description: Optional entity id filter
+          schema:
+            type: string
         - name: max_events
           in: query
-          description: Optional transport cap for accumulated events. Defaults to 5000 and must not exceed 20000.
+          description: Optional cap for accumulated events. Defaults to 5000 and must not exceed 20000, unless the server is configured otherwise.
           schema:
             type: integer
             minimum: 1
-            maximum: 20000
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -1712,25 +2303,40 @@ paths:
       parameters:
         - name: session_id
           in: query
-          schema: { type: string }
+          description: Optional session filter
+          schema:
+            type: string
         - name: entity_kind
           in: query
-          schema: { type: string }
+          description: Optional entity kind filter
+          schema:
+            type: string
+            enum: [turn, working_memory, knowledge_memory, work_item, association, playbook, playbook_revision, session_state, work_claim, handoff]
         - name: entity_id
           in: query
-          schema: { type: string }
+          description: Optional entity id filter
+          schema:
+            type: string
         - name: start_at
           in: query
-          schema: { type: integer }
+          description: Optional start unix timestamp
+          schema:
+            type: integer
         - name: end_at
           in: query
-          schema: { type: integer }
+          description: Optional end unix timestamp
+          schema:
+            type: integer
         - name: limit
           in: query
-          schema: { type: integer }
+          description: Optional page size
+          schema:
+            type: integer
         - name: cursor
           in: query
-          schema: { type: string }
+          description: Optional event-id cursor
+          schema:
+            type: string
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -1751,10 +2357,12 @@ paths:
         - name: q
           in: query
           required: true
+          description: Search query
           schema:
             type: string
         - name: limit
           in: query
+          description: 'Max results (default: 10)'
           schema:
             type: integer
         - name: tags
@@ -1788,13 +2396,21 @@ paths:
         - name: q
           in: query
           required: true
+          description: Search query
           schema:
             type: string
+        - name: scope_level
+          in: query
+          description: 'Cross-scope level (default: workspace)'
+          schema:
+            type: string
+            enum: [workspace, system, tenant]
+            default: workspace
         - name: limit
           in: query
+          description: 'Max results (default: 10)'
           schema:
             type: integer
-        - $ref: '#/components/parameters/ScopeLevel'
         - name: tags
           in: query
           description: Comma-separated tag filter for knowledge results
@@ -1826,30 +2442,30 @@ paths:
         - name: q
           in: query
           required: true
+          description: Search query
           schema:
             type: string
-          description: Search query
         - name: detail
           in: query
+          description: 'Detail level for results (default: overview)'
           schema:
             type: string
             enum: [abstract, overview, full]
-          description: Detail level for episode summaries
         - name: limit
           in: query
+          description: 'Max results (default: 10)'
           schema:
             type: integer
-          description: Maximum number of episodes to return
         - name: start_at
           in: query
+          description: Unix timestamp lower bound
           schema:
             type: integer
-          description: Unix timestamp lower bound for time range filter
         - name: end_at
           in: query
+          description: Unix timestamp upper bound
           schema:
             type: integer
-          description: Unix timestamp upper bound for time range filter
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -1892,7 +2508,7 @@ paths:
                 detailLevel:
                   type: string
                   enum: [abstract, overview, full]
-                  description: Detail level for the summary
+                  description: 'Detail level (default: overview)'
                 scope:
                   $ref: '#/components/schemas/Scope'
       responses:
@@ -1924,15 +2540,16 @@ paths:
                 detailLevel:
                   type: string
                   enum: [abstract, overview, full]
-                includeDeclarative:
-                  type: boolean
-                  description: Include declarative knowledge in synthesis
+                  description: 'Detail level (default: overview)'
                 includeEpisodic:
                   type: boolean
-                  description: Include episodic memory in synthesis
+                  description: 'Include episodic memory (default: true)'
+                includeDeclarative:
+                  type: boolean
+                  description: 'Include declarative memory (default: true)'
                 limit:
                   type: integer
-                  description: Maximum number of sources to include
+                  description: 'Max sources (default: 10)'
                 timeRange:
                   type: object
                   properties:
@@ -1942,6 +2559,7 @@ paths:
                     end_at:
                       type: integer
                       description: Unix timestamp upper bound
+                  description: Optional time range filter
                 scope:
                   $ref: '#/components/schemas/Scope'
       responses:
@@ -1959,29 +2577,29 @@ paths:
         - name: q
           in: query
           required: true
+          description: Search query
           schema:
             type: string
-          description: Search query
         - name: types
           in: query
+          description: Comma-separated cognitive types (episodic, semantic, procedural, working)
           schema:
             type: string
-          description: Comma-separated cognitive types (episodic, semantic, procedural, working)
         - name: limit
           in: query
+          description: 'Max results (default: 10)'
           schema:
             type: integer
-          description: Maximum number of results
         - name: minimumTrustScore
           in: query
+          description: Minimum trust score filter
           schema:
             type: number
-          description: Minimum trust score filter
         - name: activeOnly
           in: query
+          description: 'Only return active memories (default: true)'
           schema:
             type: boolean
-          description: Only return active memories (default true)
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -2007,30 +2625,30 @@ paths:
       parameters:
         - name: view
           in: query
+          description: 'Profile view type (default: user)'
           schema:
             type: string
             enum: [user, operator, workspace]
-          description: Profile view type (default user)
-        - name: min_trust
-          in: query
-          schema:
-            type: number
-          description: Minimum trust score filter
-        - name: includeProvisional
-          in: query
-          schema:
-            type: boolean
-          description: Include provisional knowledge entries (default false — profiles surface trusted knowledge by default)
-        - name: includeDisputed
-          in: query
-          schema:
-            type: boolean
-          description: Include disputed knowledge entries (default false)
         - name: sections
           in: query
+          description: 'Comma-separated profile sections to include (default: all)'
           schema:
             type: string
-          description: Comma-separated profile sections to include
+        - name: min_trust
+          in: query
+          description: Minimum trust score filter
+          schema:
+            type: number
+        - name: includeProvisional
+          in: query
+          description: 'Include provisional knowledge entries (default: false — profiles are trusted-only)'
+          schema:
+            type: boolean
+        - name: includeDisputed
+          in: query
+          description: 'Include disputed knowledge entries (default: false)'
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -2055,14 +2673,14 @@ paths:
       parameters:
         - name: q
           in: query
+          description: Search query (omit it to list all active playbooks)
           schema:
             type: string
-          description: Search query (optional — omit to list all active playbooks)
         - name: limit
           in: query
+          description: 'Max results of a search (default: 20)'
           schema:
             type: integer
-          description: Maximum results (for search)
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -2118,17 +2736,18 @@ paths:
                   description: Playbook title
                 description:
                   type: string
-                  description: Playbook description
+                  description: What this playbook is for
                 sessionId:
                   type: string
-                  description: Session ID containing the task to extract
+                  description: Session to derive the playbook from
                 tags:
                   type: array
                   items:
                     type: string
+                  description: Optional tags
                 sourceWorkingMemoryId:
                   type: integer
-                  description: Optional working memory ID that triggered extraction
+                  description: Optional working memory id that anchors the source task
                 scope:
                   $ref: '#/components/schemas/Scope'
       responses:
@@ -2184,7 +2803,7 @@ paths:
           schema:
             type: integer
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -2192,33 +2811,42 @@ paths:
               properties:
                 title:
                   type: string
+                  description: Playbook title
                 description:
                   type: string
+                  description: What this playbook is for
                 instructions:
                   type: string
+                  description: Step-by-step instructions
                 references:
                   type: array
                   items:
                     type: string
+                  description: Referenced files, URLs, or tools
                 templates:
                   type: array
                   items:
                     type: string
+                  description: Reusable templates or patterns
                 scripts:
                   type: array
                   items:
                     type: string
+                  description: Commands or scripts
                 assets:
                   type: array
                   items:
                     type: string
+                  description: Associated assets
                 tags:
                   type: array
                   items:
                     type: string
+                  description: Optional tags for categorization
                 status:
                   type: string
                   enum: [draft, active, deprecated, archived]
+                  description: Playbook status
                 scope:
                   $ref: '#/components/schemas/Scope'
       responses:
@@ -2258,10 +2886,10 @@ paths:
               properties:
                 instructions:
                   type: string
-                  description: New instructions
+                  description: Updated instructions
                 revisionReason:
                   type: string
-                  description: Reason for the revision
+                  description: Why the playbook is being revised
                 sourceSessionId:
                   type: string
                   description: Optional session ID that triggered the revision
@@ -2290,6 +2918,11 @@ paths:
           required: true
           schema:
             type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Usage recorded
@@ -2336,8 +2969,11 @@ paths:
                   enum: [related_to, supports, contradicts, supersedes, depends_on, solves, applies_to, derived_from]
                 confidence:
                   type: number
+                  description: Confidence score 0-1 (default 0.5)
                 auto_generated:
                   type: boolean
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '201':
           description: Association created
@@ -2357,6 +2993,7 @@ paths:
         - name: kind
           in: path
           required: true
+          description: Type of the source artifact
           schema:
             type: string
             enum: [knowledge, playbook, working_memory, work_item]
@@ -2365,6 +3002,11 @@ paths:
           required: true
           schema:
             type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Associations from and to the artifact
@@ -2396,14 +3038,20 @@ paths:
                 kind:
                   type: string
                   enum: [knowledge, playbook, working_memory, work_item]
+                  description: Type of the source artifact
                 id:
                   type: integer
+                  description: ID of the source artifact
                 maxDepth:
                   type: integer
+                  description: Max traversal depth
                   default: 2
                 maxNodes:
                   type: integer
+                  description: Max nodes to return
                   default: 20
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Association graph
@@ -2437,6 +3085,11 @@ paths:
           required: true
           schema:
             type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Association deleted
@@ -2560,14 +3213,14 @@ paths:
       parameters:
         - name: limit
           in: query
+          description: Maximum number of documents to return (default 50)
           schema:
             type: integer
-          description: Maximum number of documents to return (default 50)
         - name: cursor
           in: query
+          description: Pagination cursor
           schema:
             type: integer
-          description: Pagination cursor
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -2626,40 +3279,40 @@ paths:
       parameters:
         - name: includeEvidence
           in: query
+          description: Include evidence citations
           schema:
             type: boolean
-          description: Include evidence citations
         - name: includeTrustMetadata
           in: query
+          description: Include trust scores and states
           schema:
             type: boolean
-          description: Include trust scores and states
         - name: includeChangelog
           in: query
+          description: Include knowledge changelog
           schema:
             type: boolean
-          description: Include knowledge changelog
         - name: changelogLimit
           in: query
+          description: Maximum changelog entries
           schema:
             type: integer
-          description: Maximum changelog entries
         - name: groupBy
           in: query
+          description: How to group knowledge into files (default knowledge_class)
           schema:
             type: string
             enum: [knowledge_class, topic, tag, flat]
-          description: How to group knowledge into files (default knowledge_class)
         - name: tags
           in: query
+          description: Comma-separated tags to restrict the export to
           schema:
             type: string
-          description: Comma-separated tags to restrict the export to
         - name: includeSourceDocuments
           in: query
+          description: Include source document references
           schema:
             type: boolean
-          description: Include source document references
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -2707,10 +3360,10 @@ paths:
                     enum: [orphan_knowledge, evidence_concentration, trust_distribution, contradiction_cluster, stale_provisional, ontology_violation]
                   description: Restrict lint to specific categories
                 maxIssues:
-                  type: integer
+                  type: number
                   description: Maximum number of issues to return
                 minOrphanAgeDays:
-                  type: integer
+                  type: number
                   description: Minimum age in days for orphan detection
                 filterByTags:
                   type: array
@@ -2814,14 +3467,16 @@ paths:
           schema:
             type: integer
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
               properties:
-                title: { type: string }
-                detail: { type: string, nullable: true }
+                title:
+                  type: string
+                detail:
+                  type: string
                 status:
                   type: string
                   enum: [open, in_progress, blocked, done]
@@ -2830,6 +3485,8 @@ paths:
                   enum: [private, shared_collaboration, workspace, tenant]
                 expectedVersion:
                   type: integer
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Updated work item
@@ -2862,6 +3519,8 @@ paths:
                   $ref: '#/components/schemas/ActorRef'
                 leaseSeconds:
                   type: integer
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Claim result
@@ -2902,7 +3561,8 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: integer }
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -2915,6 +3575,8 @@ paths:
                   $ref: '#/components/schemas/ActorRef'
                 leaseSeconds:
                   type: integer
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Renewed claim
@@ -2933,7 +3595,8 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: integer }
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -2946,6 +3609,8 @@ paths:
                   $ref: '#/components/schemas/ActorRef'
                 reason:
                   type: string
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Released claim
@@ -2964,7 +3629,8 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: integer }
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -2981,6 +3647,10 @@ paths:
                   type: string
                 context_bundle_ref:
                   type: string
+                expires_at:
+                  type: integer
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '201':
           description: Created handoff
@@ -2996,6 +3666,11 @@ paths:
       tags: [retrieval]
       summary: List pending handoffs
       parameters:
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum: [inbound, outbound, all]
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3021,7 +3696,8 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: integer }
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -3034,6 +3710,8 @@ paths:
                   $ref: '#/components/schemas/ActorRef'
                 reason:
                   type: string
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Accepted handoff
@@ -3052,7 +3730,8 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: integer }
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -3065,6 +3744,8 @@ paths:
                   $ref: '#/components/schemas/ActorRef'
                 reason:
                   type: string
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Rejected handoff
@@ -3083,7 +3764,8 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: integer }
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -3096,6 +3778,8 @@ paths:
                   $ref: '#/components/schemas/ActorRef'
                 reason:
                   type: string
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Canceled handoff
@@ -3113,16 +3797,25 @@ paths:
       parameters:
         - name: cursor
           in: query
-          schema: { type: string }
+          description: Optional event-id cursor
+          schema:
+            type: string
         - name: session_id
           in: query
-          schema: { type: string }
+          description: Optional session filter
+          schema:
+            type: string
         - name: entity_kind
           in: query
-          schema: { type: string }
+          description: Optional entity kind filter
+          schema:
+            type: string
+            enum: [turn, working_memory, knowledge_memory, work_item, association, playbook, playbook_revision, session_state, work_claim, handoff]
         - name: entity_id
           in: query
-          schema: { type: string }
+          description: Optional entity id filter
+          schema:
+            type: string
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3209,9 +3902,21 @@ paths:
       tags: [observability]
       summary: Poll for knowledge changes using a durable cursor or a legacy timestamp
       parameters:
-        - $ref: '#/components/parameters/Since'
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/ScopeLevel'
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: scope_level
+          in: query
+          schema:
+            type: string
+            enum: [scope, workspace, system, tenant]
+            default: scope
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3387,12 +4092,15 @@ paths:
       summary: Assemble context with the full debug trace included
       description: Same assembly as GET /v1/context but always includes the debug trace; pass as_of to reconstruct context at a historical timestamp.
       parameters:
-        - $ref: '#/components/parameters/Query'
-        - name: as_of
+        - name: query
           in: query
           schema:
+            type: string
+        - name: as_of
+          in: query
+          description: Unix timestamp (seconds) of a past state to inspect
+          schema:
             type: number
-          description: Unix timestamp (seconds) to reconstruct context as of
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3410,12 +4118,15 @@ paths:
       tags: [observability]
       summary: Inspect the assembled session state
       parameters:
-        - $ref: '#/components/parameters/Query'
-        - name: as_of
+        - name: query
           in: query
           schema:
+            type: string
+        - name: as_of
+          in: query
+          description: Unix timestamp (seconds) of a past state to inspect
+          schema:
             type: number
-          description: Unix timestamp (seconds) to reconstruct session state as of
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3438,12 +4149,15 @@ paths:
       tags: [observability]
       summary: Inspect knowledge-retrieval reasoning for an assembled context
       parameters:
-        - $ref: '#/components/parameters/Query'
-        - name: as_of
+        - name: query
           in: query
           schema:
+            type: string
+        - name: as_of
+          in: query
+          description: Unix timestamp (seconds) of a past state to inspect
+          schema:
             type: number
-          description: Unix timestamp (seconds) to reconstruct retrieval as of
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3510,6 +4224,8 @@ paths:
               properties:
                 limit:
                   type: integer
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Reverification batch result
@@ -3539,6 +4255,11 @@ paths:
           required: true
           schema:
             type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
       responses:
         '200':
           description: Knowledge trust assessment
@@ -3565,14 +4286,14 @@ paths:
         - name: id
           in: path
           required: true
+          description: Session identifier
           schema:
             type: string
-          description: Session identifier
         - name: contract
           in: query
+          description: Context contract name to assemble under
           schema:
             type: string
-          description: Context contract name to assemble under
       requestBody:
         required: false
         content:
@@ -3606,9 +4327,9 @@ paths:
         - name: id
           in: path
           required: true
+          description: Session identifier
           schema:
             type: string
-          description: Session identifier
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3639,14 +4360,14 @@ paths:
         - name: id
           in: path
           required: true
+          description: Session identifier
           schema:
             type: string
-          description: Session identifier
         - name: contract
           in: query
+          description: Context contract name to assemble under
           schema:
             type: string
-          description: Context contract name to assemble under
       requestBody:
         required: false
         content:
@@ -3700,8 +4421,17 @@ paths:
       tags: [observability]
       summary: Open an event stream for memory events
       parameters:
-        - $ref: '#/components/parameters/EventTypes'
-        - $ref: '#/components/parameters/ScopeLevel'
+        - name: scope_level
+          in: query
+          schema:
+            type: string
+            enum: [scope, workspace, system, tenant]
+            default: scope
+        - name: event_types
+          in: query
+          description: 'Comma-separated event types (default: all)'
+          schema:
+            type: string
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -3731,16 +4461,17 @@ paths:
       parameters:
         - name: max_results
           in: query
+          description: 'Maximum surprise results to return (default: 10)'
           schema:
             type: integer
         - name: min_score
           in: query
-          description: Minimum surprise score threshold (0-1)
+          description: Minimum surprise score threshold 0-1
           schema:
             type: number
         - name: max_depth
           in: query
-          description: Maximum graph traversal depth for centrality
+          description: Maximum graph traversal depth
           schema:
             type: integer
         - $ref: '#/components/parameters/ScopeTenant'
@@ -3781,6 +4512,9 @@ paths:
                         type: integer
                       avgDegree:
                         type: number
+                  sampledNodes:
+                    type: integer
+                    description: Given above 5,000 nodes, where only the paths from so many of them were followed. The scores are then estimates.
                   timestamp:
                     type: number
         '501':
@@ -3798,6 +4532,7 @@ paths:
       parameters:
         - name: token_budget
           in: query
+          description: Token budget for the report
           schema:
             type: integer
         - name: sections
@@ -3853,7 +4588,7 @@ paths:
         - name: timestamp
           in: query
           required: true
-          description: Epoch seconds to query
+          description: Unix timestamp (epoch seconds) to query facts at
           schema:
             type: number
         - $ref: '#/components/parameters/ScopeTenant'
@@ -3877,6 +4612,11 @@ paths:
                     type: number
                   usedFastPath:
                     type: boolean
+                  exact:
+                    type: boolean
+                  reason:
+                    type: string
+                    description: Why the answer is not exact
         '400':
           description: Missing or invalid timestamp
           content:
@@ -3889,17 +4629,23 @@ paths:
       tags: [phase5]
       summary: Run knowledge reflection to discover new facts from patterns
       requestBody:
+        required: false
         content:
           application/json:
             schema:
               type: object
               properties:
                 maxFacts:
-                  type: integer
+                  type: number
+                  description: 'Maximum new facts to produce (default: 10)'
                 includePlaybooks:
                   type: boolean
+                  description: 'Include playbook-derived patterns (default: true)'
                 rateLimitKey:
                   type: string
+                  description: Key for rate-limiting reflection calls
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Reflection result
@@ -3968,6 +4714,7 @@ paths:
       tags: [phase5]
       summary: Derive new outputs from reflection results
       requestBody:
+        required: false
         content:
           application/json:
             schema:
@@ -3977,8 +4724,13 @@ paths:
                   type: array
                   items:
                     type: string
+                    enum: [playbook_candidate, coding_rule, anti_pattern, project_summary]
+                  description: 'Output types to produce (default: all)'
                 maxOutputs:
-                  type: integer
+                  type: number
+                  description: 'Maximum outputs to return (default: 20)'
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Derived outputs
@@ -4012,18 +4764,19 @@ paths:
       parameters:
         - name: since
           in: query
-          description: Epoch seconds to filter actions after
+          description: Only include actions after this timestamp (epoch seconds)
           schema:
             type: number
-        - name: limit
-          in: query
-          schema:
-            type: integer
         - name: action_types
           in: query
           description: Comma-separated action types (retired, expired, demoted, reflected, merged, derived, reverified)
           schema:
             type: string
+        - name: limit
+          in: query
+          description: 'Maximum actions to return (default: 100)'
+          schema:
+            type: integer
         - $ref: '#/components/parameters/ScopeTenant'
         - $ref: '#/components/parameters/ScopeSystem'
         - $ref: '#/components/parameters/ScopeWorkspace'
@@ -4077,6 +4830,7 @@ paths:
       parameters:
         - name: token_budget
           in: query
+          description: 'Maximum token budget (default: 1500)'
           schema:
             type: integer
         - $ref: '#/components/parameters/ScopeTenant'
@@ -4153,10 +4907,13 @@ paths:
               properties:
                 aliasMap:
                   type: object
+                  description: Canonical names, each with a list of its aliases
                   additionalProperties:
                     type: array
                     items:
                       type: string
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Alias map updated
@@ -4181,11 +4938,12 @@ paths:
       parameters:
         - name: min_similarity
           in: query
-          description: Minimum similarity threshold (0-1)
+          description: 'Minimum similarity score 0-1 (default: 0.85)'
           schema:
             type: number
         - name: max_candidates
           in: query
+          description: 'Maximum candidates to return (default: 20)'
           schema:
             type: integer
         - $ref: '#/components/parameters/ScopeTenant'
@@ -4240,6 +4998,7 @@ paths:
               properties:
                 ontology:
                   type: object
+                  required: [entityTypes, relationshipConstraints, validationRules]
                   properties:
                     entityTypes:
                       type: array
@@ -4285,6 +5044,8 @@ paths:
                           severity:
                             type: string
                             enum: [error, warning]
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Ontology updated
@@ -4317,14 +5078,19 @@ paths:
               properties:
                 name:
                   type: string
-                knowledgeClassFilter:
-                  type: array
-                  items:
-                    type: string
+                  description: Bundle name
                 includeTags:
                   type: array
                   items:
                     type: string
+                  description: Filter exported knowledge by tags
+                knowledgeClassFilter:
+                  type: array
+                  items:
+                    type: string
+                  description: Filter by knowledge class
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Export result
@@ -4378,13 +5144,17 @@ paths:
               properties:
                 bundle:
                   type: object
-                  description: The bundle object from a previous export
+                  description: The MemoryBundle object to import
                 conflictResolution:
                   type: string
                   enum: [skip, overwrite, merge, trust_higher]
+                  description: 'How to resolve conflicts with existing knowledge (default: skip)'
                   default: skip
                 preserveTrust:
                   type: boolean
+                  description: 'Preserve trust scores from the bundle (default: false)'
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Import result
@@ -4435,16 +5205,20 @@ paths:
                   type: array
                   items:
                     type: object
-                    required: [title, contentHash]
                     properties:
                       title:
                         type: string
+                        description: Document title (used to match stored documents)
                       contentHash:
                         type: string
-                        description: SHA-256 hash of the document content
+                        description: SHA-256 hash of current content
                       content:
                         type: string
-                        description: New content for re-ingestion (optional)
+                        description: New content to re-ingest (required when document has changed)
+                    required: [title, contentHash]
+                  description: Documents to check and refresh
+                scope:
+                  $ref: '#/components/schemas/Scope'
       responses:
         '200':
           description: Refresh result
@@ -4463,16 +5237,833 @@ paths:
                       type: object
                   invalidatedFactCount:
                     type: integer
+                  reIngestedFactCount:
+                    type: integer
         '501':
           description: Document refresh is unavailable on async-only deployments without sync adapter access
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-                  reIngestedFactCount:
-                    type: integer
         '400':
           description: Invalid documents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/correct:
+    post:
+      tags: [beliefs]
+      summary: Correct what is wrong or has changed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ref, kind, reason]
+              properties:
+                ref:
+                  type: object
+                  properties:
+                    kind:
+                      type: string
+                      enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+                    id:
+                      type: integer
+                    start:
+                      type: integer
+                    end:
+                      type: integer
+                  required: [kind, id]
+                  description: What is corrected
+                kind:
+                  type: string
+                  enum: [wrong, changed]
+                  description: '"wrong" hides the claim and its words; "changed" keeps it true for its time'
+                to:
+                  type: string
+                  description: 'What is so instead: a whole claim, not only the new value'
+                since:
+                  type: integer
+                  description: 'With "changed" and "to": the unix second from which the new claim holds'
+                reason:
+                  type: string
+                  description: Why. It is kept with the ruling
+                reach:
+                  type: string
+                  enum: [scope, workspace, tenant]
+                  description: 'How far it applies (default: scope)'
+                dryRun:
+                  type: boolean
+                  description: Report what it would do and change nothing
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Correct what is wrong or has changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionReport'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/{kind}/{id}/why:
+    get:
+      tags: [beliefs]
+      summary: Why something is believed
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          description: What kind of thing it is
+          schema:
+            type: string
+            enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: at_event
+          in: query
+          description: As it was after this event
+          schema:
+            anyOf:
+              - type: number
+              - type: string
+        - name: at_time
+          in: query
+          description: As it was at this unix second
+          schema:
+            type: integer
+        - name: max_sets
+          in: query
+          description: Most sets of words to give
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
+      responses:
+        '200':
+          description: Why something is believed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Explanation'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/{kind}/{id}/when:
+    get:
+      tags: [beliefs]
+      summary: When something was believed
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          description: What kind of thing it is
+          schema:
+            type: string
+            enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
+      responses:
+        '200':
+          description: When something was believed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [intervals]
+                properties:
+                  intervals:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BeliefInterval'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/{kind}/{id}/blame:
+    get:
+      tags: [beliefs]
+      summary: The words that made something believed
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          description: What kind of thing it is
+          schema:
+            type: string
+            enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: at_event
+          in: query
+          description: As it was after this event
+          schema:
+            anyOf:
+              - type: number
+              - type: string
+        - name: at_time
+          in: query
+          description: As it was at this unix second
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
+      responses:
+        '200':
+          description: The words that made something believed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Blame'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/dependents:
+    get:
+      tags: [beliefs]
+      summary: What rests on a thing or an origin
+      parameters:
+        - name: kind
+          in: query
+          description: What kind of thing
+          schema:
+            type: string
+            enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+        - name: id
+          in: query
+          description: Its id
+          schema:
+            type: integer
+        - name: start
+          in: query
+          description: Start of a stretch of its text
+          schema:
+            type: integer
+        - name: end
+          in: query
+          description: End of that stretch
+          schema:
+            type: integer
+        - name: origin
+          in: query
+          description: An origin, as a witness names it
+          schema:
+            type: string
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
+      responses:
+        '200':
+          description: What rests on a thing or an origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dependents'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/forget:
+    post:
+      tags: [beliefs]
+      summary: Hide a claim without erasing it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ref, reason]
+              properties:
+                ref:
+                  type: object
+                  properties:
+                    kind:
+                      type: string
+                      enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+                    id:
+                      type: integer
+                    start:
+                      type: integer
+                    end:
+                      type: integer
+                  required: [kind, id]
+                  description: What is corrected
+                reason:
+                  type: string
+                  description: Why. It is kept with the ruling
+                reach:
+                  type: string
+                  enum: [scope, workspace, tenant]
+                  description: 'How far it applies (default: scope)'
+                dryRun:
+                  type: boolean
+                  description: Report what it would do and change nothing
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Hide a claim without erasing it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionReport'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/proposals:
+    get:
+      tags: [beliefs]
+      summary: Corrections that wait for a decision
+      parameters:
+        - name: limit
+          in: query
+          description: 'Max results (default: 50)'
+          schema:
+            type: integer
+        - name: cursor
+          in: query
+          description: nextCursor of the page before
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
+      responses:
+        '200':
+          description: Corrections that wait for a decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalPage'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/rulings/{id}/confirm:
+    post:
+      tags: [beliefs]
+      summary: Apply a proposed correction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  description: Why. It is kept with the ruling
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Apply a proposed correction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionReport'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Decided already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/rulings/{id}/restore:
+    post:
+      tags: [beliefs]
+      summary: Undo a ruling, or decline a proposal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  description: Why. It is kept with the ruling
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Undo a ruling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionReport'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/branch:
+    post:
+      tags: [beliefs]
+      summary: Try corrections on a copy of memory, which is not kept
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [changes]
+              properties:
+                at:
+                  type: object
+                  properties:
+                    event:
+                      type: string
+                    time:
+                      type: integer
+                  description: 'Branch from this point (default: now)'
+                changes:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    properties:
+                      ref:
+                        type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+                          id:
+                            type: integer
+                          start:
+                            type: integer
+                          end:
+                            type: integer
+                        required: [kind, id]
+                        description: What is corrected
+                      kind:
+                        type: string
+                        enum: [wrong, changed]
+                        description: '"wrong" hides the claim and its words; "changed" keeps it true for its time'
+                      to:
+                        type: string
+                        description: 'What is so instead: a whole claim, not only the new value'
+                      since:
+                        type: integer
+                        description: 'With "changed" and "to": the unix second from which the new claim holds'
+                      reason:
+                        type: string
+                        description: Why. It is kept with the ruling
+                      reach:
+                        type: string
+                        enum: [scope, workspace, tenant]
+                        description: 'How far it applies (default: scope)'
+                    required: [ref, kind, reason]
+                  description: Corrections to try, in this order
+                question:
+                  type: string
+                  description: Show the context for this question, before and after
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Try corrections on a copy of memory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchReport'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/replay:
+    post:
+      tags: [beliefs]
+      summary: Go through history again without some of it
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: object
+                  properties:
+                    event:
+                      type: string
+                    time:
+                      type: integer
+                  description: Take decisions again from this point
+                to:
+                  type: object
+                  properties:
+                    event:
+                      type: string
+                    time:
+                      type: integer
+                  description: 'Replay up to this point (default: now)'
+                without:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+                      id:
+                        type: integer
+                      start:
+                        type: integer
+                      end:
+                        type: integer
+                    required: [kind, id]
+                  description: What to leave out
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Go through history again without some of it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayReport'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/bisect:
+    post:
+      tags: [beliefs]
+      summary: Find what changed what a context shows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, shows]
+              properties:
+                question:
+                  type: string
+                  description: The question that the context is for
+                shows:
+                  type: string
+                  description: Words to look for in what the context shows, in any case
+                good:
+                  type: object
+                  properties:
+                    event:
+                      type: string
+                    time:
+                      type: integer
+                  description: 'Search from this point (default: before everything)'
+                bad:
+                  type: object
+                  properties:
+                    event:
+                      type: string
+                    time:
+                      type: integer
+                  description: 'Search up to this point (default: now)'
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: Find what changed what a context shows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BisectResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/smallest-change:
+    post:
+      tags: [beliefs]
+      summary: The fewest words that a belief hangs on
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ref]
+              properties:
+                ref:
+                  type: object
+                  properties:
+                    kind:
+                      type: string
+                      enum: [fact, summary, playbook, association, work_item, handoff, document, turn]
+                    id:
+                      type: integer
+                    start:
+                      type: integer
+                    end:
+                      type: integer
+                  required: [kind, id]
+                  description: What is believed or not
+                maxTests:
+                  type: integer
+                  description: How many sets to try (at most and by default 50)
+                scope:
+                  $ref: '#/components/schemas/Scope'
+      responses:
+        '200':
+          description: The fewest words that a belief hangs on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SmallestChange'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not allowed for this key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nothing there that the caller may read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/beliefs/verify:
+    get:
+      tags: [beliefs]
+      summary: Rebuild every standing of the tenant and compare
+      security:
+        - bearerAuth: []
+        - adminKey: []
+      parameters:
+        - $ref: '#/components/parameters/ScopeTenant'
+        - $ref: '#/components/parameters/ScopeSystem'
+        - $ref: '#/components/parameters/ScopeWorkspace'
+        - $ref: '#/components/parameters/ScopeCollaboration'
+        - $ref: '#/components/parameters/ScopeId'
+      responses:
+        '200':
+          description: Rebuild every standing of the tenant and compare
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyReport'
+        '403':
+          description: Not allowed for this key
           content:
             application/json:
               schema:

@@ -84,7 +84,11 @@ function collectFeatures(tokens: string[]): Map<string, number> {
   return features;
 }
 
-function hashFeature(feature: string, dimensions: number, seed: number): {
+function hashFeature(
+  feature: string,
+  dimensions: number,
+  seed: number,
+): {
   index: number;
   sign: number;
 } {

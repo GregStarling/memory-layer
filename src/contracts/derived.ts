@@ -1,10 +1,12 @@
 import type { MemoryScope } from './identity.js';
 
-export type BuiltInDerivedOutputType =
-  | 'playbook_candidate'
-  | 'coding_rule'
-  | 'anti_pattern'
-  | 'project_summary';
+export const DERIVED_OUTPUT_TYPES = [
+  'playbook_candidate',
+  'coding_rule',
+  'anti_pattern',
+  'project_summary',
+] as const;
+export type BuiltInDerivedOutputType = (typeof DERIVED_OUTPUT_TYPES)[number];
 
 /**
  * Output type for derivation. Accepts built-in types and custom string

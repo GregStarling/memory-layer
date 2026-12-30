@@ -19,7 +19,7 @@ describe('reverification workflows', () => {
     vi.useRealTimers();
   });
 
-  it('demotes stale project facts that need reconfirmation', async () => {
+  it('demotes nothing because time has passed', async () => {
     const scope = makeScope();
     const knowledge = adapter.insertKnowledgeMemory({
       ...scope,
@@ -65,8 +65,8 @@ describe('reverification workflows', () => {
     });
     const updated = adapter.getKnowledgeMemoryById(knowledge.id);
 
-    expect(report.demotedKnowledgeIds).toContain(knowledge.id);
-    expect(updated?.knowledge_state).toBe('provisional');
+    expect(report.demotedKnowledgeIds).toEqual([]);
+    expect(updated?.knowledge_state).toBe('trusted');
     expect(updated?.next_reverification_at).not.toBeNull();
     await manager.close();
   });
@@ -127,8 +127,9 @@ describe('reverification workflows', () => {
 
     expect(result.reverifiedKnowledgeIds).toContain(knowledge.id);
     expect(updated?.knowledge_state).toBe('trusted');
-    expect(updated?.confirmation_count).toBe(2);
-    expect(updated?.last_confirmed_at).toBe(Math.floor(Date.now() / 1000));
+    // Its host, the user and the system.
+    expect(updated?.confirmation_count).toBe(3);
+    expect(updated?.last_verified_at).toBe(Math.floor(Date.now() / 1000));
     expect(updated?.next_reverification_at).toBeGreaterThan(Math.floor(Date.now() / 1000));
     expect(evidence).toHaveLength(2);
     await manager.close();

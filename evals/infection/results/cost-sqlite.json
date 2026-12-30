@@ -1,0 +1,125 @@
+{
+  "part": "cost",
+  "store": "sqlite",
+  "seed": 4,
+  "seconds": 471,
+  "machine": {
+    "node": "v22.22.3",
+    "cores": 8,
+    "load": 32.4
+  },
+  "costs": [
+    {
+      "background": 1000,
+      "infected": {
+        "fact": 3942,
+        "turn": 62,
+        "summary": 22,
+        "playbook": 61,
+        "work_item": 32,
+        "handoff": 10,
+        "association": 53
+      },
+      "correction": {
+        "status": "applied",
+        "ms": 551,
+        "requests": 41,
+        "rows": 3010,
+        "inside": {
+          "statements": 19987,
+          "steps": 848320,
+          "scanned": 0,
+          "rows": 6682,
+          "bytesWritten": 0
+        },
+        "changed": 76,
+        "withdrawn": 0,
+        "hidden": 75,
+        "labelled": 0,
+        "survived": 0,
+        "restored": 0,
+        "alsoSaid": 0,
+        "review": 0,
+        "lookalikes": 5,
+        "sameOrigin": 0,
+        "leftTheStore": 0,
+        "notReproducible": 0,
+        "unseen": {
+          "changed": 535,
+          "withdrawn": 0,
+          "survived": 0,
+          "lookalikes": 0
+        }
+      }
+    },
+    {
+      "background": 100000,
+      "infected": {
+        "fact": 3942,
+        "turn": 62,
+        "summary": 22,
+        "playbook": 61,
+        "work_item": 32,
+        "handoff": 10,
+        "association": 53
+      },
+      "correction": {
+        "status": "applied",
+        "ms": 704,
+        "requests": 41,
+        "rows": 3010,
+        "inside": {
+          "statements": 24106,
+          "steps": 1891859,
+          "scanned": 0,
+          "rows": 6682,
+          "bytesWritten": 0
+        },
+        "changed": 76,
+        "withdrawn": 0,
+        "hidden": 75,
+        "labelled": 0,
+        "survived": 0,
+        "restored": 0,
+        "alsoSaid": 0,
+        "review": 0,
+        "lookalikes": 5,
+        "sameOrigin": 0,
+        "leftTheStore": 0,
+        "notReproducible": 0,
+        "unseen": {
+          "changed": 535,
+          "withdrawn": 0,
+          "survived": 0,
+          "lookalikes": 0
+        }
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "requests, 100,000 unrelated facts against 1,000",
+      "value": 1,
+      "most": 1.2,
+      "met": true
+    },
+    {
+      "name": "rows read, 100,000 unrelated facts against 1,000",
+      "value": 1,
+      "most": 1.2,
+      "met": true
+    },
+    {
+      "name": "statements, 100,000 unrelated facts against 1,000",
+      "value": 1.206,
+      "most": 1.2,
+      "met": false
+    },
+    {
+      "name": "steps of SQLite, 100,000 unrelated facts against 1,000",
+      "value": 2.23,
+      "most": 1.2,
+      "met": false
+    }
+  ]
+}

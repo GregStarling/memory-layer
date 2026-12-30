@@ -3,16 +3,18 @@ import { ValidationError } from '../../contracts/errors.js';
 import type {
   AppliedContextContract,
   ContextContract,
+  ContextContractReference,
   ContextEscalationChange,
   ContextEscalationDecision,
   ContextEscalationPolicy,
-  ContextEscalationRuleDecision,
   ContextGovernanceSnapshot,
   ContextInvariant,
   ContextRequest,
   ContextRequestResolution,
   ContextWarning,
+  PersistedGovernanceState,
 } from '../../contracts/context-contract.js';
+import type { MemoryEventEntityKind, MemoryEventRecord } from '../../contracts/temporal.js';
 import { DEFAULT_CONTEXT_POLICY } from '../../contracts/policy.js';
 import { resolveContextScopeLevel } from '../context.js';
 import {
@@ -25,8 +27,10 @@ import {
   scopeLevelRank,
   viewRank,
 } from '../manager-support.js';
+import { eachEvent, isCounted, type LogCut } from '../temporal.js';
 import type { CapabilityContext } from './context.js';
-import type { ContextExpansionOptions } from '../manager-types.js';
+import type { ContextExpansionOptions, ContextRules } from '../manager-types.js';
+import { nowSeconds } from '../validation.js';
 
 /**
  * Governance namespace (Phase 6.2): context contracts, invariants, and the
@@ -60,9 +64,12 @@ export interface GovernanceCapability {
 export interface GovernanceInternal {
   ensureGovernanceLoaded(): Promise<void>;
   resolveContextContractReference(
-    reference?: import('../../contracts/context-contract.js').ContextContractReference,
+    reference?: ContextContractReference,
+    rules?: ContextRules,
   ): ContextContract | undefined;
-  getManagedInvariants(): ContextInvariant[];
+  getManagedInvariants(rules?: ContextRules): ContextInvariant[];
+  /** The rules that were in force after that event, whatever they are today. */
+  rulesAt(cut: LogCut): Promise<ContextRules>;
 }
 
 export interface GovernanceModule {
@@ -73,272 +80,245 @@ export interface GovernanceModule {
 export type GovernanceContext = Pick<CapabilityContext, 'asyncAdapter' | 'config'>;
 
 export function createGovernanceCapability(ctx: GovernanceContext): GovernanceModule {
-  const { asyncAdapter, config } = ctx;
+  const { asyncAdapter: adapter, config } = ctx;
 
-  let defaultContextContract = cloneContextContract(config.contextContract);
-  const namedContextContracts = new Map<string, ContextContract>(
-    Object.entries(config.contextContracts ?? {}).map(([name, contract]) => [
-      name,
-      cloneContextContract({ name: contract.name ?? name, ...contract })!,
-    ]),
-  );
   const configuredInvariants = mergeContextInvariants(config.invariants, undefined);
-  const contextInvariants = new Map<string, ContextInvariant>(
-    configuredInvariants.map((invariant) => [invariant.id, cloneContextInvariant(invariant)]),
-  );
+  const configuredRules = (): ContextRules => ({
+    defaultContract: cloneContextContract(config.contextContract) ?? null,
+    contracts: new Map(
+      Object.entries(config.contextContracts ?? {}).map(([name, contract]) => [
+        name,
+        cloneContextContract({ name: contract.name ?? name, ...contract })!,
+      ]),
+    ),
+    invariants: new Map(
+      configuredInvariants.map((invariant) => [invariant.id, cloneContextInvariant(invariant)]),
+    ),
+  });
+  let rules = configuredRules();
   let escalationPolicy = normalizeContextEscalationPolicy(config.escalationPolicy);
 
-  let governanceLoaded = false;
-  let governanceLoadPromise: Promise<void> | null = null;
+  let loading: Promise<void> | undefined;
+  const ready = () => (loading ??= load());
 
-  async function ensureGovernanceLoaded(): Promise<void> {
-    if (governanceLoaded) return;
-    if (governanceLoadPromise) return governanceLoadPromise;
-    governanceLoadPromise = (async () => {
-      const persisted = await asyncAdapter.getGovernanceState?.(config.scope);
-      if (persisted) {
-        if (persisted.defaultContract?.state === 'set') {
-          defaultContextContract = cloneContextContract(persisted.defaultContract.contract);
-        } else if (persisted.defaultContract?.state === 'cleared') {
-          defaultContextContract = null;
-        }
-        for (const [name, contract] of Object.entries(persisted.namedContracts)) {
-          namedContextContracts.set(name, cloneContextContract({ name: contract.name ?? name, ...contract })!);
-        }
-        for (const name of persisted.deletedContractNames) {
-          namedContextContracts.delete(name);
-        }
-        for (const inv of persisted.invariants) {
-          contextInvariants.set(inv.id, cloneContextInvariant(inv));
-        }
-        for (const invariantId of persisted.deletedInvariantIds) {
-          contextInvariants.delete(invariantId);
-        }
-        if (persisted.escalationPolicy) {
-          escalationPolicy = normalizeContextEscalationPolicy(persisted.escalationPolicy);
-        }
+  async function load(): Promise<void> {
+    const persisted = await adapter.getGovernanceState?.(config.scope);
+    if (!persisted) return;
+    rules = await overlay(persisted);
+    if (persisted.escalationPolicy) {
+      escalationPolicy = normalizeContextEscalationPolicy(persisted.escalationPolicy);
+    }
+  }
+
+  /** Lays the stored rules over the configured ones: those of today, or of an event in the log. */
+  async function overlay(persisted: PersistedGovernanceState, cut?: LogCut): Promise<ContextRules> {
+    const held = configuredRules();
+    /** The rule as the store had it, null if it was deleted and undefined if it was not there yet. */
+    const versionOf = async <T>(
+      kind: MemoryEventEntityKind,
+      id: string,
+      today: T | null,
+    ): Promise<T | null | undefined> => {
+      if (cut === undefined) return today;
+      let last: MemoryEventRecord | undefined;
+      let hasChangedSince = false;
+      const events = eachEvent((query) =>
+        adapter.getMemoryEventsByEntity(config.scope, kind, id, query),
+      );
+      for await (const event of events) {
+        if (isCounted(event, cut)) last = event;
+        else hasChangedSince = true;
       }
-      governanceLoaded = true;
-    })();
-    return governanceLoadPromise;
+      // If nothing did, it is as it was, or older than its log.
+      return hasChangedSince ? last && ((last.payload.after as T | undefined) ?? null) : today;
+    };
+
+    const { defaultContract, namedContracts, deletedContractNames } = persisted;
+    const chosen = defaultContract &&
+      (await versionOf('context_contract', '__default__', defaultContract));
+    if (chosen) {
+      held.defaultContract = chosen.state === 'set' ? cloneContextContract(chosen.contract)! : null;
+    }
+    const contracts = new Map<string, ContextContract | null>([
+      ...Object.entries(namedContracts),
+      ...deletedContractNames.map((name) => [name, null] as const),
+    ]);
+    for (const [name, today] of contracts) {
+      const contract = await versionOf('context_contract', name, today);
+      if (contract) {
+        held.contracts.set(name, cloneContextContract({ name: contract.name ?? name, ...contract })!);
+      } else if (contract === null) held.contracts.delete(name);
+    }
+    const invariants = new Map<string, ContextInvariant | null>([
+      ...persisted.invariants.map((invariant) => [invariant.id, invariant] as const),
+      ...persisted.deletedInvariantIds.map((id) => [id, null] as const),
+    ]);
+    for (const [id, today] of invariants) {
+      const invariant = await versionOf('context_invariant', id, today);
+      if (invariant) held.invariants.set(id, cloneContextInvariant(invariant));
+      else if (invariant === null) held.invariants.delete(id);
+    }
+    return held;
+  }
+
+  async function rulesAt(cut: LogCut): Promise<ContextRules> {
+    if (!adapter.getGovernanceState) return rules;
+    const persisted = await adapter.getGovernanceState(config.scope);
+    return persisted ? overlay(persisted, cut) : configuredRules();
   }
 
   function resolveContextContractReference(
-    reference?: import('../../contracts/context-contract.js').ContextContractReference,
+    reference?: ContextContractReference,
+    held: ContextRules = rules,
   ): ContextContract | undefined {
-    if (reference == null) {
-      return defaultContextContract ?? undefined;
-    }
+    const base = held.defaultContract ?? undefined;
+    if (reference == null) return base;
     if (typeof reference === 'string') {
-      const named = namedContextContracts.get(reference);
+      // The caller names it today, so one that came later is meant as it is today.
+      const named = held.contracts.get(reference) ?? rules.contracts.get(reference);
       if (!named) {
         throw new ValidationError(`Unknown context contract: ${reference}`);
       }
-      return mergeContextContract(defaultContextContract ?? undefined, {
-        name: named.name ?? reference,
-        ...named,
-      });
+      return mergeContextContract(base, { name: named.name ?? reference, ...named });
     }
-    return mergeContextContract(defaultContextContract ?? undefined, reference);
+    return mergeContextContract(base, reference);
   }
 
-  function getManagedInvariants(): ContextInvariant[] {
-    return [...contextInvariants.values()].map(cloneContextInvariant);
+  function getManagedInvariants(held: ContextRules = rules): ContextInvariant[] {
+    return [...held.invariants.values()].map(cloneContextInvariant);
   }
 
   function getGovernanceSnapshot(): ContextGovernanceSnapshot {
-    const contracts = Object.fromEntries(
-      [...namedContextContracts.entries()].map(([name, contract]) => [
-        name,
-        cloneContextContract(contract)!,
-      ]),
+    const contracts = [...rules.contracts].map(([name, value]) =>
+      [name, cloneContextContract(value)!] as const,
     );
     return {
-      defaultContract: cloneContextContract(defaultContextContract),
-      contracts,
+      defaultContract: cloneContextContract(rules.defaultContract),
+      contracts: Object.fromEntries(contracts),
       invariants: getManagedInvariants(),
       escalationPolicy: cloneContextEscalationPolicy(escalationPolicy),
     };
   }
 
-  function materializeAppliedContextContract(contract?: ContextContract): AppliedContextContract {
+  function applied(contract?: ContextContract): AppliedContextContract {
     const view = contract?.view;
-    const crossScopeLevel = resolveContextScopeLevel(
-      contract?.crossScopeLevel ?? config.crossScopeLevel,
-      view,
-    );
+    const level = contract?.crossScopeLevel ?? config.crossScopeLevel;
+    const limit = (key: 'tokenBudget' | 'maxKnowledgeItems' | 'maxRecentSummaries') =>
+      contract?.[key] ?? config.contextPolicy?.[key] ?? DEFAULT_CONTEXT_POLICY[key];
     return {
       name: contract?.name,
       view,
-      crossScopeLevel,
-      tokenBudget:
-        contract?.tokenBudget ??
-        config.contextPolicy?.tokenBudget ??
-        DEFAULT_CONTEXT_POLICY.tokenBudget,
-      maxKnowledgeItems:
-        contract?.maxKnowledgeItems ??
-        config.contextPolicy?.maxKnowledgeItems ??
-        DEFAULT_CONTEXT_POLICY.maxKnowledgeItems,
-      maxRecentSummaries:
-        contract?.maxRecentSummaries ??
-        config.contextPolicy?.maxRecentSummaries ??
-        DEFAULT_CONTEXT_POLICY.maxRecentSummaries,
+      crossScopeLevel: resolveContextScopeLevel(level, view),
+      tokenBudget: limit('tokenBudget'),
+      maxKnowledgeItems: limit('maxKnowledgeItems'),
+      maxRecentSummaries: limit('maxRecentSummaries'),
       knowledgeClasses: contract?.knowledgeClasses ? [...contract.knowledgeClasses] : null,
       minimumTrustScore: contract?.minimumTrustScore ?? null,
       includeCoordinationState: contract?.includeCoordinationState ?? false,
     };
   }
 
-  function knowledgeClassesAreBroader(
-    current: AppliedContextContract['knowledgeClasses'],
-    proposed: AppliedContextContract['knowledgeClasses'],
-  ): boolean {
-    if (current == null) return false;
-    if (proposed == null) return true;
-    const currentSet = new Set(current);
-    return proposed.some((item) => !currentSet.has(item));
-  }
-
-  function buildContextExpansionResolution(
+  function expansion(
     request: ContextRequest,
     currentContract: ContextContract | undefined,
   ): ContextRequestResolution {
     const mergedContract = mergeContextContract(currentContract, request.contract);
-    const currentApplied = currentContract ? materializeAppliedContextContract(currentContract) : null;
-    const proposedApplied = materializeAppliedContextContract(mergedContract);
+    const current = currentContract ? applied(currentContract) : null;
+    const proposed = applied(mergedContract);
     const rationale: string[] = [];
     const changeKinds: ContextEscalationChange[] = [];
+    function change(kind: ContextEscalationChange, reason: string) {
+      changeKinds.push(kind);
+      rationale.push(reason);
+    }
 
-    if ((currentApplied?.view ? viewRank(proposedApplied.view) : 0) > viewRank(currentApplied?.view)) {
-      changeKinds.push('broaden_view');
-      rationale.push('Requested a broader visibility view.');
+    const { view, crossScopeLevel: level, minimumTrustScore: trust, tokenBudget } = proposed;
+    if (current?.view && viewRank(view) > viewRank(current.view)) {
+      change('broaden_view', 'Requested a broader visibility view.');
     }
-    if (
-      (currentApplied?.crossScopeLevel
-        ? scopeLevelRank(proposedApplied.crossScopeLevel)
-        : 0) > scopeLevelRank(currentApplied?.crossScopeLevel)
-    ) {
-      changeKinds.push('widen_scope');
-      rationale.push('Requested a wider cross-scope retrieval level.');
+    const was = current?.crossScopeLevel;
+    if (was && scopeLevelRank(level) > scopeLevelRank(was)) {
+      change('widen_scope', 'Requested a wider cross-scope retrieval level.');
     }
-    if (
-      currentApplied?.minimumTrustScore != null &&
-      proposedApplied.minimumTrustScore != null &&
-      proposedApplied.minimumTrustScore < currentApplied.minimumTrustScore
-    ) {
-      changeKinds.push('lower_minimum_trust');
-      rationale.push('Requested a lower minimum trust threshold.');
+    if (current?.minimumTrustScore != null && trust != null && trust < current.minimumTrustScore) {
+      change('lower_minimum_trust', 'Requested a lower minimum trust threshold.');
     }
-    if (knowledgeClassesAreBroader(currentApplied?.knowledgeClasses ?? null, proposedApplied.knowledgeClasses)) {
-      changeKinds.push('broaden_knowledge_classes');
-      rationale.push('Requested additional knowledge classes.');
+    if (current?.knowledgeClasses) {
+      const held = new Set(current.knowledgeClasses);
+      const more = proposed.knowledgeClasses?.some((kind) => !held.has(kind)) ?? true;
+      if (more) change('broaden_knowledge_classes', 'Requested additional knowledge classes.');
     }
-    if (
-      currentApplied &&
-      !currentApplied.includeCoordinationState &&
-      proposedApplied.includeCoordinationState
-    ) {
-      changeKinds.push('include_coordination_state');
-      rationale.push('Requested coordination state that is not currently exposed.');
-    }
-    if (
-      currentApplied &&
-      proposedApplied.tokenBudget > currentApplied.tokenBudget
-    ) {
-      changeKinds.push('increase_token_budget');
-      rationale.push('Requested a larger token budget.');
-    }
-    if (rationale.length === 0) {
-      rationale.push('Request can be satisfied within the current context boundary.');
-    }
-    let decision: ContextEscalationDecision = 'approved';
-
-    if (
-      escalationPolicy.maxView &&
-      viewRank(proposedApplied.view) > viewRank(escalationPolicy.maxView)
-    ) {
-      decision = 'denied';
-      rationale.push(`Policy caps visibility at ${escalationPolicy.maxView}.`);
-    }
-    if (
-      escalationPolicy.maxScopeLevel &&
-      scopeLevelRank(proposedApplied.crossScopeLevel) > scopeLevelRank(escalationPolicy.maxScopeLevel)
-    ) {
-      decision = 'denied';
-      rationale.push(`Policy caps cross-scope retrieval at ${escalationPolicy.maxScopeLevel}.`);
-    }
-    if (
-      escalationPolicy.maxTokenBudget != null &&
-      proposedApplied.tokenBudget > escalationPolicy.maxTokenBudget
-    ) {
-      decision = 'denied';
-      rationale.push(`Policy caps token budget at ${escalationPolicy.maxTokenBudget}.`);
-    }
-    if (
-      escalationPolicy.minimumAllowedTrustScore != null &&
-      proposedApplied.minimumTrustScore != null &&
-      proposedApplied.minimumTrustScore < escalationPolicy.minimumAllowedTrustScore
-    ) {
-      decision = 'denied';
-      rationale.push(
-        `Policy does not allow trust thresholds below ${escalationPolicy.minimumAllowedTrustScore.toFixed(2)}.`,
+    if (current && !current.includeCoordinationState && proposed.includeCoordinationState) {
+      change(
+        'include_coordination_state',
+        'Requested coordination state that is not currently exposed.',
       );
     }
-
-    if (decision !== 'denied' && changeKinds.length > 0) {
-      let strongestDecision: ContextEscalationRuleDecision = 'allow';
-      for (const changeKind of changeKinds) {
-        const ruleDecision = escalationPolicy.byChange?.[changeKind] ?? escalationPolicy.defaultDecision;
-        if (ruleDecision === 'deny') {
-          strongestDecision = 'deny';
-          rationale.push(`Policy denies ${changeKind}.`);
-          break;
-        }
-        if (ruleDecision === 'review') {
-          strongestDecision = 'review';
-        }
-      }
-      decision =
-        strongestDecision === 'deny'
-          ? 'denied'
-          : strongestDecision === 'review'
-            ? 'requires_approval'
-            : 'approved';
+    if (current && tokenBudget > current.tokenBudget) {
+      change('increase_token_budget', 'Requested a larger token budget.');
+    }
+    if (!changeKinds.length) {
+      rationale.push('Request can be satisfied within the current context boundary.');
     }
 
-    const requiresEscalation = decision === 'requires_approval';
-    const warnings: ContextWarning[] =
-      decision === 'approved'
-        ? []
-        : [
-            {
-              code: 'contract_filtered',
-              severity: 'warning',
-              message:
-                decision === 'denied'
-                  ? 'This request exceeds the configured escalation policy and was denied.'
-                  : 'This request broadens the current contract and requires approval by the orchestrator.',
-              metadata: {
-                decision,
-                changeKinds,
-              },
-            },
-          ];
+    // Hard limits take precedence. Collect all reasons before consulting rules for individual changes.
+    const { maxView, maxScopeLevel, maxTokenBudget } = escalationPolicy;
+    const floor = escalationPolicy.minimumAllowedTrustScore;
+    const limits: string[] = [];
+    if (maxView && viewRank(view) > viewRank(maxView)) {
+      limits.push(`Policy caps visibility at ${maxView}.`);
+    }
+    if (maxScopeLevel && scopeLevelRank(level) > scopeLevelRank(maxScopeLevel)) {
+      limits.push(`Policy caps cross-scope retrieval at ${maxScopeLevel}.`);
+    }
+    if (maxTokenBudget != null && tokenBudget > maxTokenBudget) {
+      limits.push(`Policy caps token budget at ${maxTokenBudget}.`);
+    }
+    if (floor != null && trust != null && trust < floor) {
+      limits.push(`Policy does not allow trust thresholds below ${floor.toFixed(2)}.`);
+    }
+
+    let decision: ContextEscalationDecision = 'approved';
+    if (limits.length) {
+      rationale.push(...limits);
+      decision = 'denied';
+    } else {
+      for (const kind of changeKinds) {
+        const rule = escalationPolicy.byChange?.[kind] ?? escalationPolicy.defaultDecision;
+        if (rule === 'deny') {
+          rationale.push(`Policy denies ${kind}.`);
+          decision = 'denied';
+          break;
+        }
+        if (rule === 'review') decision = 'requires_approval';
+      }
+    }
+    const warnings: ContextWarning[] = [];
+    if (decision !== 'approved') {
+      warnings.push({
+        code: 'contract_filtered',
+        severity: 'warning',
+        message: decision === 'denied'
+          ? 'This request exceeds the configured escalation policy and was denied.'
+          : 'This request broadens the current contract and requires approval by the orchestrator.',
+        metadata: { decision, changeKinds },
+      });
+    }
 
     return {
       requestId: createHash('sha1')
         .update(JSON.stringify({ request, mergedContract, scope: config.scope, sessionId: config.sessionId }))
         .digest('hex')
         .slice(0, 16),
-      requestedAt: Math.floor(Date.now() / 1000),
+      requestedAt: nowSeconds(),
       reason: request.reason,
       note: request.note ?? null,
-      currentContract: currentApplied,
-      proposedContract: proposedApplied,
+      currentContract: current,
+      proposedContract: proposed,
       proposedContractInput: mergedContract ?? {},
       changeKinds,
       decision,
-      requiresEscalation,
+      requiresEscalation: decision === 'requires_approval',
       rationale,
       warnings,
     };
@@ -346,19 +326,19 @@ export function createGovernanceCapability(ctx: GovernanceContext): GovernanceMo
 
   const namespace: GovernanceCapability = {
     async getContextGovernance() {
-      await ensureGovernanceLoaded();
+      await ready();
       return getGovernanceSnapshot();
     },
 
     async setDefaultContextContract(contract) {
-      await ensureGovernanceLoaded();
-      defaultContextContract = cloneContextContract(contract);
-      await asyncAdapter.upsertDefaultContextContract?.(config.scope, contract);
-      return cloneContextContract(defaultContextContract);
+      await ready();
+      rules.defaultContract = cloneContextContract(contract);
+      await adapter.upsertDefaultContextContract?.(config.scope, contract);
+      return cloneContextContract(rules.defaultContract);
     },
 
     async putContextContract(name, contract) {
-      await ensureGovernanceLoaded();
+      await ready();
       if (!name.trim()) {
         throw new ValidationError('Context contract name is required');
       }
@@ -366,64 +346,61 @@ export function createGovernanceCapability(ctx: GovernanceContext): GovernanceMo
         ...contract,
         name: contract.name ?? name,
       })!;
-      namedContextContracts.set(name, stored);
-      await asyncAdapter.upsertNamedContextContract?.(config.scope, name, stored);
+      rules.contracts.set(name, stored);
+      await adapter.upsertNamedContextContract?.(config.scope, name, stored);
       return cloneContextContract(stored)!;
     },
 
     async deleteContextContract(name) {
-      await ensureGovernanceLoaded();
-      const deleted = namedContextContracts.delete(name);
-      if (deleted) {
-        await asyncAdapter.deleteNamedContextContract?.(config.scope, name);
-      }
-      return deleted;
+      await ready();
+      if (!rules.contracts.delete(name)) return false;
+      await adapter.deleteNamedContextContract?.(config.scope, name);
+      return true;
     },
 
     async putContextInvariant(invariant) {
-      await ensureGovernanceLoaded();
+      await ready();
       if (!invariant.id.trim()) {
         throw new ValidationError('Context invariant id is required');
       }
-      contextInvariants.set(invariant.id, cloneContextInvariant(invariant));
-      await asyncAdapter.upsertContextInvariant?.(config.scope, invariant);
-      return cloneContextInvariant(contextInvariants.get(invariant.id)!);
+      rules.invariants.set(invariant.id, cloneContextInvariant(invariant));
+      await adapter.upsertContextInvariant?.(config.scope, invariant);
+      return cloneContextInvariant(rules.invariants.get(invariant.id)!);
     },
 
     async deleteContextInvariant(id) {
-      await ensureGovernanceLoaded();
-      const deleted = contextInvariants.delete(id);
-      if (deleted) {
-        await asyncAdapter.deleteContextInvariant?.(config.scope, id);
-      }
-      return deleted;
+      await ready();
+      if (!rules.invariants.delete(id)) return false;
+      await adapter.deleteContextInvariant?.(config.scope, id);
+      return true;
     },
 
     async getContextEscalationPolicy() {
-      await ensureGovernanceLoaded();
+      await ready();
       return cloneContextEscalationPolicy(escalationPolicy);
     },
 
     async setContextEscalationPolicy(policy) {
-      await ensureGovernanceLoaded();
+      await ready();
       escalationPolicy = normalizeContextEscalationPolicy(policy);
-      await asyncAdapter.upsertContextEscalationPolicy?.(config.scope, policy);
+      await adapter.upsertContextEscalationPolicy?.(config.scope, policy);
       return cloneContextEscalationPolicy(escalationPolicy);
     },
 
     async requestContextExpansion(request, options) {
-      await ensureGovernanceLoaded();
+      await ready();
       const currentContract = resolveContextContractReference(options?.currentContract);
-      return buildContextExpansionResolution(request, currentContract);
+      return expansion(request, currentContract);
     },
   };
 
   return {
     namespace,
     internal: {
-      ensureGovernanceLoaded,
+      ensureGovernanceLoaded: ready,
       resolveContextContractReference,
       getManagedInvariants,
+      rulesAt,
     },
   };
 }

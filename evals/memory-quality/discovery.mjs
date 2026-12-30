@@ -17,7 +17,7 @@ import { assertScenario, average, ratio, tagEvalOutput } from './shared.mjs';
  * These are structural invariants, so the 20 cases vary the graph SUBJECT while
  * holding graph shape — appropriate for invariants (content differs per graph).
  */
-const SUBJECTS = [
+export const SUBJECTS = [
   'TypeScript', 'Postgres', 'Redis', 'Kafka', 'Kubernetes', 'Nginx', 'GraphQL',
   'SQLite', 'Docker', 'Terraform', 'Prometheus', 'Grafana', 'OpenSearch',
   'RabbitMQ', 'Fastly', 'Vault', 'PagerDuty', 'Vitest', 'Tailwind', 'Deno',

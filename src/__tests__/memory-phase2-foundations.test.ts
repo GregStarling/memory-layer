@@ -7,7 +7,7 @@ import {
 import { wrapSyncAdapter } from '../adapters/sync-to-async.js';
 import { createMemoryManager } from '../core/manager.js';
 import { runMaintenance } from '../core/maintenance.js';
-import { foldTemporalState, normalizeReplayedTemporalState } from '../core/temporal.js';
+import { foldTemporalState, normalizeReplayedTemporalState } from './helpers/fold.js';
 import type { ActorRef } from '../contracts/coordination.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import type { StorageAdapter } from '../contracts/storage.js';
@@ -35,6 +35,20 @@ const NOW = 1_700_000_000;
 
 describe('Phase 2 foundations: in-memory adapter', () => {
   let adapter: StorageAdapter;
+
+  function workingMemoryId(s: MemoryScope): number {
+    return adapter.insertWorkingMemory({
+      ...s,
+      session_id: 'test',
+      summary: 'Preferences',
+      topic_tags: [],
+      key_entities: [],
+      turn_id_start: 1,
+      turn_id_end: 1,
+      turn_count: 1,
+      compaction_trigger: 'manual',
+    }).id;
+  }
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -85,7 +99,7 @@ describe('Phase 2 foundations: in-memory adapter', () => {
       const s = scope();
       const candidate = adapter.insertKnowledgeCandidate({
         ...s,
-        working_memory_id: 1,
+        working_memory_id: workingMemoryId(s),
         fact: 'user likes dark mode',
         fact_type: 'preference',
         knowledge_class: 'preference',
@@ -110,7 +124,7 @@ describe('Phase 2 foundations: in-memory adapter', () => {
       const s = scope();
       const candidate = adapter.insertKnowledgeCandidate({
         ...s,
-        working_memory_id: 1,
+        working_memory_id: workingMemoryId(s),
         fact: 'x',
         fact_type: 'preference',
         knowledge_class: 'preference',
@@ -530,7 +544,7 @@ describe('Phase 2 foundations: in-memory adapter', () => {
       });
       const candidate = adapter.insertKnowledgeCandidate({
         ...s,
-        working_memory_id: 1,
+        working_memory_id: workingMemoryId(s),
         fact: 'prefers TS',
         fact_type: 'preference',
         knowledge_class: 'preference',

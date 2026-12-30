@@ -8,7 +8,7 @@
  *            vocabulary. Reach for these when you go past the happy path.
  *   Tier 3 — Advanced / low-level building blocks and internal plumbing. Powerful
  *            but rarely imported directly; these are the candidates for removal or
- *            re-homing in the next breaking major (6.0.0). Symbols here that are
+ *            re-homing in a future major version. Symbols here that are
  *            genuinely internal *and* unused across the repo are tagged @deprecated;
  *            per D-BREAK, anything an in-repo test/eval/example imports stays
  *            exported un-deprecated (our green suite is the back-compat proof).
@@ -103,6 +103,7 @@ export type {
   ExcludedKnowledgeReason,
   ContextScopeTrace,
 } from './core/context.js';
+export type { ContextRecall, RecalledStatement } from './core/recall.js';
 export type { FormatOptions, SessionBootstrap } from './core/formatter.js';
 
 // -- Cognitive overlay + episodic recall (documented view over knowledge classes) --
@@ -336,6 +337,66 @@ export {
 export type { Logger, MemoryEvent, MemoryEventType, EventHook } from './contracts/observability.js';
 export { noopLogger } from './contracts/observability.js';
 
+// -- Contracts: beliefs, the past and callbacks (experimental) --
+export {
+  SchemaUpgradeRequiredError,
+  AdoptionInProgressError,
+  ProposalOnlyError,
+  HistoryUnavailableError,
+  UnsupportedAsyncTransactionError,
+} from './contracts/errors.js';
+export { VOICES } from './contracts/statement.js';
+export type { Stance, Statement, Voice } from './contracts/statement.js';
+export type {
+  Batch,
+  BeliefCapability,
+  BeliefHead,
+  BeliefInterval,
+  BeliefNode,
+  BeliefNotice,
+  BeliefProgram,
+  BeliefRead,
+  BeliefReads,
+  BeliefReceipt,
+  BeliefRuling,
+  BeliefSupport,
+  BisectResult,
+  Blame,
+  ContextReceipt,
+  CorrectionReport,
+  CorrectOptions,
+  Cut,
+  Decide,
+  Dependents,
+  Explanation,
+  Grade,
+  LegacyRow,
+  Link,
+  MemoryBranch,
+  MemoryView,
+  Moment,
+  NodeStanding,
+  Principal,
+  Reach,
+  Rederive,
+  Ref,
+  ReplayReport,
+  RuleOptions,
+  Ruling,
+  RulingAct,
+  SmallestChange,
+  Standing,
+  StandingChange,
+  StoreReplies,
+  StoreReply,
+  StoreRequest,
+  Witness,
+} from './contracts/belief.js';
+export type * from './contracts/ranking.js';
+export type { Callback, CallbackReader, Callbacks } from './contracts/callbacks.js';
+export type { ResolvedCut } from './contracts/temporal.js';
+export type { TurnWordQuery } from './contracts/types.js';
+
 // -- Contracts: policy --
 export type {
   MonitorPolicy,
@@ -451,10 +512,10 @@ export type {
 } from './summarizers/client.js';
 
 // ===========================================================================
-// Tier 3 — Advanced / low-level building blocks (6.0.0 removal candidates)
+// Tier 3 — Advanced / low-level building blocks (retained in 6.0.0)
 //
 // Powerful but rarely imported directly. Kept exported this major (D-BREAK);
-// audit for removal or re-homing in 6.0.0. See docs/API_TIERS.md.
+// audit for possible changes in a future major release. See docs/API_TIERS.md.
 // ===========================================================================
 
 // -- Token estimation primitives --
@@ -495,6 +556,8 @@ export type {
 // -- Extractor internals --
 export { createRegexExtractor, extractTemporalWindow, extractRationale } from './core/extractor.js';
 export type { ExtractedFact, Extractor, DomainGroups } from './core/extractor.js';
+export { readStatement } from './core/claims/statements.js';
+export type { StatementClaim, StatementReading } from './core/claims/statements.js';
 
 // -- Streaming primitives --
 export { createStreamCollector, processStreamingTurn } from './core/streaming.js';
@@ -502,6 +565,10 @@ export type { StreamCollector } from './core/streaming.js';
 
 // -- Adapter plumbing: hand-off sync adapters to the async surface --
 export { wrapSyncAdapter } from './adapters/sync-to-async.js';
+
+// -- What an upgrade leaves for the owner to decide --
+export { readUpgradeReport } from './adapters/shared/upgrade-report.js';
+export type { UpgradeReport } from './adapters/shared/upgrade-report.js';
 
 // -- Embedding resilience wrappers --
 export {

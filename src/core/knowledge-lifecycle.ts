@@ -1,12 +1,8 @@
+import { isKept } from '../adapters/shared/input.js';
 import type { MaintenancePolicy } from '../contracts/policy.js';
 import { DEFAULT_MAINTENANCE_POLICY } from '../contracts/policy.js';
-import type { KnowledgeMemory } from '../contracts/types.js';
-
-export interface LifecycleDecision {
-  retire: boolean;
-  demote: boolean;
-  nextReverificationAt: number | null;
-}
+import type { IdleKind, ReverificationCadence } from '../contracts/storage.js';
+import { KNOWLEDGE_CLASSES, KNOWLEDGE_STATES, type KnowledgeMemory } from '../contracts/types.js';
 
 function daysToSeconds(days: number): number {
   return Math.max(0, Math.floor(days * 24 * 60 * 60));
@@ -23,28 +19,28 @@ export function resolveMaintenancePolicy(policy?: MaintenancePolicy): Required<M
   };
 }
 
-export function isTrustedCoreKnowledge(knowledge: KnowledgeMemory): boolean {
+export function isTrustedCoreKnowledge(knowledge: Judged): boolean {
   return (
     knowledge.knowledge_state === 'trusted' &&
     ['identity', 'preference', 'constraint'].includes(knowledge.knowledge_class)
   );
 }
 
-function outcomeRetentionBonusDays(knowledge: KnowledgeMemory): number {
-  if (knowledge.knowledge_class === 'strategy') {
-    return Math.min(180, knowledge.successful_use_count * 30);
-  }
-  if (knowledge.knowledge_class === 'anti_pattern') {
-    return Math.min(365, knowledge.failed_use_count * 45);
-  }
-  if (knowledge.knowledge_class === 'procedure') {
-    return Math.min(90, knowledge.successful_use_count * 15);
-  }
-  return 0;
+function outcomeRetentionBonusDays({
+  knowledge_class: held,
+  successful_use_count: successes = 0,
+  failed_use_count: failures = 0,
+}: Judged & Partial<Uses>): number {
+  if (held === 'strategy') return Math.min(180, successes * 30);
+  if (held === 'anti_pattern') return Math.min(365, failures * 45);
+  return held === 'procedure' ? Math.min(90, successes * 15) : 0;
 }
 
+type Judged = Pick<KnowledgeMemory, 'knowledge_state' | 'knowledge_class'>;
+type Uses = Pick<KnowledgeMemory, 'successful_use_count' | 'failed_use_count'>;
+
 export function getKnowledgeRetentionDays(
-  knowledge: KnowledgeMemory,
+  knowledge: Judged & Partial<Uses>,
   policy: Required<MaintenancePolicy>,
 ): number {
   if (knowledge.knowledge_state === 'provisional') {
@@ -60,8 +56,8 @@ export function getKnowledgeRetentionDays(
     );
   }
   return (
-    (policy.classRetentionOverrides[knowledge.knowledge_class] ?? policy.knowledgeStaleAfterSeconds / 86400) +
-    outcomeRetentionBonusDays(knowledge)
+    (policy.classRetentionOverrides[knowledge.knowledge_class] ??
+      policy.knowledgeStaleAfterSeconds / 86400) + outcomeRetentionBonusDays(knowledge)
   );
 }
 
@@ -74,82 +70,77 @@ export function getLifecycleReferenceTime(knowledge: KnowledgeMemory): number {
   );
 }
 
+const livedBy = (fact: KnowledgeMemory): string =>
+  JSON.stringify([
+    ...[fact.knowledge_state, fact.knowledge_class, fact.verification_notes],
+    ...[fact.evidence_count, fact.access_count, getLifecycleReferenceTime(fact)],
+  ]);
+
+/** Whether a fact stands, and nobody has judged, said or used it since it was read. */
+export const isAsRead = (read: KnowledgeMemory, stored?: KnowledgeMemory | null): boolean =>
+  stored?.retired_at === null &&
+  stored.superseded_by_id === null &&
+  livedBy(read) === livedBy(stored);
+
+export const cadenceOf = (policy: Required<MaintenancePolicy>): ReverificationCadence => ({
+  core: daysToSeconds(policy.trustedCoreRetentionDays),
+  other: daysToSeconds(policy.reverificationCadenceDays),
+});
+
 export function computeNextReverificationAt(
   knowledge: KnowledgeMemory,
-  policy: Required<MaintenancePolicy>,
+  cadence: ReverificationCadence,
 ): number | null {
   if (knowledge.knowledge_state === 'retired' || knowledge.knowledge_state === 'superseded') {
     return null;
   }
-  const cadence = isTrustedCoreKnowledge(knowledge)
-    ? daysToSeconds(policy.trustedCoreRetentionDays)
-    : daysToSeconds(policy.reverificationCadenceDays);
-  const anchor =
-    knowledge.last_confirmed_at ??
-    knowledge.last_verified_at ??
-    knowledge.created_at;
-  return anchor + cadence;
+  const anchor = Math.max(
+    knowledge.last_confirmed_at ?? 0,
+    knowledge.last_verified_at ?? 0,
+    knowledge.created_at,
+  );
+  return anchor + (isTrustedCoreKnowledge(knowledge) ? cadence.core : cadence.other);
 }
 
-export function evaluateKnowledgeLifecycle(
+const PASSING_CLASSES = ['project_fact', 'episodic_fact', 'procedure'];
+
+/**
+ * Whether a fact goes away with time, once it is old and hardly anybody has read it. The row of a
+ * candidate does not say whether it is a guess or what 5.1.0 made of a trusted fact with time, so
+ * it goes by its class, as it did there.
+ */
+function isPassing(knowledge: Judged & Partial<Pick<KnowledgeMemory, 'verification_notes'>>) {
+  if (isKept({ verification_notes: null, ...knowledge })) return false;
+  const isUnsure = ['provisional', 'disputed'].includes(knowledge.knowledge_state);
+  return isUnsure || PASSING_CLASSES.includes(knowledge.knowledge_class);
+}
+
+export function isOver(
   knowledge: KnowledgeMemory,
   policy: Required<MaintenancePolicy>,
   now: number,
-): LifecycleDecision {
-  const retentionSeconds = daysToSeconds(getKnowledgeRetentionDays(knowledge, policy));
-  const ageSeconds = Math.max(0, now - getLifecycleReferenceTime(knowledge));
-  const dueAt = computeNextReverificationAt(knowledge, policy);
-
-  if (knowledge.knowledge_state === 'provisional') {
-    return {
-      retire: ageSeconds > retentionSeconds && knowledge.access_count <= policy.minKnowledgeAccessCount,
-      demote: false,
-      nextReverificationAt: dueAt,
-    };
-  }
-
-  if (knowledge.knowledge_state === 'disputed') {
-    return {
-      retire: ageSeconds > retentionSeconds && knowledge.access_count <= policy.minKnowledgeAccessCount,
-      demote: false,
-      nextReverificationAt: dueAt,
-    };
-  }
-
-  const staleAndWeak = ageSeconds > retentionSeconds && knowledge.access_count <= policy.minKnowledgeAccessCount;
-  const shouldDemoteProjectFact =
-    knowledge.knowledge_state === 'trusted' &&
-    knowledge.knowledge_class === 'project_fact' &&
-    policy.requireReconfirmationForProjectFacts &&
-    dueAt !== null &&
-    dueAt <= now &&
-    knowledge.confirmation_count === 0;
-
-  return {
-    retire:
-      !isTrustedCoreKnowledge(knowledge) &&
-      !shouldDemoteProjectFact &&
-      staleAndWeak &&
-      ['project_fact', 'episodic_fact', 'procedure'].includes(knowledge.knowledge_class),
-    demote: shouldDemoteProjectFact,
-    nextReverificationAt: dueAt,
-  };
+): boolean {
+  return (
+    isPassing(knowledge) &&
+    now - getLifecycleReferenceTime(knowledge) >
+      daysToSeconds(getKnowledgeRetentionDays(knowledge, policy)) &&
+    knowledge.access_count <= policy.minKnowledgeAccessCount
+  );
 }
 
-export function getDueReverificationKnowledge(
-  knowledge: KnowledgeMemory[],
-  policy: Required<MaintenancePolicy>,
-  now: number,
-): KnowledgeMemory[] {
-  return knowledge
-    .filter((item) => {
-      const dueAt = item.next_reverification_at ?? computeNextReverificationAt(item, policy);
-      return dueAt !== null && dueAt <= now && item.retired_at === null && item.superseded_by_id === null;
-    })
-    .sort(
-      (a, b) =>
-        (a.next_reverification_at ?? computeNextReverificationAt(a, policy) ?? Number.MAX_SAFE_INTEGER) -
-          (b.next_reverification_at ?? computeNextReverificationAt(b, policy) ?? Number.MAX_SAFE_INTEGER) ||
-        a.created_at - b.created_at,
-    );
+/** The kinds of facts that `isOver` holds for, or would hold for if a guess were provisional. */
+export function idleKinds(policy: Required<MaintenancePolicy>, now: number): IdleKind[] {
+  const kinds = KNOWLEDGE_CLASSES.flatMap((held) => [
+    ...KNOWLEDGE_STATES.map((state) => ({ state, isGuess: false, held })),
+    { state: 'provisional' as const, isGuess: true, held },
+  ]);
+  return kinds.flatMap(({ state, isGuess, held }) => {
+    const kind = { knowledge_state: state, knowledge_class: held };
+    if (!isPassing(kind)) return [];
+    const before = now - daysToSeconds(getKnowledgeRetentionDays(kind, policy));
+    const maxReads = policy.minKnowledgeAccessCount;
+    return [
+      { ...kind, before, maxReads, ...(isGuess && { knowledge_state: 'candidate', isGuess }) },
+    ];
+  });
 }

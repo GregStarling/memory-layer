@@ -31,6 +31,17 @@ memory-layer - Drop-in memory server for AI systems
 Usage:
   memory-layer serve [options]
   memory-layer inspect <knowledge|audits|monitor|compactions|reverification|changes> [options]
+  memory-layer why|when <ref> [options]
+                       Why something is believed, and since when (<ref>: the id of a fact)
+  memory-layer correct <ref> [--to <claim>] --reason <why> [options]
+                       Say that something is wrong; --kind changed if it was true before
+                       (<ref>: 12, or turn:4 for the words of a turn)
+  memory-layer branch <ref> [--to <claim>] --reason <why> [--question <q>] [options]
+                       Try a correction without storing it
+  memory-layer bisect --question <q> --shows <text> [options]
+                       Since when the context for it shows that, or no longer does, and why
+  memory-layer proposals [options]
+                       Corrections that wait for a decision
   memory-layer experience <record|compile|decide|explain|dream|sources|revoke|merge|trim> [options]
                        Turn past decisions into lessons for another agent (experience --help)
 
@@ -63,6 +74,17 @@ Options:
   --cursor <n>         Pagination cursor for inspect knowledge
   --since <iso>        Lower bound for inspect changes
   --run                Execute reverification instead of only listing due items
+  --to <claim>         What is so instead (correct, branch)
+  --kind <k>           wrong|changed (default: wrong)
+  --reason <text>      Why; kept with the ruling
+  --reach <r>          scope|workspace|tenant (default: scope)
+  --since <seconds>    With --kind changed: from when the new claim holds
+  --dry-run            Report what correct would do and change nothing
+  --question <q>       Show the context for it before and after (branch), or search it (bisect)
+  --shows <text>       What to look for in that context (bisect)
+  --at-event <n>       Look at, branch or search from that point (why, branch, bisect)
+  --at-time <seconds>  The same by time
+  --json               Print JSON
 
 Environment variables:
   MEMORY_DB_PATH       Database path
@@ -77,6 +99,8 @@ Environment variables:
   MEMORY_API_KEY       API key for HTTP bearer auth
   MEMORY_ADMIN_API_KEY Admin key for privileged endpoints
   MEMORY_MCP_ADMIN_TOOLS  Set to 1 to advertise the full MCP tool set
+  MEMORY_MCP_VOICE     Who speaks over MCP: person|tool|document|model (default: person)
+  MEMORY_MCP_PRINCIPAL_ID Name of that speaker
   MEMORY_TRANSPORT     Transport type (mcp|http|both)
   MEMORY_HOST          HTTP host
   MEMORY_PORT          HTTP port (default: 3100)
@@ -93,8 +117,11 @@ Examples:
 }
 
 const command = args[0];
-if (command && command !== 'serve' && command !== 'inspect') {
-  console.error(`Unknown command: ${command}. Use 'serve', 'inspect', 'experience', or --help.`);
+const COMMANDS = ['serve', 'inspect', 'why', 'when', 'correct', 'proposals', 'branch', 'bisect'];
+if (command && !COMMANDS.includes(command)) {
+  console.error(
+    `Unknown command: ${command}. Use '${COMMANDS.join("', '")}', 'experience', or --help.`,
+  );
   process.exit(1);
 }
 
@@ -124,22 +151,94 @@ if (config.extractor === 'none') {
 const transport = getArg('transport') ?? process.env.MEMORY_TRANSPORT ?? 'mcp';
 const port = Number(getArg('port') ?? process.env.MEMORY_PORT ?? 3100);
 
+/** What says where the memory is. */
+const WHERE = [
+  ...['db', 'database-url', 'scope', 'tenant', 'system', 'workspace', 'collaboration', 'scope-id'],
+  ...['quality-mode', 'quality-tier', 'cross-scope-level'],
+];
+const CORRECTION = ['to', 'kind', 'reason', 'reach', 'since'];
+const TAKES = {
+  why: ['at-event', 'at-time'],
+  when: [],
+  correct: CORRECTION,
+  proposals: ['limit', 'cursor'],
+  branch: [...CORRECTION, 'question', 'at-event', 'at-time'],
+  bisect: ['question', 'shows', 'at-event', 'at-time'],
+};
+
+/** A mistyped `--dry-run`, or a flag without its value, must not turn a trial into a change. */
+function checkBeliefArgs() {
+  const valued = [...WHERE, ...TAKES[command]].map((name) => `--${name}`);
+  const switches = command === 'correct' ? ['--json', '--dry-run'] : ['--json'];
+  const hasTarget = !['proposals', 'bisect'].includes(command) && !args[1]?.startsWith('-');
+  for (let i = hasTarget ? 2 : 1; i < args.length; i += 1) {
+    if (switches.includes(args[i])) continue;
+    if (!valued.includes(args[i])) {
+      throw new Error(`memory-layer ${command} does not take '${args[i]}'`);
+    }
+    i += 1;
+    if (args[i] === undefined || args[i].startsWith('--')) {
+      throw new Error(`${args[i - 1]} needs a value`);
+    }
+  }
+}
+
+function inspectOptions() {
+  return {
+    dbPath: config.dbPath,
+    databaseUrl: config.databaseUrl,
+    scope: config.scope,
+    tenantId: getArg('tenant'),
+    systemId: getArg('system'),
+    workspaceId: getArg('workspace'),
+    collaborationId: getArg('collaboration'),
+    scopeId: getArg('scope-id'),
+    qualityMode: config.qualityMode,
+    qualityTier: config.qualityTier,
+    crossScopeLevel: getArg('cross-scope-level') ?? process.env.MEMORY_CROSS_SCOPE_LEVEL,
+  };
+}
+
+function getNumber(name) {
+  const value = getArg(name);
+  return value === undefined ? undefined : Number(value);
+}
+
 async function main() {
+  if (COMMANDS.slice(2).includes(command)) {
+    checkBeliefArgs();
+    const { runBeliefCommand } = await import('../dist/cli/belief.js');
+    const at = { event: getArg('at-event'), time: getNumber('at-time') };
+    const isPast = at.event !== undefined || at.time !== undefined;
+    const flags = {
+      why: { at_event: at.event, at_time: at.time },
+      correct: {
+        to: getArg('to'),
+        kind: getArg('kind'),
+        reason: getArg('reason'),
+        reach: getArg('reach'),
+        since: getNumber('since'),
+        dryRun: args.includes('--dry-run'),
+      },
+      proposals: { limit: getNumber('limit'), cursor: getNumber('cursor') },
+    };
+    flags.branch = {
+      ...flags.correct,
+      question: getArg('question'),
+      at: isPast ? at : undefined,
+    };
+    flags.bisect = { question: getArg('question'), shows: getArg('shows'), good: flags.branch.at };
+    const target = args[1]?.startsWith('--') ? undefined : args[1];
+    const options = { ...inspectOptions(), json: args.includes('--json') };
+    console.log(await runBeliefCommand(command, target, flags[command] ?? {}, options));
+    return;
+  }
+
   if (command === 'inspect') {
     const target = args[1] ?? 'knowledge';
     const { runInspectCommand } = await import('../dist/cli/inspect.js');
     const output = await runInspectCommand(target, {
-      dbPath: config.dbPath,
-      databaseUrl: config.databaseUrl,
-      scope: config.scope,
-      tenantId: getArg('tenant'),
-      systemId: getArg('system'),
-      workspaceId: getArg('workspace'),
-      collaborationId: getArg('collaboration'),
-      scopeId: getArg('scope-id'),
-      qualityMode: config.qualityMode,
-      qualityTier: config.qualityTier,
-      crossScopeLevel: getArg('cross-scope-level') ?? process.env.MEMORY_CROSS_SCOPE_LEVEL,
+      ...inspectOptions(),
       id: getArg('id') ? Number(getArg('id')) : undefined,
       knowledgeId: getArg('knowledge-id') ? Number(getArg('knowledge-id')) : undefined,
       limit: getArg('limit') ? Number(getArg('limit')) : undefined,
@@ -176,6 +275,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('Failed to start memory-layer server:', error);
+  if (command && command !== 'serve' && command !== 'inspect') console.error(error.message);
+  else console.error('Failed to start memory-layer server:', error);
   process.exit(1);
 });

@@ -1,6 +1,6 @@
-import type { MemoryScope } from '../contracts/identity.js';
+import { scopeValues, type MemoryScope } from '../contracts/identity.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import type { KnowledgeMemory, FactType, KnowledgeClass } from '../contracts/types.js';
+import type { KnowledgeMemory } from '../contracts/types.js';
 import type {
   ReflectOnKnowledgeOptions,
   KnowledgeReflectionResult,
@@ -9,17 +9,23 @@ import type {
 } from '../contracts/reflection.js';
 import {
   createEnhancedRegexExtractor,
+  extractFacts,
   normalizeExtractedFact,
+  normalizeFactText,
   type Extractor,
   type NormalizedExtractedFact,
 } from './extractor.js';
-import { discoverAliasCandidates, type DiscoverAliasCandidatesOptions } from './aliases.js';
+import { readable, withoutMarks } from './readable.js';
+import { claimKeys, denies, rulingsOn } from './rulings.js';
+import { discoverAliasCandidates } from './aliases.js';
+import { groupBy } from './cluster.js';
+import { inferKnowledgeClass } from './ontology.js';
 
 /** Minimum interval (ms) between reflections for the same rate-limit key. */
 const DEFAULT_RATE_LIMIT_MS = 60_000;
 const MAX_RATE_LIMIT_ENTRIES = 1_024;
 
-/** In-memory rate-limit tracker keyed by rateLimitKey. */
+/** In-memory rate-limit tracker keyed by scope and rateLimitKey. */
 const rateLimitTimestamps = new Map<string, number>();
 
 function pruneRateLimitTimestamps(now: number): void {
@@ -37,84 +43,63 @@ function pruneRateLimitTimestamps(now: number): void {
 }
 
 /**
- * Map extracted fact types to knowledge classes.
- * Mirrors orchestrator logic but allows reflection-specific overrides.
- */
-function mapFactTypeToKnowledgeClass(factType: FactType): KnowledgeClass {
-  if (factType === 'entity') return 'identity';
-  if (factType === 'preference') return 'preference';
-  if (factType === 'constraint') return 'constraint';
-  if (factType === 'decision') return 'procedure';
-  return 'project_fact';
-}
-
-/**
  * Detect recurring patterns across knowledge facts by clustering on
- * shared subjects and knowledge classes.
+ * shared subjects.
  */
 function detectPatterns(
   knowledge: KnowledgeMemory[],
   newFacts: ReflectionFact[],
 ): ReflectionPattern[] {
-  const subjectClusters = new Map<string, { count: number; factIndices: number[] }>();
-
-  for (const km of knowledge) {
-    const key = (km.fact_subject ?? 'unknown').toLowerCase();
-    const entry = subjectClusters.get(key) ?? { count: 0, factIndices: [] };
-    entry.count++;
-    subjectClusters.set(key, entry);
-  }
-
-  // Link new facts to existing clusters
-  for (let i = 0; i < newFacts.length; i++) {
-    const factLower = newFacts[i].fact.toLowerCase();
-    for (const [subject, entry] of subjectClusters) {
-      if (subject !== 'unknown' && factLower.includes(subject)) {
-        entry.factIndices.push(i);
-      }
-    }
-  }
-
-  const patterns: ReflectionPattern[] = [];
-  for (const [subject, entry] of subjectClusters) {
-    if (entry.count >= 3) {
-      patterns.push({
-        name: `recurring_${subject}`,
-        description: `Subject "${subject}" appears in ${entry.count} knowledge facts`,
-        occurrences: entry.count,
-        relatedFactIndices: entry.factIndices,
-      });
-    }
-  }
-
-  return patterns;
+  const bySubject = groupBy(knowledge, (km) => [
+    (km.fact_subject ?? 'unknown').toLowerCase(),
+  ]);
+  const texts = newFacts.map(({ fact }) => fact.toLowerCase());
+  return [...bySubject]
+    .filter(([, facts]) => facts.length >= 3)
+    .map(([subject, facts]) => ({
+      name: `recurring_${subject}`,
+      description: `Subject "${subject}" appears in ${facts.length} knowledge facts`,
+      occurrences: facts.length,
+      // The new facts that name the subject as well.
+      relatedFactIndices: texts.flatMap((text, i) =>
+        subject !== 'unknown' && text.includes(subject) ? [i] : [],
+      ),
+    }));
 }
 
-/**
- * Deduplicate extracted facts against existing active knowledge.
- * Returns only facts whose normalized text does not already exist.
- */
-function deduplicateAgainstExisting(
+/** Those that memory neither holds, in whatever words, nor was told not to hold. */
+async function novelFacts(
+  adapter: AsyncStorageAdapter,
+  scope: MemoryScope,
   extracted: NormalizedExtractedFact[],
   existing: KnowledgeMemory[],
-): NormalizedExtractedFact[] {
-  const existingNormalized = new Set(
-    existing
-      .map((km) => km.normalized_fact)
-      .filter((n): n is string => n != null),
+): Promise<NormalizedExtractedFact[]> {
+  const held = new Set(
+    existing.flatMap(
+      ({ fact, normalized_fact: normalized, slot_key: slot }) => [
+        normalizeFactText(fact),
+        ...(normalized ? [normalized] : []),
+        ...(slot ? [slot] : []),
+      ],
+    ),
   );
-  const existingSlotKeys = new Set(
-    existing
-      .map((km) => km.slot_key)
-      .filter((s): s is string => s != null),
+  const rulings = await rulingsOn(adapter, scope, extracted.flatMap(claimKeys));
+  return extracted.filter(
+    (fact) =>
+      !claimKeys(fact).some((key) => held.has(key)) &&
+      !rulings.some((ruling) => denies(ruling, fact)),
   );
-
-  return extracted.filter((fact) => {
-    if (existingNormalized.has(fact.normalizedFact)) return false;
-    if (fact.slotKey && existingSlotKeys.has(fact.slotKey)) return false;
-    return true;
-  });
 }
+
+const nothingFound = (
+  sessionsAnalyzed: number,
+  sourceMemoryIds: number[],
+): KnowledgeReflectionResult => ({
+  newFacts: [],
+  patternsFound: [],
+  sessionsAnalyzed,
+  sourceMemoryIds,
+});
 
 /**
  * Reflect on knowledge by reading recent working memory summaries, active
@@ -135,92 +120,90 @@ export async function reflectOnKnowledge(
   const now = Date.now();
   pruneRateLimitTimestamps(now);
 
-  // Rate limiting
-  if (options.rateLimitKey) {
-    const lastRun = rateLimitTimestamps.get(options.rateLimitKey);
-    if (lastRun && now - lastRun < DEFAULT_RATE_LIMIT_MS) {
-      return {
-        newFacts: [],
-        patternsFound: [],
-        sessionsAnalyzed: 0,
-        sourceMemoryIds: [],
-      };
-    }
+  // Use options.scope when provided, falling back to the positional scope parameter
+  const effectiveScope = options.scope ?? scope;
+  // The caller chooses the key, so it counts within the scope only.
+  const rateLimitKey =
+    options.rateLimitKey &&
+    JSON.stringify([...scopeValues(effectiveScope), options.rateLimitKey]);
+
+  if (rateLimitKey) {
+    const lastRun = rateLimitTimestamps.get(rateLimitKey);
+    if (lastRun && now - lastRun < DEFAULT_RATE_LIMIT_MS)
+      return nothingFound(0, []);
   }
 
   const maxFacts = options.maxFacts ?? 10;
   const includePlaybooks = options.includePlaybooks ?? true;
   const extract = extractor ?? createEnhancedRegexExtractor();
-  // Use options.scope when provided, falling back to the positional scope parameter
-  const effectiveScope = options.scope ?? scope;
 
   // Gather source material
+  const reads = readable(adapter);
   const [activeKnowledge, workingMemories, playbooks] = await Promise.all([
     adapter.getActiveKnowledgeMemory(effectiveScope),
-    adapter.getActiveWorkingMemory(effectiveScope),
-    includePlaybooks ? adapter.getActivePlaybooks(effectiveScope) : Promise.resolve([]),
+    reads.getActiveWorkingMemory(effectiveScope),
+    includePlaybooks
+      ? reads.getActivePlaybooks(effectiveScope)
+      : Promise.resolve([]),
   ]);
 
   const sourceMemoryIds = activeKnowledge.map((km) => km.id);
 
-  // Build combined text for the extractor
-  const summaryParts: string[] = [];
-  const keyEntities: string[] = [];
-  const topicTags: string[] = [];
-
-  // Add working memory summaries (most recent first, limited to avoid overwhelming)
+  // Working memory summaries (most recent first, limited to avoid overwhelming)
   const recentSummaries = workingMemories
     .sort((a, b) => b.created_at - a.created_at)
     .slice(0, 20);
+  const summaryParts = [
+    ...recentSummaries.map((wm) => wm.summary),
+    ...activeKnowledge.map((km) => km.fact),
+    ...playbooks.map((pb) => `${pb.title}: ${pb.description}`),
+  ];
 
-  for (const wm of recentSummaries) {
-    summaryParts.push(wm.summary);
-    keyEntities.push(...wm.key_entities);
-    topicTags.push(...wm.topic_tags);
-  }
-
-  // Add active knowledge facts as context
-  for (const km of activeKnowledge) {
-    summaryParts.push(km.fact);
-  }
-
-  // Add playbook context
-  if (includePlaybooks) {
-    for (const pb of playbooks) {
-      summaryParts.push(`${pb.title}: ${pb.description}`);
-      topicTags.push(...pb.tags);
-    }
-  }
-
-  if (summaryParts.length === 0) {
-    return {
-      newFacts: [],
-      patternsFound: [],
-      sessionsAnalyzed: recentSummaries.length,
-      sourceMemoryIds,
-    };
-  }
+  if (summaryParts.length === 0)
+    return nothingFound(recentSummaries.length, sourceMemoryIds);
 
   // Deduplicate entities and tags
-  const uniqueEntities = [...new Set(keyEntities)];
-  const uniqueTags = [...new Set(topicTags)];
+  const uniqueEntities = [
+    ...new Set(recentSummaries.flatMap((wm) => wm.key_entities)),
+  ];
+  const uniqueTags = [
+    ...new Set([
+      ...recentSummaries.flatMap((wm) => wm.topic_tags),
+      ...playbooks.flatMap((pb) => pb.tags),
+    ]),
+  ];
 
   // Run extractor over combined text
-  const combinedSummary = summaryParts.join('\n');
-  const extracted = await extract(combinedSummary, uniqueEntities, uniqueTags);
+  const combinedSummary = withoutMarks(summaryParts.join('\n'));
+  const extracted = await extractFacts(
+    extract,
+    combinedSummary,
+    uniqueEntities,
+    uniqueTags,
+  );
 
   // Normalize and deduplicate against existing knowledge
   const normalized = extracted.map(normalizeExtractedFact);
-  const novel = deduplicateAgainstExisting(normalized, activeKnowledge);
+  const novel = await novelFacts(
+    adapter,
+    effectiveScope,
+    normalized,
+    activeKnowledge,
+  );
 
   // Convert to ReflectionFacts, capped at maxFacts
   const newFacts: ReflectionFact[] = novel.slice(0, maxFacts).map((fact) => ({
     fact: fact.fact,
     factType: fact.factType,
-    knowledgeClass: mapFactTypeToKnowledgeClass(fact.factType),
+    knowledgeClass: inferKnowledgeClass(fact.factType),
     knowledgeState: 'provisional' as const,
     confidence: fact.confidence,
-    confidenceScore: fact.confidence === 'high' ? 0.7 : fact.confidence === 'medium' ? 0.5 : 0.3,
+    confidenceScore:
+      fact.confidence === 'high'
+        ? 0.7
+        : fact.confidence === 'medium'
+          ? 0.5
+          : 0.3,
     groundingStrength: 'weak' as const,
     evidenceSource: 'reflection' as const,
     sourceMemoryIds,
@@ -235,9 +218,9 @@ export async function reflectOnKnowledge(
   });
 
   // Update rate limit timestamp
-  if (options.rateLimitKey) {
-    rateLimitTimestamps.delete(options.rateLimitKey);
-    rateLimitTimestamps.set(options.rateLimitKey, now);
+  if (rateLimitKey) {
+    rateLimitTimestamps.delete(rateLimitKey);
+    rateLimitTimestamps.set(rateLimitKey, now);
   }
 
   return {

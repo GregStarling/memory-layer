@@ -21,7 +21,7 @@ import { assertScenario, average, ratio, tagEvalOutput } from './shared.mjs';
  *     (should not be) = trusted-correct / all-trusted.
  */
 
-const UPDATE_CASES = [
+export const UPDATE_CASES = [
   { topic: 'language', old: 'TypeScript', next: 'Go' },
   { topic: 'language', old: 'Python', next: 'Rust' },
   { topic: 'package manager', old: 'npm', next: 'pnpm' },
@@ -44,7 +44,7 @@ const UPDATE_CASES = [
   { topic: 'queue', old: 'RabbitMQ', next: 'Kafka' },
 ];
 
-const CONSTRAINT_CONFLICT_CASES = [
+export const CONSTRAINT_CONFLICT_CASES = [
   { fact: 'The system must use Docker.', anti: 'The system must not use Docker.' },
   { fact: 'The API must require authentication.', anti: 'The API must not require authentication.' },
   { fact: 'Data must be encrypted at rest.', anti: 'Data must not be encrypted at rest.' },

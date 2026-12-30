@@ -63,6 +63,12 @@ export interface DiscoveryReport {
   surprises: SurpriseResult[];
   /** Summary statistics for the memory graph. */
   graphStats: GraphStats;
+  /**
+   * In a graph too large to follow the paths from every node, from how many of them they were
+   * followed. The scores are then estimates.
+   * @experimental
+   */
+  sampledNodes?: number;
   /** Epoch-ms timestamp of when this report was generated. */
   timestamp: number;
 }

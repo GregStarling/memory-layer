@@ -10,9 +10,6 @@ import type {
 const holds = (when: readonly Condition[], situation: Situation): boolean =>
   when.every(({ attribute, value }) => situation[attribute] === value);
 
-const describe = (when: readonly Condition[]): string =>
-  when.map(({ attribute, value }) => `${attribute}=${value}`).join(' ');
-
 /**
  * Imagine situations where two lessons disagree, and report those hardly ever
  * lived. The artifact has an answer there only because one line comes first, so
@@ -29,21 +26,17 @@ export function dreamOfConflicts(
   lessons.forEach((above, i) => {
     for (const below of lessons.slice(i + 1)) {
       if (above.lesson.action === below.lesson.action) continue;
-      const facts = new Map<string, string>();
-      let possible = true;
-      for (const { attribute, value } of [...above.lesson.when, ...below.lesson.when]) {
-        if (facts.has(attribute) && facts.get(attribute) !== value) possible = false;
-        facts.set(attribute, value);
-      }
-      // When one lesson's conditions contain the other's, it is a known exception.
-      if (!possible || facts.size === above.lesson.when.length || facts.size === below.lesson.when.length) continue;
+      const all = [...above.lesson.when, ...below.lesson.when];
+      const facts = new Map(all.map(({ attribute, value }) => [attribute, value]));
+      // Every condition must hold and both lessons must add information.
+      if (!all.every(({ attribute, value }) => facts.get(attribute) === value)) continue;
+      if ([above, below].some(({ lesson }) => lesson.when.length === facts.size)) continue;
+      const terms = [...facts].map(([name, value]) => `${name}=${value}`).join(' ');
       dreams.push({
         kind: 'dreamed',
         lessonIds: [above.id, below.id],
         situation: Object.fromEntries(facts),
-        question:
-          `When ${describe([...facts].map(([attribute, value]) => ({ attribute, value })))}, ` +
-          `is it ${above.lesson.action} or ${below.lesson.action}?`,
+        question: `When ${terms}, is it ${above.lesson.action} or ${below.lesson.action}?`,
         livedSupport: 0,
         stakes: Math.min(above.effect.mean, below.effect.mean),
       });
@@ -98,7 +91,12 @@ export function findSuspectedLimits(
     for (const [attribute, value] of Object.entries(decision.situation)) {
       if (lessons[at].lesson.when.some((condition) => condition.attribute === attribute)) continue;
       const key = JSON.stringify([attribute, value]);
-      const entry = tried[at].get(key) ?? { unless: { attribute, value }, ids: [], trials: 0, successes: 0 };
+      const entry = tried[at].get(key) ?? {
+        unless: { attribute, value },
+        ids: [],
+        trials: 0,
+        successes: 0,
+      };
       tried[at].set(key, entry);
       entry.trials += 1;
       entry.successes += decision.outcome;
@@ -107,7 +105,10 @@ export function findSuspectedLimits(
   }
   return lessons.flatMap(({ lesson }, at) => {
     let worst: SuspectedLimit | null = null;
-    for (const { unless, ids, trials, successes } of new Map([...before[at], ...since[at]]).values()) {
+    for (const { unless, ids, trials, successes } of new Map([
+      ...before[at],
+      ...since[at],
+    ]).values()) {
       if (trials < minTrials || successes * 2 >= trials) continue;
       if (worst && successes / trials >= worst.successes / worst.trials) continue;
       worst = { lesson, unless, trials, successes, counterexampleIds: ids };
@@ -125,9 +126,15 @@ export function findSuspectedLimits(
  * they support sounds wiser but preserved far less when measured; see
  * docs/EXPERIENCE_COMPILER.md.
  */
-export function selectEssential(decisions: readonly LivedDecision[], limit: number): LivedDecision[] {
+export function selectEssential(
+  decisions: readonly LivedDecision[],
+  limit: number,
+): LivedDecision[] {
   const newestFirst = [...decisions].sort((a, b) => b.at - a.at);
   const corrected = newestFirst.filter(({ correction }) => correction !== undefined);
   if (corrected.length >= limit) return corrected.slice(0, limit);
-  return [...corrected, ...newestFirst.filter(({ correction }) => correction === undefined)].slice(0, limit);
+  return [...corrected, ...newestFirst.filter(({ correction }) => correction === undefined)].slice(
+    0,
+    limit,
+  );
 }

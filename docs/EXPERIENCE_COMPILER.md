@@ -23,7 +23,7 @@ check with Claude Sonnet is encouraging. See [Results](#results) and
 From the command line. Everything is a plain file; there is no server or database.
 
 ```bash
-npx memory-layer experience record --log ana.jsonl --decision '{"id":"ana-1","source":"ana/2026-03-10","at":1,"situation":{"service":"billing","day":"friday"},"action":"deploy","outcome":0,"correction":"wait"}'
+npx memory-layer experience record --log ana.jsonl --decision '{"id":"ana-1","source":"ana/2026-03-10","at":1773133200000,"situation":{"service":"billing","day":"friday"},"action":"deploy","outcome":0,"correction":"wait"}'
 npx memory-layer experience compile --log ana.jsonl --out lessons.txt
 npx memory-layer experience decide --from lessons.txt --situation '{"service":"billing","day":"friday"}'
 npx memory-layer experience explain --from lessons.txt
@@ -34,7 +34,14 @@ Repeat `record` for every decision. A lesson needs about ten that agree, so afte
 one above `compile` writes an empty file and says so.
 
 `npx memory-layer experience --help` lists the rest: `dream`, `sources`, `merge` and
-`trim`. From code:
+`trim`.
+
+A log whose last line was cut off while being written still opens. Commands name the line
+they left out, and those that write a log, that one or another from it, wait until you have
+completed or deleted the line. Read it: if it was a revocation, its source counts until the
+line is whole again.
+
+From code:
 
 ```ts
 import { compileExperience, createExperienceLedger, readExperience } from 'ai-memory-layer/experience';
@@ -47,6 +54,9 @@ const { artifact, provenance } = compileExperience(ledger.lived(), { revocations
 readExperience(artifact.text).decide({ service: 'billing', day: 'friday' });
 ```
 
+A host that reads a log with `parseExperienceLedger` should check `ledger.cutLine` before
+writing `toJSONL()` back, which would drop the cut line for good.
+
 Give a language model `artifact.text` in its system prompt. Keep `provenance` for people:
 it holds the evidence, the counterexamples and the names of your sources, and is not meant
 for the model or for anyone outside.
@@ -54,6 +64,13 @@ for the model or for anyone outside.
 **Before sharing lessons**, compile with `minSources: 2` or more (`--min-sources 2`). Every
 lesson then has to have worked for that many sources, which keeps out words only one of them
 used and claims only one of them makes. The default keeps both.
+
+A decision told under two source names, with the same situation, action, outcome and `at`,
+then counts once and vouches for neither, since nothing says who lived it. So copying a log
+under another name, whole or in part, does not make two sources of one. Two sources that
+record `at` coarsely, as a day number say, can lose a lesson they both lived: record it
+finely. `compile` says how many decisions were told twice. Lessons already inherited carry no
+decisions to compare, so compile with it at the origin.
 
 ## Primitives
 
@@ -64,6 +81,7 @@ used and claims only one of them makes. The default keeps both.
 | `decide` | Pure function from artifact text and a situation to an action, or silence. |
 | `merge` | Set union keyed by decision. Hearing the same evidence twice counts once. |
 | `revoke` | Tombstone a source. Compiling again must equal never having observed it. |
+| `refile` | File a decision under what was really so. Added to the log; what was believed then stays in it. |
 
 Two rules hold everywhere:
 
@@ -204,6 +222,12 @@ A changed compiler needs new seeds by the rule above, so everything was run agai
 with the same compiler to trace one sentence, as explained under the results. Development used
 worlds 1-18, more than the five registered, all of them outside both final sets.
 
+The ledger and `minSources` were repaired after both runs: merging carries revoked decisions,
+a revocation needs a finite time, a cut last line no longer stops a log from opening, and with
+`minSources` above 1 a decision told under two source names vouches for neither. The
+registration asks for new seeds when the compiler changes, and none were run. The lessons of
+the worlds compiled again with both versions are byte-identical.
+
 ## Results
 
 <!-- results:start -->
@@ -330,7 +354,7 @@ Share of the full career's advantage that survives when the compiler sees only t
 | 250 rules (4 worlds) | 0.633 | 0.695 | 0.695 | 0.883 (0.850 to 0.913) | 0.883 (0.850 to 0.913) |
 | weighted sums, no rules (4 worlds) | 0.699 | 0.955 | 0.955 | 0.674 (0.639 to 0.710) | 0.674 (0.639 to 0.710) |
 
-Every table except the first compiler's comes from one compiler, SHA-256 `63d816c16bbe3365`, which is the one in this repository. The pre-registration is unchanged since they ran.
+Every table except the first compiler's comes from one compiler, SHA-256 `63d816c16bbe3365`. **The compiler in this repository has changed since**. The pre-registration is unchanged since they ran.
 
 <!-- results:end -->
 

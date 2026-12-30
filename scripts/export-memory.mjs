@@ -12,6 +12,10 @@ import Database from 'better-sqlite3';
  * Metadata tables (see METADATA_TABLES) have no scope columns and are exported
  * verbatim — they describe the database, not any tenant's data.
  *
+ * The secret that a store signs its Markdown exports with (store_secret) is never exported. The
+ * database that the rows are imported into has its own, so Markdown that was exported before is
+ * read in there like a text without proofs. To keep them, copy the database file itself.
+ *
  * Usage:
  *   node scripts/export-memory.mjs <db-path> <output-json> --tenant <id> \
  *     [--system <id>] [--workspace <id>] [--collaboration <id>] [--scope <id>]
@@ -60,6 +64,11 @@ export const SCOPED_TABLES = [
   'context_invariants',
   'context_escalation_policies',
 ];
+
+// Why the facts are believed: who said what of them, what rests on what, and what was ruled. Without
+// them a restored copy would show again what somebody has corrected. What was shown to whom
+// (belief_receipt, belief_notice) belongs to the event log and stays behind with it.
+export const BELIEF_TABLES = ['belief_node', 'belief_support', 'belief_input', 'belief_ruling'];
 
 // Tables without scope columns. Exported as-is regardless of --tenant.
 export const METADATA_TABLES = ['schema_meta'];
@@ -126,10 +135,50 @@ export function exportMemory(db, { scope, allTenants }) {
   for (const table of SCOPED_TABLES) {
     payload[table] = db.prepare(`SELECT * FROM ${table}${clause}`).all(...params);
   }
+  // A database that no 6.0 has opened yet holds no beliefs.
+  const hasBeliefs = db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'belief_node'`).get();
+  if (hasBeliefs) Object.assign(payload, exportBeliefs(db, { scope, allTenants }));
   for (const table of METADATA_TABLES) {
     payload[table] = db.prepare(`SELECT * FROM ${table}`).all();
   }
   return payload;
+}
+
+/** A claim that rests on something outside the scope is left to its row, as its reasons cannot come along. */
+function exportBeliefs(db, { scope, allTenants }) {
+  const { clause, params } = allTenants ? { clause: '', params: [] } : buildScopeFilter(scope);
+  const ofTenant = allTenants
+    ? buildScopeFilter({})
+    : buildScopeFilter({ tenant_id: scope.tenant_id });
+  const all = (table, order) =>
+    db
+      .prepare(`SELECT * FROM ${table}${ofTenant.clause} ORDER BY ${order}`)
+      .all(...ofTenant.params);
+  const inputs = new Map();
+  for (const input of all('belief_input', 'support_id, in_node'))
+    inputs.set(input.support_id, [...(inputs.get(input.support_id) ?? []), input]);
+  let nodes = db.prepare(`SELECT * FROM belief_node${clause} ORDER BY node_id`).all(...params);
+  let supports = all('belief_support', 'support_id');
+  for (let before = -1; before !== nodes.length;) {
+    before = nodes.length;
+    const held = new Set(nodes.map((node) => node.node_id));
+    supports = supports.filter((support) => held.has(support.out_node));
+    const cut = supports.filter(({ support_id: id }) =>
+      (inputs.get(id) ?? []).some((input) => !held.has(input.in_node)),
+    );
+    const lost = new Set(cut.map((support) => support.out_node));
+    nodes = nodes.filter((node) => !lost.has(node.node_id));
+  }
+  const isHome = ({ home_scope: home }) =>
+    Object.entries(allTenants ? {} : scope).every(
+      ([key, value]) => JSON.parse(home)[key] === value,
+    );
+  return {
+    belief_node: nodes,
+    belief_support: supports,
+    belief_input: supports.flatMap((support) => inputs.get(support.support_id) ?? []),
+    belief_ruling: all('belief_ruling', 'ruling_id').filter(isHome),
+  };
 }
 
 function main() {

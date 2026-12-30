@@ -87,6 +87,15 @@ Holds by construction: `private` requires full scope equality in `isBaseVisible`
 so a widened read from a different `scope_id`/`system_id` can never admit another
 scope's private record.
 
+## How far a correction reaches
+
+`correct` and `forget` take a `reach`: `scope` (the default), `workspace` or `tenant`. It says which
+copies of the claim the ruling rules. A copy that is out of reach, or that the caller may not read, is left
+as it is and reported. A key over HTTP or MCP rules no further than its `maxCrossScopeLevel`; beyond that
+it can only propose.
+
+A ruling never crosses a tenant.
+
 ## Tenant-id tightening (3.9)
 
 `source_documents.tenant_id` must be non-empty. The in-memory adapter already

@@ -1,11 +1,13 @@
-export type CurationActionType =
-  | 'retired'
-  | 'expired'
-  | 'demoted'
-  | 'reflected'
-  | 'merged'
-  | 'derived'
-  | 'reverified';
+export const CURATION_ACTION_TYPES = [
+  'retired',
+  'expired',
+  'demoted',
+  'reflected',
+  'merged',
+  'derived',
+  'reverified',
+] as const;
+export type CurationActionType = (typeof CURATION_ACTION_TYPES)[number];
 
 export type CurationSource =
   | 'maintenance'

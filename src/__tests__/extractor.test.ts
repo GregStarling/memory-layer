@@ -7,7 +7,6 @@ import {
   createEnhancedRegexExtractor,
   createRegexExtractor,
   extractTemporalWindow,
-  getContradictionKey,
   normalizeExtractedFact,
   normalizeFactText,
 } from '../core/extractor.js';
@@ -161,9 +160,12 @@ describe('extractors', () => {
   });
 
   it('creates distinct contradiction keys for unrelated preferences', () => {
-    expect(getContradictionKey('preference', 'The user prefers dark mode')).not.toBe(
-      getContradictionKey('preference', 'The user prefers TypeScript'),
+    const [mode, language] = ['dark mode', 'TypeScript'].map((value) =>
+      normalizeExtractedFact({ fact: `The user prefers ${value}`, factType: 'preference', confidence: 'medium' }),
     );
+    expect(mode.slotKey).toBeTruthy();
+    expect(language.slotKey).toBeTruthy();
+    expect(mode.slotKey).not.toBe(language.slotKey);
   });
 
   it('classifies updates versus compatible facts', () => {
@@ -259,10 +261,10 @@ describe('extractors', () => {
     expect(() => parseExtractionResponse('[{"fact":"x","factType":"bogus"}]')).toThrow(
       ProviderUnavailableError,
     );
-    // unknown confidence -> "invalid confidence"
-    expect(() =>
+    // unknown confidence -> costs that fact alone
+    expect(
       parseExtractionResponse('[{"fact":"x","factType":"preference","confidence":"low"}]'),
-    ).toThrow(ProviderUnavailableError);
+    ).toEqual([]);
     // non-JSON payload -> "response did not contain JSON"
     expect(() => parseExtractionResponse('definitely not json')).toThrow(ProviderUnavailableError);
   });

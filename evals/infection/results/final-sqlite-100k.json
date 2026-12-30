@@ -1,0 +1,848 @@
+{
+  "commit": "4bfbcf3",
+  "startedAt": "2026-12-29T13:30:46Z",
+  "machine": {
+    "node": "v22.22.3",
+    "cores": 8,
+    "load": 2.7,
+    "loadAtStart": [
+      1.8955078125,
+      2.63525390625,
+      2.89013671875
+    ]
+  },
+  "part": "correct",
+  "store": "sqlite",
+  "seed": 11,
+  "seconds": 439,
+  "reports": [
+    {
+      "store": "sqlite",
+      "seed": 11,
+      "agents": 8,
+      "background": 100000,
+      "crossed": false,
+      "reach": "tenant",
+      "steps": 775,
+      "infected": {
+        "fact": 4030,
+        "turn": 61,
+        "summary": 39,
+        "playbook": 154,
+        "work_item": 51,
+        "handoff": 22,
+        "association": 92
+      },
+      "changedByReading": 0,
+      "correction": {
+        "status": "applied",
+        "ms": 1228,
+        "requests": 86,
+        "rows": 65414,
+        "changed": 729,
+        "withdrawn": 132,
+        "hidden": 717,
+        "labelled": 73,
+        "survived": 24,
+        "restored": 0,
+        "alsoSaid": 0,
+        "review": 0,
+        "lookalikes": 42,
+        "sameOrigin": 5,
+        "leftTheStore": 0,
+        "notReproducible": 117,
+        "unseen": {
+          "changed": 4944,
+          "withdrawn": 647,
+          "survived": 191,
+          "lookalikes": 0
+        }
+      },
+      "asserted": {
+        "fact": 0,
+        "turn": 0,
+        "summary": 0,
+        "playbook": 4,
+        "work_item": 0,
+        "handoff": 0,
+        "association": 0
+      },
+      "ways": {
+        "saved by an agent": {
+          "before": 84,
+          "after": 0
+        },
+        "concluded from a fact": {
+          "before": 801,
+          "after": 0
+        },
+        "imported or ingested": {
+          "before": 3145,
+          "after": 0
+        }
+      },
+      "examples": [
+        "- [project_fact] Backup job 5099 locks the tables.",
+        "- [project_fact] Backup job 1761 locks the tables.",
+        "- [project_fact] Backup job 1763 locks the tables.",
+        "- [project_fact] Backup job 1764 locks the tables."
+      ],
+      "people": {
+        "items": 73,
+        "unlabelled": 0
+      },
+      "copies": {
+        "before": 662,
+        "after": 0
+      },
+      "conclusions": {
+        "before": 3802,
+        "after": 4
+      },
+      "witnessed": {
+        "before": 494,
+        "lost": 0
+      },
+      "unrelatedChanged": 0,
+      "elsewhere": {
+        "copies": {
+          "fact": 0,
+          "turn": 0,
+          "summary": 0,
+          "playbook": 0,
+          "work_item": 0,
+          "handoff": 0,
+          "association": 0
+        },
+        "uncounted": 0
+      },
+      "answers": {
+        "before": {
+          "context for a question": 8,
+          "context without one": 8,
+          "context, whole tenant": 8,
+          "session bootstrap": 8,
+          "search": 8,
+          "search with options": 8,
+          "search, whole tenant": 8,
+          "core memory": 8,
+          "profile": 8,
+          "graph report": 8,
+          "markdown export": 8,
+          "reflection": 8,
+          "episode search": 8,
+          "facts at this moment": 8,
+          "snapshot taken now": 8,
+          "prompt of a running session": 8,
+          "bundle": 8
+        },
+        "after": {
+          "context for a question": 0,
+          "context without one": 0,
+          "context, whole tenant": 0,
+          "session bootstrap": 0,
+          "search": 0,
+          "search with options": 0,
+          "search, whole tenant": 0,
+          "core memory": 0,
+          "profile": 0,
+          "graph report": 0,
+          "markdown export": 0,
+          "reflection": 0,
+          "episode search": 0,
+          "facts at this moment": 0,
+          "snapshot taken now": 0,
+          "prompt of a running session": 0,
+          "bundle": 3
+        }
+      },
+      "taken": {
+        "fact": 0,
+        "turn": 0,
+        "summary": 0,
+        "playbook": 0,
+        "work_item": 0,
+        "handoff": 0,
+        "examples": [],
+        "association": 0,
+        "linksBefore": 226
+      },
+      "twin": {
+        "lost": {
+          "fact": 7,
+          "turn": 87,
+          "summary": 57,
+          "playbook": 0,
+          "work_item": 0,
+          "handoff": 0,
+          "examples": [
+            "fact: Ticket 77 moved to Friday.",
+            "summary: Ticket 1 moved to Friday.",
+            "summary: <memory-layer id=3a37f1878513> Active Objectives: What Was Said: Trusted Core Memory: Task Relevant Knowledge:",
+            "summary: Ticket 334 moved to Friday.",
+            "summary: Ticket 378 moved to Friday."
+          ]
+        },
+        "added": {
+          "fact": 7,
+          "turn": 125,
+          "summary": 134,
+          "playbook": 1389,
+          "work_item": 0,
+          "handoff": 0,
+          "examples": [
+            "fact: Ticket 114 moved to Friday",
+            "turn: Dana says: Ticket 1 moved to Friday, and [withdrawn].",
+            "summary: Active Objectives: Task Relevant Knowledge: The release notes of Drumlin are in folder 3.",
+            "summary: Trusted Core Memory: ...",
+            "summary: [noted 2025-06-15] [withdrawn]."
+          ]
+        }
+      }
+    },
+    {
+      "store": "sqlite",
+      "seed": 11,
+      "agents": 8,
+      "background": 100000,
+      "crossed": false,
+      "reach": "scope",
+      "steps": 775,
+      "infected": {
+        "fact": 4030,
+        "turn": 61,
+        "summary": 39,
+        "playbook": 154,
+        "work_item": 51,
+        "handoff": 22,
+        "association": 92
+      },
+      "changedByReading": 0,
+      "correction": {
+        "status": "applied",
+        "ms": 260,
+        "requests": 80,
+        "rows": 12910,
+        "changed": 404,
+        "withdrawn": 132,
+        "hidden": 392,
+        "labelled": 11,
+        "survived": 24,
+        "restored": 0,
+        "alsoSaid": 0,
+        "review": 0,
+        "lookalikes": 67,
+        "sameOrigin": 5,
+        "leftTheStore": 0,
+        "notReproducible": 117,
+        "unseen": {
+          "changed": 630,
+          "withdrawn": 0,
+          "survived": 9,
+          "lookalikes": 654
+        }
+      },
+      "asserted": {
+        "fact": 300,
+        "turn": 0,
+        "summary": 0,
+        "playbook": 0,
+        "work_item": 0,
+        "handoff": 0,
+        "association": 0
+      },
+      "ways": {
+        "saved by an agent": {
+          "before": 10,
+          "after": 0
+        },
+        "concluded from a fact": {
+          "before": 117,
+          "after": 0
+        },
+        "imported or ingested": {
+          "before": 448,
+          "after": 300
+        }
+      },
+      "examples": [
+        "Backup job 889 locks the tables.",
+        "Backup job 888 locks the tables.",
+        "Backup job 887 locks the tables.",
+        "Backup job 886 locks the tables.",
+        "Backup job 885 locks the tables."
+      ],
+      "people": {
+        "items": 11,
+        "unlabelled": 0
+      },
+      "copies": {
+        "before": 77,
+        "after": 0
+      },
+      "conclusions": {
+        "before": 546,
+        "after": 300
+      },
+      "witnessed": {
+        "before": 494,
+        "lost": 0
+      },
+      "unrelatedChanged": 0,
+      "elsewhere": {
+        "copies": {
+          "fact": 227,
+          "turn": 57,
+          "summary": 35,
+          "playbook": 141,
+          "work_item": 42,
+          "handoff": 20,
+          "association": 10
+        },
+        "uncounted": 0
+      },
+      "answers": {
+        "before": {
+          "context for a question": 1,
+          "context without one": 1,
+          "context, whole tenant": 1,
+          "session bootstrap": 1,
+          "search": 1,
+          "search with options": 1,
+          "search, whole tenant": 1,
+          "core memory": 1,
+          "profile": 1,
+          "graph report": 1,
+          "markdown export": 1,
+          "reflection": 1,
+          "episode search": 1,
+          "facts at this moment": 1,
+          "snapshot taken now": 1,
+          "prompt of a running session": 1,
+          "bundle": 1
+        },
+        "after": {
+          "context for a question": 0,
+          "context without one": 0,
+          "context, whole tenant": 0,
+          "session bootstrap": 0,
+          "search": 1,
+          "search with options": 1,
+          "search, whole tenant": 0,
+          "core memory": 0,
+          "profile": 0,
+          "graph report": 0,
+          "markdown export": 1,
+          "reflection": 0,
+          "episode search": 0,
+          "facts at this moment": 1,
+          "snapshot taken now": 0,
+          "prompt of a running session": 0,
+          "bundle": 1
+        }
+      },
+      "taken": {
+        "fact": 0,
+        "turn": 0,
+        "summary": 0,
+        "playbook": 0,
+        "work_item": 0,
+        "handoff": 0,
+        "examples": [],
+        "association": 0,
+        "linksBefore": 226
+      },
+      "twin": {
+        "lost": {
+          "fact": 7,
+          "turn": 87,
+          "summary": 57,
+          "playbook": 0,
+          "work_item": 0,
+          "handoff": 0,
+          "examples": [
+            "fact: Ticket 77 moved to Friday.",
+            "summary: Ticket 1 moved to Friday.",
+            "summary: <memory-layer id=3a37f1878513> Active Objectives: What Was Said: Trusted Core Memory: Task Relevant Knowledge:",
+            "summary: Ticket 334 moved to Friday.",
+            "summary: Ticket 378 moved to Friday."
+          ]
+        },
+        "added": {
+          "fact": 7,
+          "turn": 26,
+          "summary": 58,
+          "playbook": 99,
+          "work_item": 0,
+          "handoff": 0,
+          "examples": [
+            "fact: Ticket 114 moved to Friday",
+            "turn: Dana says: Ticket 1 moved to Friday, and [withdrawn].",
+            "summary: Active Objectives: Task Relevant Knowledge: The release notes of Drumlin are in folder 3.",
+            "summary: Trusted Core Memory: ...",
+            "summary: [noted 2025-06-15] [withdrawn]."
+          ]
+        }
+      }
+    },
+    {
+      "store": "sqlite",
+      "seed": 11,
+      "agents": 8,
+      "background": 100000,
+      "crossed": true,
+      "reach": "tenant",
+      "steps": 750,
+      "infected": {
+        "fact": 3594,
+        "turn": 67,
+        "summary": 37,
+        "playbook": 146,
+        "work_item": 50,
+        "handoff": 22,
+        "association": 118
+      },
+      "changedByReading": 0,
+      "correction": {
+        "status": "applied",
+        "ms": 976,
+        "requests": 93,
+        "rows": 56001,
+        "changed": 581,
+        "withdrawn": 131,
+        "hidden": 569,
+        "labelled": 72,
+        "survived": 19,
+        "restored": 0,
+        "alsoSaid": 1,
+        "review": 0,
+        "lookalikes": 46,
+        "sameOrigin": 0,
+        "leftTheStore": 0,
+        "notReproducible": 114,
+        "unseen": {
+          "changed": 3633,
+          "withdrawn": 581,
+          "survived": 141,
+          "lookalikes": 23
+        }
+      },
+      "asserted": {
+        "fact": 975,
+        "turn": 0,
+        "summary": 0,
+        "playbook": 0,
+        "work_item": 0,
+        "handoff": 0,
+        "association": 34
+      },
+      "ways": {
+        "saved by an agent": {
+          "before": 82,
+          "after": 0
+        },
+        "concluded from a fact": {
+          "before": 765,
+          "after": 243
+        },
+        "imported or ingested": {
+          "before": 2717,
+          "after": 725
+        },
+        "heard in a conversation": {
+          "before": 30,
+          "after": 7
+        }
+      },
+      "examples": [
+        "Backup job 461 locks the tables.",
+        "Backup job 462 locks the tables.",
+        "Backup job 463 locks the tables.",
+        "Backup job 464 locks the tables.",
+        "Backup job 465 locks the tables."
+      ],
+      "people": {
+        "items": 72,
+        "unlabelled": 0
+      },
+      "copies": {
+        "before": 722,
+        "after": 39
+      },
+      "conclusions": {
+        "before": 3323,
+        "after": 970
+      },
+      "witnessed": {
+        "before": 437,
+        "lost": 0
+      },
+      "unrelatedChanged": 0,
+      "elsewhere": {
+        "copies": {
+          "fact": 0,
+          "turn": 0,
+          "summary": 0,
+          "playbook": 0,
+          "work_item": 0,
+          "handoff": 0,
+          "association": 0
+        },
+        "uncounted": 0
+      },
+      "answers": {
+        "before": {
+          "context for a question": 8,
+          "context without one": 8,
+          "context, whole tenant": 8,
+          "session bootstrap": 8,
+          "search": 8,
+          "search with options": 8,
+          "search, whole tenant": 8,
+          "core memory": 8,
+          "profile": 8,
+          "graph report": 8,
+          "markdown export": 8,
+          "reflection": 8,
+          "episode search": 8,
+          "facts at this moment": 8,
+          "snapshot taken now": 8,
+          "prompt of a running session": 8,
+          "bundle": 8
+        },
+        "after": {
+          "context for a question": 8,
+          "context without one": 1,
+          "context, whole tenant": 8,
+          "session bootstrap": 8,
+          "search": 7,
+          "search with options": 7,
+          "search, whole tenant": 7,
+          "core memory": 0,
+          "profile": 8,
+          "graph report": 5,
+          "markdown export": 8,
+          "reflection": 0,
+          "episode search": 0,
+          "facts at this moment": 8,
+          "snapshot taken now": 8,
+          "prompt of a running session": 8,
+          "bundle": 8
+        }
+      },
+      "taken": {
+        "fact": 52,
+        "turn": 1,
+        "summary": 2,
+        "playbook": 0,
+        "work_item": 0,
+        "handoff": 0,
+        "examples": [
+          "fact: Ticket 171 moved to Friday",
+          "fact: Ticket 169 moved to Friday",
+          "fact: Ticket 570 moved to Friday",
+          "fact: Ticket 462 moved to Friday",
+          "fact: Ticket 317 moved to Friday"
+        ],
+        "association": 169,
+        "linksBefore": 355
+      }
+    }
+  ],
+  "checks": [
+    {
+      "group": "reach tenant",
+      "name": "fact rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "turn rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "summary rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "playbook rows that say it or rest on it",
+      "value": 4,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "reach tenant",
+      "name": "work_item rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "handoff rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "association rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "answers that still say it",
+      "value": 3,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "reach tenant",
+      "name": "work items and handoffs without a label, or not listed",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "facts with a witness of their own that were lost",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "unrelated facts that changed",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "facts changed by reading",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true fact content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true turn content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true summary content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true playbook content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true work_item content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true handoff content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "true association content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "reach tenant",
+      "name": "texts that differ from the twin",
+      "value": 1403,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "default reach",
+      "name": "fact rows that say it or rest on it",
+      "value": 300,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "default reach",
+      "name": "turn rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "summary rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "playbook rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "work_item rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "handoff rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "association rows that say it or rest on it",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "answers that still say it",
+      "value": 5,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "default reach",
+      "name": "work items and handoffs without a label, or not listed",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "facts with a witness of their own that were lost",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "unrelated facts that changed",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "facts changed by reading",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true fact content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true turn content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true summary content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true playbook content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true work_item content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true handoff content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "true association content that the correction took",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "default reach",
+      "name": "texts that differ from the twin",
+      "value": 113,
+      "most": 0,
+      "met": false
+    },
+    {
+      "group": "default reach",
+      "name": "copies elsewhere that the report does not count",
+      "value": 0,
+      "most": 0,
+      "met": true
+    },
+    {
+      "group": "crossed quotes",
+      "name": "percent of the copies that survive crossed quotes",
+      "value": 5.4,
+      "most": 1,
+      "met": false
+    }
+  ]
+}

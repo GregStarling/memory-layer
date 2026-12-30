@@ -1,6 +1,8 @@
+import json
+
 import httpx
 
-from memory_layer_client import ActorRef, MemoryClient, MemoryScope
+from memory_layer_client import ActorRef, Correction, MemoryClient, MemoryScope, Ref
 
 
 def _scope() -> MemoryScope:
@@ -203,3 +205,180 @@ def test_sync_client_supports_coordination_endpoints(httpx_mock) -> None:
     assert claim.actor.actor_id == "planner"
     assert handoff.to_actor.actor_id == "operator"
     assert changes[0].event_type == "work_claim.claimed"
+
+
+_FACT = {"kind": "fact", "id": 1}
+_WITNESS = {
+    "origin": "ann",
+    "voice": "person",
+    "ref": _FACT,
+    "saidAt": 100,
+    "occasion": None,
+    "text": "We deploy on Fridays",
+}
+_REPORT = {
+    "status": "proposed",
+    "rulingId": 4,
+    "reach": "scope",
+    "replacement": {"kind": "fact", "id": 2},
+    "changed": [{"kind": "fact", "id": 2}],
+    "withdrawn": [],
+    "hidden": [],
+    "labelled": [_FACT],
+    "survived": [],
+    "restored": [],
+    "alsoSaid": [],
+    "review": [],
+    "lookalikes": [{"ref": {"kind": "fact", "id": 3}, "match": "key"}],
+    "sameOrigin": [],
+    "leftTheStore": [],
+    "notReproducible": [],
+    "unseen": {"changed": 0, "withdrawn": 0, "survived": 0, "lookalikes": 1},
+}
+_CONTEXT = {"activeTurnCount": 0, "relevantKnowledge": [], "tokenEstimate": 0}
+
+
+def test_belief_reads(httpx_mock) -> None:
+    moment = {"event": "7", "time": 100}
+    explanation = {
+        "ref": _FACT,
+        "at": {"event": "7"},
+        "standing": "trusted",
+        "sets": [[_WITNESS]],
+        "complete": True,
+        "voices": 1,
+        "echoes": [],
+        "against": [],
+        "rulings": [],
+        "path": [],
+        "unseen": 0,
+    }
+    interval = {"standing": "trusted", "from": moment, "to": None, "because": None, "exact": True}
+    blame = {
+        "ref": _FACT,
+        "cause": _WITNESS,
+        "completedAt": moment,
+        "grade": "recorded",
+        "unseen": 0,
+    }
+    ruling = {
+        "id": 4,
+        "act": "propose",
+        "by": {"id": "bot", "voice": "model"},
+        "reason": "r",
+        "at": moment,
+        "proposes": "reject",
+        "ref": _FACT,
+    }
+    base = "http://test/v1/beliefs"
+    answers = [
+        ("fact/1/why?at_event=7&max_sets=3", explanation),
+        ("fact/1/when", {"intervals": [interval]}),
+        ("fact/1/blame?at_time=100", blame),
+        ("dependents?origin=ann", {"total": 1, "byKind": {"fact": 1}, "sample": [], "unseen": 0}),
+        ("proposals?limit=2", {"items": [ruling], "hasMore": False, "nextCursor": None}),
+        ("verify", {"checked": 3, "wrong": [], "unseen": 0}),
+    ]
+    for path, answer in answers:
+        httpx_mock.add_response(method="GET", url=f"{base}/{path}", json=answer)
+
+    ref = Ref("fact", 1)
+    client = MemoryClient("http://test")
+    why = client.why(ref, at_event="7", max_sets=3)
+    intervals = client.when(ref)
+    blamed = client.blame(ref, at_time=100)
+    resting = client.dependents(origin="ann")
+    waiting = client.list_proposals(limit=2)
+    checked = client.verify_beliefs(admin_key="root")
+    client.close()
+
+    assert why.at == {"event": "7"}
+    assert why.sets[0][0].said_at == 100
+    assert intervals[0].start.time == 100 and intervals[0].end is None
+    assert blamed.cause is not None and blamed.cause.ref == ref
+    assert resting.by_kind == {"fact": 1}
+    assert waiting.items[0].proposes == "reject"
+    assert checked.checked == 3
+    assert httpx_mock.get_requests()[-1].headers["x-admin-key"] == "root"
+
+
+def test_belief_rulings(httpx_mock) -> None:
+    sent: dict[str, dict] = {}
+    branch = {
+        "cut": "7",
+        "exact": True,
+        "reports": [_REPORT],
+        "diff": [{"ref": _FACT, "before": "trusted", "after": "rejected"}],
+        "before": _CONTEXT,
+        "after": _CONTEXT,
+    }
+    replay = {
+        "control": "reproduced",
+        "grade": "demonstrated",
+        "decisions": [],
+        "standings": [{"ref": _FACT, "before": "trusted", "after": None}],
+        "steps": {"recomputed": 1, "reused": 0, "skipped": 0},
+        "unknown": [],
+        "limits": [],
+    }
+
+    bisect = {
+        "event": "7",
+        "time": 100,
+        "turnedBy": "time",
+        "cause": None,
+        "before": True,
+        "after": False,
+        "probes": 3,
+        "onlyFlip": "unknown",
+    }
+    least = {
+        "sets": [[_FACT]],
+        "claim": "smallest",
+        "tests": 1,
+        "grade": "demonstrated",
+        "impact": {"total": 0, "byKind": {}, "sample": [], "unseen": 0},
+        "limits": [],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/v1/beliefs/")
+        sent[path] = json.loads(request.read())
+        answers = {"branch": branch, "replay": replay, "bisect": bisect, "smallest-change": least}
+        answer = answers.get(path, _REPORT)
+        return httpx.Response(200, json=answer)
+
+    httpx_mock.add_callback(handler, method="POST", is_reusable=True)
+
+    ref = Ref("fact", 1)
+    client = MemoryClient("http://test")
+    report = client.correct(ref, "wrong", "r", to="We deploy on Mondays", dry_run=True)
+    client.forget(ref, "r", reach="workspace")
+    client.confirm_ruling(4, "y")
+    client.restore_ruling(4, "n")
+    tried = client.branch([Correction(ref, "wrong", "r")], question="when?")
+    replayed = client.replay(without=[ref])
+    turned = client.bisect("when?", "Fridays", good={"event": "2"})
+    fewest = client.smallest_change(ref, max_tests=9)
+    client.close()
+
+    assert report.status == "proposed" and report.ruling_id == 4
+    assert report.unseen["lookalikes"] == 1
+    assert tried.diff[0].after == "rejected"
+    assert replayed.standings[0].after is None
+    assert turned.turned_by == "time" and turned.cause is None
+    assert fewest.sets == [[ref]] and fewest.impact.total == 0
+    assert sent["correct"] == {
+        "ref": _FACT,
+        "kind": "wrong",
+        "reason": "r",
+        "to": "We deploy on Mondays",
+        "dryRun": True,
+    }
+    assert sent["forget"] == {"ref": _FACT, "reason": "r", "reach": "workspace", "dryRun": False}
+    assert sent["rulings/4/confirm"] == {"reason": "y"}
+    assert sent["rulings/4/restore"] == {"reason": "n"}
+    assert sent["branch"]["changes"] == [{"ref": _FACT, "kind": "wrong", "reason": "r"}]
+    assert sent["replay"] == {"without": [_FACT]}
+    assert sent["bisect"] == {"question": "when?", "shows": "Fridays", "good": {"event": "2"}}
+    assert sent["smallest-change"] == {"ref": _FACT, "maxTests": 9}

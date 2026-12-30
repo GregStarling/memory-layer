@@ -1,7 +1,15 @@
-import type { KnowledgeMemory, Playbook, WorkItem, WorkingMemory } from '../contracts/types.js';
-import type { ContextInvariant } from '../contracts/context-contract.js';
+import { createHash } from 'node:crypto';
+
+import { MEMORY_FENCE_CLOSE, MEMORY_FENCE_OPEN } from '../contracts/belief.js';
+import { scopeValues } from '../contracts/identity.js';
+import type { KnowledgeMemory, WorkItem, WorkingMemory } from '../contracts/types.js';
+import type { Callback } from '../contracts/callbacks.js';
+import type { ContextInvariant, ContextWarning } from '../contracts/context-contract.js';
+import type { HandoffRecord, WorkClaim } from '../contracts/coordination.js';
 import type { Profile, ProfileSection } from '../contracts/profile.js';
-import type { MemoryContext } from './context.js';
+import type { KnowledgeCopies, MemoryContext } from './memory-context.js';
+import { bearingOf, readFrames } from './frames.js';
+import { bearsOn, formatStatement, type ContextRecall } from './recall.js';
 
 export interface SessionBootstrap {
   currentObjective: string | null;
@@ -31,44 +39,112 @@ function formatHeading(label: string, options?: FormatOptions): string {
   return options?.headingLevel === 'markdown' ? `## ${label}` : `${label}:`;
 }
 
-function formatTemporalQualifier(knowledge: KnowledgeMemory): string | null {
-  const from = knowledge.valid_from;
-  const until = knowledge.valid_until;
-  if (from == null && until == null) return null;
-
-  const formatDate = (epoch: number): string => new Date(epoch * 1000).toISOString().slice(0, 10);
-
-  if (from != null && until != null) {
-    return `Valid ${formatDate(from)} – ${formatDate(until)}`;
-  }
-  if (from != null) {
-    return `In effect starting ${formatDate(from)}`;
-  }
-  return `Valid until ${formatDate(until!)}`;
+/** Marks a text as memory's own, so that it is known when a host logs it or pastes it. */
+function fenced(text: string): string {
+  if (text === '') return '';
+  // The same text gets the same id, or no prompt could be cached.
+  const id = createHash('sha256').update(text).digest('hex').slice(0, 12);
+  return `${MEMORY_FENCE_OPEN}${id}>\n${text}\n${MEMORY_FENCE_CLOSE}${id}>`;
 }
 
-function formatKnowledgeLine(knowledge: KnowledgeMemory, options?: FormatOptions): string {
-  const suffix: string[] = [];
+/** What to say of a fact that was kept on purpose, but that nobody has confirmed. */
+export const standingLabel = (state: KnowledgeMemory['knowledge_state']): string[] =>
+  state === 'provisional' ? ['unconfirmed'] : [];
+
+/** The scopes beside its own that hold a fact, by the parts of their names that differ. */
+const holdersOf = (fact: KnowledgeMemory, copies: KnowledgeCopies = {}): string[] =>
+  (copies[fact.id] ?? []).map((scope) => {
+    const own = scopeValues(fact);
+    return scopeValues(scope)
+      .filter((name, i) => name !== own[i])
+      .join('/');
+  });
+
+/** A section with its heading, or nothing if there is nothing to say in it. */
+const section = (label: string, lines: string[], options?: FormatOptions): string[] =>
+  lines.length > 0 ? ['', formatHeading(label, options), ...lines] : [];
+const listed = (items: string[]): string[] => items.map((item) => `- ${item}`);
+const labelled = (label: string, items: string[]): string[] =>
+  items.length > 0 ? [`${label}: ${items.join(' | ')}`] : [];
+const itemsOf = (claims: WorkClaim[]): string[] =>
+  claims.map(({ work_item_id }) => `#${work_item_id}`);
+const summariesOf = (handoffs: HandoffRecord[]): string[] => handoffs.map(({ summary }) => summary);
+
+/** The words of a text with all that belongs to them ("db-1", "3.5"), without what ends or quotes them. */
+const wordsIn = (text: string): string =>
+  ` ${text
+    .split(/\s+/)
+    .map((word) => word.replace(/^[("'“‘[]+|[.,;:…)"'”’\]]+$/g, ''))
+    .filter(Boolean)
+    .join(' ')} `;
+
+/** Two texts this long are the same words again, and no name that also stands in another text. */
+const TELLING = 20;
+
+/** Tells which texts have not been printed yet, alone or, if they are only quoted, within another. */
+function printer(printed: string[] = [], isQuote = true): (text: string) => boolean {
+  const texts = printed.map(wordsIn);
+  return (text) => {
+    const words = wordsIn(text.replace(/(?<!\S)\S*\.{3}$/, ''));
+    const isAgain = texts.some(
+      (other) => other === words || (isQuote && words.length >= TELLING && other.includes(words)),
+    );
+    if (!isAgain) texts.push(words);
+    return !isAgain;
+  };
+}
+
+const formatSessionState = (
+  { currentObjective, ...state }: MemoryContext['sessionState'],
+  isNew: (text: string) => boolean,
+): string[] => [
+  ...labelled('Objective', [currentObjective ?? ''].filter(Boolean).filter(isNew)),
+  ...labelled('Blockers', state.blockers.filter(isNew)),
+  ...labelled('Assumptions', state.assumptions.filter(isNew)),
+  ...labelled('Pending Decisions', state.pendingDecisions.filter(isNew)),
+  ...labelled('Active Tools', state.activeTools.filter(isNew)),
+  ...labelled('Recent Outputs', state.recentOutputs.filter(isNew)),
+];
+
+const formatDate = (epoch: number): string => new Date(epoch * 1000).toISOString().slice(0, 10);
+
+function formatTemporalQualifier(fact: KnowledgeMemory): string | null {
+  const { valid_from: from, valid_until: until } = fact;
+  if (from != null && until != null) return `Valid ${formatDate(from)} – ${formatDate(until)}`;
+  if (from != null) return `In effect starting ${formatDate(from)}`;
+  return until != null ? `Valid until ${formatDate(until)}` : null;
+}
+
+/** A fact within a longer one is another fact: "limited to 500", "limited to 500 in March". */
+function factPrinter(): (fact: KnowledgeMemory) => boolean {
+  const isNew = printer([], false);
+  return (fact) => isNew(`${fact.fact} ${formatTemporalQualifier(fact) ?? ''}`);
+}
+
+function formatKnowledgeLine(
+  fact: KnowledgeMemory,
+  options?: FormatOptions,
+  marks: string[] = [],
+): string {
+  const suffix = [...marks, ...standingLabel(fact.knowledge_state)];
   if (options?.includeTrustMetadata) {
     suffix.push(
-      `confidence=${knowledge.confidence}`,
-      `score=${knowledge.confidence_score.toFixed(2)}`,
-      `status=${knowledge.verification_status}`,
-      `state=${knowledge.knowledge_state}`,
-      `trust=${knowledge.trust_score.toFixed(2)}`,
+      `confidence=${fact.confidence}`,
+      `score=${fact.confidence_score.toFixed(2)}`,
+      `status=${fact.verification_status}`,
+      `state=${fact.knowledge_state}`,
+      `trust=${fact.trust_score.toFixed(2)}`,
     );
   }
-  if (options?.includeEvidenceMarkers && knowledge.evidence_count > 0) {
-    suffix.push(`evidence=${knowledge.evidence_count}`);
+  if (options?.includeEvidenceMarkers && fact.evidence_count > 0) {
+    suffix.push(`evidence=${fact.evidence_count}`);
   }
   if (options?.includeCitations) {
-    suffix.push(`memory:${knowledge.id}`);
+    suffix.push(`memory:${fact.id}`);
   }
-  const temporal = formatTemporalQualifier(knowledge);
-  if (temporal) {
-    suffix.push(temporal);
-  }
-  return suffix.length > 0 ? `- ${knowledge.fact} [${suffix.join(', ')}]` : `- ${knowledge.fact}`;
+  const temporal = formatTemporalQualifier(fact);
+  if (temporal) suffix.push(temporal);
+  return suffix.length > 0 ? `- ${fact.fact} [${suffix.join(', ')}]` : `- ${fact.fact}`;
 }
 
 function formatInvariantLine(invariant: ContextInvariant): string {
@@ -76,301 +152,234 @@ function formatInvariantLine(invariant: ContextInvariant): string {
   return `- ${invariant.title}: ${invariant.instruction} [${meta}]`;
 }
 
-function formatWarningLine(warning: NonNullable<MemoryContext['warnings']>[number]): string {
+function formatWarningLine(warning: ContextWarning): string {
   return `- (${warning.severity}) ${warning.message}`;
 }
 
-export function formatContextForPrompt(
-  context: MemoryContext,
-  options?: FormatOptions,
-): string {
+const formatCallback = ({ question, said, now }: Callback): string =>
+  `- "${question}" was answered: ${said ?? 'not known'}. Now it is: ${now ?? 'not known'}.`;
+
+const RECALL_RULE =
+  'Word for word, oldest first. A later statement replaces an earlier one, and the user is right about what other agents repeat.';
+
+/** Before the number of facts that the prompt does not name. It grows with facts that no reader sees. */
+export const LEFT_OUT = 'Stored facts left out';
+
+const formatRecall = (
+  { statements, neverMentioned, readAs, leftOutKnowledgeIds }: ContextRecall,
+  isCut: boolean,
+): string[] => [
+  ...(statements.length > 0 ? [RECALL_RULE, ...statements.map(formatStatement)] : []),
+  ...(statements.length === 0 && !isCut
+    ? ['Nothing that was said here bears on this question.']
+    : []),
+  ...(neverMentioned.length > 0 ? [`Never mentioned here: ${neverMentioned.join(', ')}.`] : []),
+  ...readAs.map(
+    ({ word, as }) => `"${word}" was never said here and is read as "${as.join('" or "')}".`,
+  ),
+  ...(leftOutKnowledgeIds.length > 0
+    ? [`${LEFT_OUT}, for they share no word with the question: ${leftOutKnowledgeIds.length}.`]
+    : []),
+];
+
+/**
+ * The context as a text to send with `context.activeTurns`: a recent output that is only one of these
+ * turns is not said again, but a blocker is. Give a context without turns if they are not sent.
+ */
+export function formatContextForPrompt(context: MemoryContext, options?: FormatOptions): string {
+  const { recall, activeTurns, currentObjective, coordinationState: coordination } = context;
+  const bears = recall ? bearsOn(recall.question) : () => true;
+  const unprinted = new Set(
+    recall && [
+      ...recall.leftOutKnowledgeIds,
+      ...recall.statements.flatMap(({ knowledgeIds }) => knowledgeIds),
+    ],
+  );
+  const isPrinted = ({ id }: KnowledgeMemory): boolean => !unprinted.has(id);
+  const isNewFact = factPrinter();
+  const isNew = printer([
+    currentObjective ?? '',
+    ...(recall?.statements ?? []).map(({ text }) => text),
+  ]);
+  const asSection = (label: string, lines: string[]): string[] => section(label, lines, options);
+  const isEarlier = (a: KnowledgeMemory, b: KnowledgeMemory): number =>
+    a.created_at - b.created_at || a.id - b.id;
+  const known = [...context.trustedCoreMemory, ...context.taskRelevantKnowledge]
+    .filter(isPrinted)
+    .sort(isEarlier)
+    .map(({ id, fact }) => ({ id, frames: readFrames(fact) }));
+  const questioned = new Set(
+    known
+      .filter(({ frames }, i) =>
+        known.slice(i + 1).some((later) => bearingOf(frames, later.frames)),
+      )
+      .map(({ id }) => id),
+  );
+  const marksOf = (fact: KnowledgeMemory): string[] => {
+    const holders = holdersOf(fact, context.copies);
+    return [
+      ...(recall ? [`noted ${formatDate(fact.created_at)}`] : []),
+      ...(questioned.has(fact.id) ? ['in conflict with a later one'] : []),
+      ...(holders.length > 0 ? [`also held by ${holders.join(', ')}`] : []),
+    ];
+  };
+  /** Next to what was said, facts have dates too, and the latest comes last. */
+  const formatFacts = (facts: KnowledgeMemory[]): string[] => {
+    const shown = facts.filter((fact) => isPrinted(fact) && isNewFact(fact));
+    if (recall) shown.sort(isEarlier);
+    shown.forEach(({ fact }) => isNew(fact));
+    return shown.map((fact) => formatKnowledgeLine(fact, options, marksOf(fact)));
+  };
+  /** Not among the turns, nor among the facts that the prompt counts as left out. */
+  const isOnlyHere = printer([
+    ...activeTurns.map(({ content }) => content),
+    ...context.relevantKnowledge.filter((fact) => !isPrinted(fact)).map(({ fact }) => fact),
+  ]);
+  const isNewState = (text: string): boolean =>
+    [text.replace(/^\w+:/, '')].filter(isOnlyHere).some(isNew);
+  const { recentOutputs, ...state } = context.sessionState;
+  const sessionState = { ...state, recentOutputs: recentOutputs.filter(isOnlyHere) };
+  const isCut = context.debugTrace.tokenTrimming.droppedStatementTurnIds?.[0] !== undefined;
   const sections = [
     formatHeading('Mode', options),
     context.mode,
-    '',
-    formatHeading('Current Objective', options),
-    context.currentObjective ?? 'None',
-    '',
-    formatHeading('Session State', options),
-    `Objective: ${context.sessionState.currentObjective ?? 'None'}`,
-    `Blockers: ${
-      context.sessionState.blockers.length > 0
-        ? context.sessionState.blockers.join(' | ')
-        : 'None'
-    }`,
-    `Assumptions: ${
-      context.sessionState.assumptions.length > 0
-        ? context.sessionState.assumptions.join(' | ')
-        : 'None'
-    }`,
-    `Pending Decisions: ${
-      context.sessionState.pendingDecisions.length > 0
-        ? context.sessionState.pendingDecisions.join(' | ')
-        : 'None'
-    }`,
-    `Active Tools: ${
-      context.sessionState.activeTools.length > 0
-        ? context.sessionState.activeTools.join(' | ')
-        : 'None'
-    }`,
-    `Recent Outputs: ${
-      context.sessionState.recentOutputs.length > 0
-        ? context.sessionState.recentOutputs.join(' | ')
-        : 'None'
-    }`,
-    ...(context.invariants?.length
-      ? [
-          '',
-          formatHeading('Safety Invariants', options),
-          ...context.invariants.map((invariant) => formatInvariantLine(invariant)),
-        ]
+    ...asSection('Current Objective', currentObjective ? [currentObjective] : []),
+    ...asSection('Session State', formatSessionState(sessionState, isNew)),
+    ...asSection('Safety Invariants', (context.invariants ?? []).map(formatInvariantLine)),
+    ...asSection(
+      'Context Warnings',
+      (context.warnings ?? []).filter(({ severity }) => severity !== 'info').map(formatWarningLine),
+    ),
+    ...asSection('Look Again', (context.lookAgain ?? []).map(formatCallback)),
+    ...asSection('Active State', listed(context.activeState.filter(isNewState))),
+    ...asSection(
+      'Active Objectives',
+      listed(context.activeObjectives.map(({ title, status }) => `${title} (${status})`)),
+    ),
+    ...(recall ? asSection('What Was Said', formatRecall(recall, isCut)) : []),
+    ...asSection('Trusted Core Memory', formatFacts(context.trustedCoreMemory)),
+    ...asSection('Task Relevant Knowledge', formatFacts(context.taskRelevantKnowledge)),
+    ...asSection(
+      'Unresolved Work',
+      listed(
+        context.unresolvedWork.filter((text) => bears(text) || isOnlyHere(text)).filter(isNew),
+      ),
+    ),
+    ...asSection(
+      'Recent Summaries',
+      listed(
+        context.recentSummaries
+          .map(({ summary }) => summary)
+          .filter(bears)
+          .filter(isNew),
+      ),
+    ),
+    ...asSection(
+      'Relevant Playbooks',
+      (context.relevantPlaybooks ?? []).flatMap((pb) => [
+        `- ${pb.title} (${pb.status})${pb.description ? `: ${pb.description}` : ''}`,
+        ...(pb.instructions ? [`  Instructions: ${pb.instructions}`] : []),
+        ...(pb.references?.length ? [`  References: ${pb.references.join(', ')}`] : []),
+        ...(pb.scripts?.length ? [`  Scripts: ${pb.scripts.join(', ')}`] : []),
+      ]),
+    ),
+    ...asSection(
+      'Related Knowledge (via associations)',
+      (context.associatedKnowledge ?? [])
+        .filter((fact) => isPrinted(fact) && isNewFact(fact))
+        .map((fact) => {
+          const labels = [
+            ...standingLabel(fact.knowledge_state),
+            formatTemporalQualifier(fact) ?? [],
+          ].flat();
+          const suffix = labels.length > 0 ? ` [${labels.join(', ')}]` : '';
+          return `- [${fact.knowledge_class}] ${fact.fact} (trust: ${fact.trust_score.toFixed(2)})${suffix}`;
+        }),
+    ),
+    ...asSection('Coordination State', [
+      ...labelled('Currently Owned Work', itemsOf(coordination?.ownedClaims ?? [])),
+      ...labelled('Handoffs To Review', summariesOf(coordination?.pendingInboundHandoffs ?? [])),
+      ...labelled('Work Awaiting Pickup', summariesOf(coordination?.pendingOutboundHandoffs ?? [])),
+    ]),
+    ...(options?.includeProvisionalKnowledge
+      ? asSection('Provisional Knowledge', formatFacts(context.provisionalKnowledge))
       : []),
-    ...(context.warnings?.length
-      ? [
-          '',
-          formatHeading('Context Warnings', options),
-          ...context.warnings.map((warning) => formatWarningLine(warning)),
-        ]
+    ...(options?.includeDisputedKnowledge
+      ? asSection('Disputed Knowledge', formatFacts(context.disputedKnowledge))
       : []),
-    '',
-    formatHeading('Active State', options),
-    ...(context.activeState.length > 0 ? context.activeState.map((item) => `- ${item}`) : ['- None']),
-    '',
-    formatHeading('Active Objectives', options),
-    ...(context.activeObjectives.length > 0
-      ? context.activeObjectives.map((item) => `- ${item.title} (${item.status})`)
-      : ['- None']),
-    '',
-    formatHeading('Trusted Core Memory', options),
-    ...(context.trustedCoreMemory.length > 0
-      ? context.trustedCoreMemory.map((item) => formatKnowledgeLine(item, options))
-      : ['- None']),
-    '',
-    formatHeading('Task Relevant Knowledge', options),
-    ...(context.taskRelevantKnowledge.length > 0
-      ? context.taskRelevantKnowledge.map((item) => formatKnowledgeLine(item, options))
-      : ['- None']),
-    '',
-    formatHeading('Unresolved Work', options),
-    ...(context.unresolvedWork.length > 0
-      ? context.unresolvedWork.map((item) => `- ${item}`)
-      : ['- None']),
-    '',
-    formatHeading('Recent Summaries', options),
-    ...(context.recentSummaries.length > 0
-      ? context.recentSummaries.map((item) => `- ${item.summary}`)
-      : ['- None']),
   ];
-
-  sections.push(
-    '',
-    formatHeading('Relevant Playbooks', options),
-    ...(context.relevantPlaybooks?.length
-      ? context.relevantPlaybooks.flatMap((pb) => [
-          `- ${pb.title} (${pb.status})${pb.description ? `: ${pb.description}` : ''}`,
-          ...(pb.instructions ? [`  Instructions: ${pb.instructions}`] : []),
-          ...(pb.references?.length ? [`  References: ${pb.references.join(', ')}`] : []),
-          ...(pb.scripts?.length ? [`  Scripts: ${pb.scripts.join(', ')}`] : []),
-        ])
-      : ['- None']),
-  );
-
-  if (context.associatedKnowledge?.length) {
-    sections.push(
-      '',
-      formatHeading('Related Knowledge (via associations)', options),
-      ...context.associatedKnowledge.map((k) => {
-        const temporal = formatTemporalQualifier(k);
-        const suffix = temporal ? ` [${temporal}]` : '';
-        return `- [${k.knowledge_class}] ${k.fact} (trust: ${k.trust_score.toFixed(2)})${suffix}`;
-      }),
-    );
-  }
-
-  if (context.coordinationState) {
-    sections.push(
-      '',
-      formatHeading('Coordination State', options),
-      `Currently Owned Work: ${
-        context.coordinationState.ownedClaims.length > 0
-          ? context.coordinationState.ownedClaims.map((claim) => `#${claim.work_item_id}`).join(' | ')
-          : 'None'
-      }`,
-      `Handoffs To Review: ${
-        context.coordinationState.pendingInboundHandoffs.length > 0
-          ? context.coordinationState.pendingInboundHandoffs.map((handoff) => handoff.summary).join(' | ')
-          : 'None'
-      }`,
-      `Work Awaiting Pickup: ${
-        context.coordinationState.pendingOutboundHandoffs.length > 0
-          ? context.coordinationState.pendingOutboundHandoffs.map((handoff) => handoff.summary).join(' | ')
-          : 'None'
-      }`,
-    );
-  }
-
-  if (options?.includeProvisionalKnowledge) {
-    sections.push(
-      '',
-      formatHeading('Provisional Knowledge', options),
-      ...(context.provisionalKnowledge.length > 0
-        ? context.provisionalKnowledge.map((item) => formatKnowledgeLine(item, options))
-        : ['- None']),
-    );
-  }
-
-  if (options?.includeDisputedKnowledge) {
-    sections.push(
-      '',
-      formatHeading('Disputed Knowledge', options),
-      ...(context.disputedKnowledge.length > 0
-        ? context.disputedKnowledge.map((item) => formatKnowledgeLine(item, options))
-        : ['- None']),
-    );
-  }
-
-  return sections.join('\n');
+  // On one line each, or a text of several lines could pass for a statement that was recalled.
+  const lines = recall ? sections.map((line) => line.replace(/\s*\n\s*/g, ' ')) : sections;
+  return fenced(lines.join('\n'));
 }
 
 export function formatBootstrapForPrompt(
   bootstrap: SessionBootstrap,
   options?: FormatOptions,
 ): string {
-  return [
-    formatHeading('Bootstrap Objective', options),
-    bootstrap.currentObjective ?? 'None',
-    '',
-    formatHeading('Bootstrap Session State', options),
-    `Objective: ${bootstrap.sessionState.currentObjective ?? 'None'}`,
-    `Blockers: ${
-      bootstrap.sessionState.blockers.length > 0
-        ? bootstrap.sessionState.blockers.join(' | ')
-        : 'None'
-    }`,
-    `Assumptions: ${
-      bootstrap.sessionState.assumptions.length > 0
-        ? bootstrap.sessionState.assumptions.join(' | ')
-        : 'None'
-    }`,
-    `Pending Decisions: ${
-      bootstrap.sessionState.pendingDecisions.length > 0
-        ? bootstrap.sessionState.pendingDecisions.join(' | ')
-        : 'None'
-    }`,
-    `Active Tools: ${
-      bootstrap.sessionState.activeTools.length > 0
-        ? bootstrap.sessionState.activeTools.join(' | ')
-        : 'None'
-    }`,
-    `Recent Outputs: ${
-      bootstrap.sessionState.recentOutputs.length > 0
-        ? bootstrap.sessionState.recentOutputs.join(' | ')
-        : 'None'
-    }`,
-    ...(bootstrap.invariants?.length
-      ? [
-          '',
-          formatHeading('Bootstrap Invariants', options),
-          ...bootstrap.invariants.map((invariant) => formatInvariantLine(invariant)),
-        ]
-      : []),
-    ...(bootstrap.warnings?.length
-      ? [
-          '',
-          formatHeading('Bootstrap Warnings', options),
-          ...bootstrap.warnings.map((warning) => formatWarningLine(warning)),
-        ]
-      : []),
-    '',
-    formatHeading('Bootstrap Working Memory', options),
-    bootstrap.workingMemory?.summary ?? 'None',
-    '',
-    formatHeading('Bootstrap Objectives', options),
-    ...(bootstrap.activeObjectives.length > 0
-      ? bootstrap.activeObjectives.map((item) => `- ${item.title} (${item.status})`)
-      : ['- None']),
-    '',
-    formatHeading('Bootstrap Knowledge', options),
-    ...(bootstrap.relevantKnowledge.length > 0
-      ? bootstrap.relevantKnowledge.map((item) => formatKnowledgeLine(item, options))
-      : ['- None']),
-    '',
-    formatHeading('Bootstrap Unresolved Work', options),
-    ...(bootstrap.unresolvedWork.length > 0
-      ? bootstrap.unresolvedWork.map((item) => `- ${item}`)
-      : ['- None']),
-    '',
-    formatHeading('Bootstrap Coordination', options),
-    ...(bootstrap.coordinationState
-      ? [
-          `Owned Claims: ${
-            bootstrap.coordinationState.ownedClaims.length > 0
-              ? bootstrap.coordinationState.ownedClaims.map((claim) => `#${claim.work_item_id}`).join(' | ')
-              : 'None'
-          }`,
-          `Inbound Handoffs: ${
-            bootstrap.coordinationState.pendingInboundHandoffs.length > 0
-              ? bootstrap.coordinationState.pendingInboundHandoffs.map((handoff) => handoff.summary).join(' | ')
-              : 'None'
-          }`,
-          `Outbound Handoffs: ${
-            bootstrap.coordinationState.pendingOutboundHandoffs.length > 0
-              ? bootstrap.coordinationState.pendingOutboundHandoffs.map((handoff) => handoff.summary).join(' | ')
-              : 'None'
-          }`,
-        ]
-      : ['None']),
-    ...formatProfileSection(bootstrap.profile, options),
-  ].join('\n');
+  const { coordinationState: coordination, profile } = bootstrap;
+  const isNew = printer();
+  const asSection = (label: string, lines: string[]): string[] => section(label, lines, options);
+  const sections = [
+    ...asSection(
+      'Bootstrap Objective',
+      [bootstrap.currentObjective ?? ''].filter(Boolean).filter(isNew),
+    ),
+    ...asSection('Bootstrap Session State', formatSessionState(bootstrap.sessionState, isNew)),
+    ...asSection('Bootstrap Invariants', (bootstrap.invariants ?? []).map(formatInvariantLine)),
+    ...asSection('Bootstrap Warnings', (bootstrap.warnings ?? []).map(formatWarningLine)),
+    ...asSection(
+      'Bootstrap Working Memory',
+      [bootstrap.workingMemory?.summary ?? ''].filter(Boolean),
+    ),
+    ...asSection(
+      'Bootstrap Objectives',
+      listed(bootstrap.activeObjectives.map(({ title, status }) => `${title} (${status})`)),
+    ),
+    ...asSection(
+      'Bootstrap Knowledge',
+      bootstrap.relevantKnowledge
+        .filter(factPrinter())
+        .map((fact) => formatKnowledgeLine(fact, options)),
+    ),
+    ...asSection('Bootstrap Unresolved Work', listed(bootstrap.unresolvedWork.filter(isNew))),
+    ...asSection('Bootstrap Coordination', [
+      ...labelled('Owned Claims', itemsOf(coordination?.ownedClaims ?? [])),
+      ...labelled('Inbound Handoffs', summariesOf(coordination?.pendingInboundHandoffs ?? [])),
+      ...labelled('Outbound Handoffs', summariesOf(coordination?.pendingOutboundHandoffs ?? [])),
+    ]),
+    ...(profile ? asSection('Profile', formatProfile(profile, options)) : []),
+  ];
+  return fenced(sections.join('\n').trimStart());
 }
 
-function formatProfileSection(
-  profile: Profile | null | undefined,
-  options?: FormatOptions,
-): string[] {
-  if (!profile) return [];
+const PROFILE_SECTIONS: Record<ProfileSection, string> = {
+  identity: 'Identity',
+  preferences: 'Preferences',
+  communication: 'Communication',
+  constraints: 'Constraints',
+  workflows: 'Workflows',
+};
 
-  const sectionLabels: Record<ProfileSection, string> = {
-    identity: 'Identity',
-    preferences: 'Preferences',
-    communication: 'Communication',
-    constraints: 'Constraints',
-    workflows: 'Workflows',
-  };
-
-  const lines: string[] = ['', formatHeading('Profile', options)];
-
-  const sections: ProfileSection[] = ['identity', 'preferences', 'communication', 'constraints', 'workflows'];
-  let hasContent = false;
-
-  for (const section of sections) {
-    const entries = profile.sections[section];
-    if (entries.length === 0) continue;
-    hasContent = true;
-    lines.push(`  ${sectionLabels[section]}:`);
-    for (const entry of entries) {
-      const suffix = options?.includeTrustMetadata
-        ? ` [trust=${entry.trustScore.toFixed(2)}, state=${entry.knowledgeState}]`
-        : '';
-      lines.push(`  - ${entry.fact}${suffix}`);
-    }
-  }
-
-  if (!hasContent) {
-    lines.push('- None');
-  }
-
-  return lines;
-}
+const formatProfile = ({ sections }: Profile, options?: FormatOptions): string[] =>
+  (Object.keys(PROFILE_SECTIONS) as ProfileSection[])
+    .filter((name) => sections[name].length > 0)
+    .flatMap((name) => [
+      `  ${PROFILE_SECTIONS[name]}:`,
+      ...sections[name].map(({ fact, trustScore, knowledgeState }) => {
+        const labels = [
+          ...standingLabel(knowledgeState),
+          ...(options?.includeTrustMetadata
+            ? [`trust=${trustScore.toFixed(2)}`, `state=${knowledgeState}`]
+            : []),
+        ];
+        return `  - ${fact}${labels.length > 0 ? ` [${labels.join(', ')}]` : ''}`;
+      }),
+    ]);
 
 export function formatContextAsMessages(
   context: MemoryContext,
   options?: FormatOptions,
 ): Array<{ role: 'system'; content: string }> {
-  return [
-    {
-      role: 'system',
-      content: formatContextForPrompt(context, options),
-    },
-  ];
+  return [{ role: 'system', content: formatContextForPrompt(context, options) }];
 }

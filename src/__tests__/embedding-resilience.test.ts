@@ -53,6 +53,28 @@ describe('embedding resilience helpers', () => {
     expect(Array.from(vectors[0])).toEqual(Array.from(vectors[1]));
   });
 
+  it('retains hits while another request replaces the cache', async () => {
+    let unblock!: () => void;
+    const waiting = new Promise<void>((resolve) => { unblock = resolve; });
+    const cached = createCachedEmbeddingGenerator(async (texts) => {
+      if (texts.includes('bb')) await waiting;
+      return texts.map((text) => Float32Array.of(text.length));
+    }, 1);
+    await cached(['a']);
+    const pending = cached(['a', 'bb', 'a']);
+    await cached(['ccc']);
+    unblock();
+    expect((await pending).map((vector) => vector[0])).toEqual([1, 2, 1]);
+  });
+
+  it('refuses a partial response without caching it', async () => {
+    const generate = vi.fn(async () => [Float32Array.of(1)]);
+    const cached = createCachedEmbeddingGenerator(generate);
+    await expect(cached(['one', 'two'])).rejects.toThrow('incomplete batch');
+    await cached(['one']);
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
   it('evicts the least recently used cached entry', async () => {
     const generator = vi.fn(async (texts: string[]) =>
       texts.map((text) => new Float32Array([text.length])),

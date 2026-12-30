@@ -1,5 +1,8 @@
 import type { MemoryScope, ScopeLevel } from '../contracts/identity.js';
-import type { EmbeddingAdapter, EmbeddingGenerator } from '../contracts/embedding.js';
+import type {
+  EmbeddingAdapter,
+  EmbeddingGenerator,
+} from '../contracts/embedding.js';
 import type { EventHook, Logger } from '../contracts/observability.js';
 import type {
   ContextPolicy,
@@ -20,8 +23,14 @@ import type {
 } from '../contracts/context-contract.js';
 import type { StorageAdapter } from '../contracts/storage.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import { createInMemoryAdapter, createInMemoryAdapterWithEmbeddings } from '../adapters/memory/index.js';
-import { createSQLiteAdapter, createSQLiteAdapterWithEmbeddings } from '../adapters/sqlite/index.js';
+import {
+  createInMemoryAdapter,
+  createInMemoryAdapterWithEmbeddings,
+} from '../adapters/memory/index.js';
+import {
+  createSQLiteAdapter,
+  createSQLiteAdapterWithEmbeddings,
+} from '../adapters/sqlite/index.js';
 import { createLocalEmbeddingGenerator } from '../embeddings/local.js';
 import { createOpenAIEmbeddingGenerator } from '../embeddings/openai.js';
 import { createVoyageEmbeddingGenerator } from '../embeddings/voyage.js';
@@ -36,26 +45,32 @@ import {
   type MemoryManager,
   type MemoryManagerConfig,
 } from '../core/manager.js';
-import { resolveMemoryManagerPreset, type MemoryManagerPreset } from './presets.js';
+import {
+  resolveMemoryManagerPreset,
+  type MemoryManagerPreset,
+} from './presets.js';
 import { createSessionId, type TokenEstimator } from '../core/tokens.js';
 import { type StructuredGenerationClient } from '../contracts/generation-client.js';
 import { createClaudeSummarizer } from '../summarizers/claude.js';
 import { createExtractiveSummarizer } from '../summarizers/extractive.js';
 import { createOpenAISummarizer } from '../summarizers/openai.js';
-import { createClaudeExtractor, createOpenAIExtractor } from '../summarizers/extractor.js';
+import {
+  createClaudeExtractor,
+  createOpenAIExtractor,
+} from '../summarizers/extractor.js';
 import type { Summarizer } from '../core/orchestrator.js';
 import { emitMemoryEvent } from '../core/telemetry.js';
 import { detectWorkspace } from '../core/workspace-detect.js';
 
 type QuickAdapterOption = 'sqlite' | 'memory' | StorageAdapter;
 type QuickSummarizerOption = 'claude' | 'openai' | 'extractive' | Summarizer;
-type QuickExtractorOption = 'claude' | 'openai' | 'regex' | 'heuristic' | Extractor | false;
+type QuickExtractorOption =
+  'claude' | 'openai' | 'regex' | 'heuristic' | Extractor | false;
 type QuickEmbeddingOption = 'local' | EmbeddingGenerator | false;
-export type MemoryQualityTier = 'offline_default' | 'local_semantic' | 'provider_backed';
+export type MemoryQualityTier =
+  'offline_default' | 'local_semantic' | 'provider_backed';
 export type MemoryQualityMode =
-  | 'fast_adoption'
-  | 'balanced_memory'
-  | 'high_fidelity_memory';
+  'fast_adoption' | 'balanced_memory' | 'high_fidelity_memory';
 
 interface QuickProviderOptions {
   apiKey?: string;
@@ -83,7 +98,7 @@ export interface CreateMemoryOptions {
    * capability tier. It is still accepted this major and mapped onto the
    * equivalent `qualityMode` named profile (see {@link resolveQualityMode}),
    * and still steers the local-embedding fallback; a one-time console warning
-   * is emitted on use. Removed in 6.0.0.
+   * is emitted on use. Still accepted in 6.0.0.
    */
   qualityTier?: MemoryQualityTier;
   summarizerOptions?: QuickProviderOptions;
@@ -110,6 +125,12 @@ export interface CreateMemoryOptions {
   escalationPolicy?: ContextEscalationPolicy;
   failurePolicy?: MemoryManagerConfig['failurePolicy'];
   tokenEstimator?: TokenEstimator;
+  /** See `MemoryManagerConfig.voiceOf`. @experimental */
+  voiceOf?: MemoryManagerConfig['voiceOf'];
+  /** See `MemoryManagerConfig.answerFrom`. @experimental */
+  answerFrom?: MemoryManagerConfig['answerFrom'];
+  /** Allow up to three extra reader calls per context. Off by default. @experimental */
+  experimentalAutoRecheck?: boolean;
   autoDetectWorkspace?: boolean;
   /** Structured generation client for episodic recall, playbooks, and reflect. */
   structuredClient?: StructuredGenerationClient;
@@ -214,7 +235,7 @@ function warnQualityTierDeprecatedOnce(logger?: Logger): void {
   if (warnedQualityTierDeprecation) return;
   warnedQualityTierDeprecation = true;
   const message =
-    "[ai-memory-layer] 'qualityTier' is deprecated (Phase 6.5) and will be removed in 6.0.0; " +
+    "[ai-memory-layer] 'qualityTier' is deprecated. Please " +
     "use 'qualityMode' (fast_adoption | balanced_memory | high_fidelity_memory) instead.";
   if (logger?.warn) {
     logger.warn(message);
@@ -296,7 +317,10 @@ function resolveExtractor(
     return undefined;
   }
   if (!extractor) {
-    return createCompositeExtractor(createHeuristicExtractor(), createRegexExtractor());
+    return createCompositeExtractor(
+      createHeuristicExtractor(),
+      createRegexExtractor(),
+    );
   }
   if (extractor === 'heuristic') {
     return createHeuristicExtractor();
@@ -333,7 +357,11 @@ function resolveEmbeddingGenerator(
   if (process.env.VOYAGE_API_KEY) {
     return createVoyageEmbeddingGenerator();
   }
-  if (embedding === 'local' || qualityTier === 'offline_default' || qualityTier === 'local_semantic') {
+  if (
+    embedding === 'local' ||
+    qualityTier === 'offline_default' ||
+    qualityTier === 'local_semantic'
+  ) {
     return createLocalEmbeddingGenerator();
   }
   return undefined;
@@ -341,14 +369,18 @@ function resolveEmbeddingGenerator(
 
 function resolveCapabilityProfile(input: {
   options: CreateMemoryOptions & { asyncAdapter?: AsyncStorageAdapter };
-  resolvedAdapter: { adapter?: StorageAdapter; embeddingAdapter?: EmbeddingAdapter };
+  resolvedAdapter: {
+    adapter?: StorageAdapter;
+    embeddingAdapter?: EmbeddingAdapter;
+  };
   scope: MemoryScope;
   extractor: Extractor | undefined;
   embeddingGenerator: EmbeddingGenerator | undefined;
 }): Record<string, unknown> {
   const storageKind = input.options.asyncAdapter
     ? 'async_custom'
-    : !input.options.adapter && (input.options.path ?? ':memory:') === ':memory:'
+    : !input.options.adapter &&
+        (input.options.path ?? ':memory:') === ':memory:'
       ? 'memory'
       : input.options.adapter === 'memory'
         ? 'memory'
@@ -358,11 +390,13 @@ function resolveCapabilityProfile(input: {
   const extractorTier =
     input.options.extractor === false
       ? 'disabled'
-      : input.options.extractor === 'claude' || input.options.extractor === 'openai'
+      : input.options.extractor === 'claude' ||
+          input.options.extractor === 'openai'
         ? 'provider'
         : input.options.extractor === 'regex'
           ? 'regex_enhanced'
-          : input.options.extractor === 'heuristic' || input.options.extractor == null
+          : input.options.extractor === 'heuristic' ||
+              input.options.extractor == null
             ? 'local_heuristic'
             : typeof input.options.extractor === 'function'
               ? 'custom'
@@ -383,17 +417,21 @@ function resolveCapabilityProfile(input: {
     qualityTier: input.options.qualityTier ?? 'offline_default',
     storageKind,
     durableStorage:
-      storageKind === 'sqlite' && (input.options.path ?? ':memory:') !== ':memory:',
+      storageKind === 'sqlite' &&
+      (input.options.path ?? ':memory:') !== ':memory:',
     extractorTier,
     embeddingTier,
-    semanticSearchEnabled: Boolean(input.embeddingGenerator && input.resolvedAdapter.embeddingAdapter),
+    semanticSearchEnabled: Boolean(
+      input.embeddingGenerator && input.resolvedAdapter.embeddingAdapter,
+    ),
     providerBacked:
       input.options.summarizer === 'claude' ||
       input.options.summarizer === 'openai' ||
       input.options.extractor === 'claude' ||
       input.options.extractor === 'openai' ||
       embeddingTier === 'provider',
-    localFallbackActive: extractorTier !== 'provider' || embeddingTier !== 'provider',
+    localFallbackActive:
+      extractorTier !== 'provider' || embeddingTier !== 'provider',
     nativeAddonRequiredAtBootstrap: storageKind === 'sqlite',
   };
 }
@@ -429,7 +467,10 @@ export interface EffectiveManagerConfig {
 }
 
 function layerPolicy(
-  layers: Array<{ source: ConfigFieldSource; obj: Record<string, unknown> | undefined }>,
+  layers: Array<{
+    source: ConfigFieldSource;
+    obj: Record<string, unknown> | undefined;
+  }>,
 ): Record<string, EffectiveConfigField> {
   const out: Record<string, EffectiveConfigField> = {};
   for (const { source, obj } of layers) {
@@ -465,25 +506,37 @@ export function resolveEffectiveConfig(
     qualityMode,
     qualityTier: options.qualityTier ?? null,
     monitorPolicy: layerPolicy([
-      { source: 'default', obj: DEFAULT_MONITOR_POLICY as unknown as Record<string, unknown> },
+      {
+        source: 'default',
+        obj: DEFAULT_MONITOR_POLICY as unknown as Record<string, unknown>,
+      },
       { source: 'preset', obj: presetConfig.monitorPolicy },
       { source: 'qualityMode', obj: qualityConfig.monitorPolicy },
       { source: 'user', obj: options.policies?.monitor },
     ]),
     extractionPolicy: layerPolicy([
-      { source: 'default', obj: DEFAULT_EXTRACTION_POLICY as unknown as Record<string, unknown> },
+      {
+        source: 'default',
+        obj: DEFAULT_EXTRACTION_POLICY as unknown as Record<string, unknown>,
+      },
       { source: 'preset', obj: presetConfig.extractionPolicy },
       { source: 'qualityMode', obj: qualityConfig.extractionPolicy },
       { source: 'user', obj: options.policies?.extraction },
     ]),
     contextPolicy: layerPolicy([
-      { source: 'default', obj: DEFAULT_CONTEXT_POLICY as unknown as Record<string, unknown> },
+      {
+        source: 'default',
+        obj: DEFAULT_CONTEXT_POLICY as unknown as Record<string, unknown>,
+      },
       { source: 'preset', obj: presetConfig.contextPolicy },
       { source: 'qualityMode', obj: qualityConfig.contextPolicy },
       { source: 'user', obj: options.policies?.context },
     ]),
     maintenancePolicy: layerPolicy([
-      { source: 'default', obj: DEFAULT_MAINTENANCE_POLICY as unknown as Record<string, unknown> },
+      {
+        source: 'default',
+        obj: DEFAULT_MAINTENANCE_POLICY as unknown as Record<string, unknown>,
+      },
       { source: 'preset', obj: presetConfig.maintenancePolicy },
       { source: 'qualityMode', obj: qualityConfig.maintenancePolicy },
       { source: 'user', obj: options.policies?.maintenance },
@@ -503,7 +556,9 @@ export function createMemory(options: CreateMemoryOptions = {}): MemoryManager {
   return createMemoryInternal(options);
 }
 
-export function createMemoryWithAsyncAdapter(options: CreateMemoryAsyncOptions): MemoryManager {
+export function createMemoryWithAsyncAdapter(
+  options: CreateMemoryAsyncOptions,
+): MemoryManager {
   return createMemoryInternal(options);
 }
 
@@ -529,9 +584,16 @@ function createMemoryInternal(
         options.onEvent,
         options.qualityTier,
       );
-  const summarizer = resolveSummarizer(options.summarizer, options.summarizerOptions);
-  const extractor = resolveExtractor(options.extractor, options.extractorOptions);
-  const embeddingAdapter = options.embeddingAdapter ?? resolvedAdapter.embeddingAdapter;
+  const summarizer = resolveSummarizer(
+    options.summarizer,
+    options.summarizerOptions,
+  );
+  const extractor = resolveExtractor(
+    options.extractor,
+    options.extractorOptions,
+  );
+  const embeddingAdapter =
+    options.embeddingAdapter ?? resolvedAdapter.embeddingAdapter;
   const embeddingGenerator = resolveEmbeddingGenerator(
     options.embeddingGenerator,
     embeddingAdapter,
@@ -552,7 +614,8 @@ function createMemoryInternal(
     eventEmitter: options.eventEmitter,
     redactText: options.redactText,
     autoCompact: options.autoCompact ?? preset.autoCompact,
-    autoExtract: options.autoExtract ?? (extractor ? preset.autoExtract : false),
+    autoExtract:
+      options.autoExtract ?? (extractor ? preset.autoExtract : false),
     crossScopeLevel: options.crossScopeLevel ?? preset.crossScopeLevel,
     contextContract: options.contextContract,
     contextContracts: options.contextContracts,
@@ -580,7 +643,11 @@ function createMemoryInternal(
     },
     failurePolicy: options.failurePolicy,
     tokenEstimator: options.tokenEstimator,
-    structuredClient: options.structuredClient ?? options.summarizerOptions?.client,
+    voiceOf: options.voiceOf,
+    answerFrom: options.answerFrom,
+    experimentalAutoRecheck: options.experimentalAutoRecheck,
+    structuredClient:
+      options.structuredClient ?? options.summarizerOptions?.client,
     closeAdapter: options.closeAdapter,
     ontology: options.ontology,
   });

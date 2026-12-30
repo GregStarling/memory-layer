@@ -1,0 +1,589 @@
+{
+  "commit": "4bfbcf3",
+  "startedAt": "2026-12-29T13:41:05-06:00",
+  "completedTasks": 100,
+  "extraMemories": 0,
+  "evaluation": "agent-life team",
+  "part": "further",
+  "seeds": [
+    9001,
+    9002,
+    9003,
+    9004,
+    9005,
+    9006,
+    9007,
+    9008,
+    9009,
+    9010
+  ],
+  "size": "small",
+  "budgetTokens": 4000,
+  "correction": "conversation",
+  "library": {
+    "version": "5.1.0",
+    "digest": "b56a4997f6d268db"
+  },
+  "harness": "c1956ebe874efee0",
+  "marks": "7f2129916c27d341",
+  "node": "v22.22.3",
+  "minutes": 1.3,
+  "load": [
+    5.2,
+    6.9
+  ],
+  "systems": {
+    "none": {
+      "label": "no memory",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.2977,
+            "low": 0.2783,
+            "high": 0.3172,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "recent": {
+      "label": "most recent turns",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.3977,
+            "low": 0.357,
+            "high": 0.4385,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 3942.7,
+            "low": 3929.4157,
+            "high": 3955.9843,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0001,
+            "low": 0,
+            "high": 0.0004,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "keywords": {
+      "label": "keyword search, 10 messages",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.6568,
+            "low": 0.6385,
+            "high": 0.6751,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0261,
+            "low": 0.0113,
+            "high": 0.041,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 341.1307,
+            "low": 331.6024,
+            "high": 350.659,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "keywords_full": {
+      "label": "keyword search, same budget",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.9727,
+            "low": 0.9624,
+            "high": 0.983,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0114,
+            "low": 0.0028,
+            "high": 0.0199,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 2248.117,
+            "low": 2177.1312,
+            "high": 2319.1029,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0003,
+            "low": 0,
+            "high": 0.0007,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "vectors": {
+      "label": "naive vectors",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.6705,
+            "low": 0.6428,
+            "high": 0.6981,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0602,
+            "low": 0.0464,
+            "high": 0.0741,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 3931.4273,
+            "low": 3928.9742,
+            "high": 3933.8804,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0011,
+            "low": 0.0011,
+            "high": 0.0011,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "vectors_dated": {
+      "label": "vectors, dates shown",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.675,
+            "low": 0.6554,
+            "high": 0.6946,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0557,
+            "low": 0.0406,
+            "high": 0.0707,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 3933.0932,
+            "low": 3930.7005,
+            "high": 3935.4859,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0011,
+            "low": 0.0011,
+            "high": 0.0011,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "full": {
+      "label": "full history, same budget",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": null,
+            "low": null,
+            "high": null,
+            "lives": 0
+          },
+          "wrong": {
+            "mean": null,
+            "low": null,
+            "high": null,
+            "lives": 0
+          },
+          "tokens": {
+            "mean": null,
+            "low": null,
+            "high": null,
+            "lives": 0
+          },
+          "infeasible": {
+            "mean": 1,
+            "low": 1,
+            "high": 1,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "full_200k": {
+      "label": "full history, 200k window",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 1,
+            "low": 1,
+            "high": 1,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 15726.3,
+            "low": 15208.326,
+            "high": 16244.274,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0011,
+            "low": 0.0011,
+            "high": 0.0011,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "memory_layer_daily": {
+      "label": "memory-layer defaults, a session a day",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.7875,
+            "low": 0.7658,
+            "high": 0.8092,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0227,
+            "low": 0.0119,
+            "high": 0.0336,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 840.4648,
+            "low": 749.697,
+            "high": 931.2325,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0109,
+            "low": 0.01,
+            "high": 0.0119,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "memory_layer_daily:memory_text": {
+      "label": "memory-layer defaults, a session a day, memory text only",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.7875,
+            "low": 0.7658,
+            "high": 0.8092,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0227,
+            "low": 0.0119,
+            "high": 0.0336,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 601.9443,
+            "low": 555.5348,
+            "high": 648.3538,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0109,
+            "low": 0.01,
+            "high": 0.0119,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "memory_layer_daily:returned_turns": {
+      "label": "memory-layer defaults, a session a day, returned turns only",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.2977,
+            "low": 0.2783,
+            "high": 0.3172,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 238.7,
+            "low": 170.7495,
+            "high": 306.6505,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0109,
+            "low": 0.01,
+            "high": 0.0119,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "memory_layer_default": {
+      "label": "memory-layer defaults, one session",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.7943,
+            "low": 0.7694,
+            "high": 0.8193,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0455,
+            "low": 0.0288,
+            "high": 0.0622,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 1403.3057,
+            "low": 1297.2264,
+            "high": 1509.385,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0155,
+            "low": 0.0148,
+            "high": 0.0161,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "memory_layer_default:memory_text": {
+      "label": "memory-layer defaults, one session, memory text only",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.7943,
+            "low": 0.7694,
+            "high": 0.8193,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0.0455,
+            "low": 0.0288,
+            "high": 0.0622,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 851.9318,
+            "low": 795.6631,
+            "high": 908.2005,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0155,
+            "low": 0.0148,
+            "high": 0.0161,
+            "lives": 10
+          }
+        }
+      }
+    },
+    "memory_layer_default:returned_turns": {
+      "label": "memory-layer defaults, one session, returned turns only",
+      "byFurtherMemories": {
+        "0": {
+          "right": {
+            "mean": 0.2977,
+            "low": 0.2783,
+            "high": 0.3172,
+            "lives": 10
+          },
+          "wrong": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "tokens": {
+            "mean": 551.7,
+            "low": 491.1101,
+            "high": 612.2899,
+            "lives": 10
+          },
+          "infeasible": {
+            "mean": 0,
+            "low": 0,
+            "high": 0,
+            "lives": 10
+          },
+          "secondsPerQuestion": {
+            "mean": 0.0155,
+            "low": 0.0148,
+            "high": 0.0161,
+            "lives": 10
+          }
+        }
+      }
+    }
+  },
+  "millionMemorySetup": {
+    "criterion": "Loss of at most two percentage points after 1,000,000 additional memories.",
+    "status": "failed during store generation",
+    "questionsAsked": 0,
+    "accuracy": null,
+    "accuracyLoss": null,
+    "attempts": [
+      {
+        "commit": "4bfbcf3",
+        "libraryDigest": "b56a4997f6d268db",
+        "startedAt": "2026-12-29T13:41:05-06:00",
+        "endedAt": "2026-12-29T14:24:36-06:00",
+        "heapMiB": 8192,
+        "error": "RangeError: Maximum call stack size exceeded in Graph.under"
+      },
+      {
+        "commit": "4bfbcf3",
+        "libraryDigest": "b56a4997f6d268db",
+        "startedAt": "2026-12-29T14:24:36-06:00",
+        "endedAt": "2026-12-29T15:07:29-06:00",
+        "heapMiB": 8192,
+        "error": "RangeError: Maximum call stack size exceeded in queued runner after preparation crashed"
+      },
+      {
+        "commit": "7a5d86d",
+        "libraryDigest": "734f3e06e3987a16",
+        "startedAt": "2026-12-29T15:07:49-06:00",
+        "endedAt": "2026-12-29T16:03:36-06:00",
+        "heapMiB": 8192,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      }
+    ]
+  },
+  "timingNote": "Busy machine. All zero-background cases ran once. The extra-memory setup failures precluded a paired comparison."
+}

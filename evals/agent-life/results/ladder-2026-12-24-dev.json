@@ -1,0 +1,2031 @@
+{
+ "evaluation": "agent-life",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "size": "standard",
+ "budgetTokens": 4000,
+ "correction": "conversation",
+ "chatter": "ordinary",
+ "library": {
+  "version": "5.1.0",
+  "digest": "d2e5a3a63a81eacb"
+ },
+ "harness": "2d8ea3ece4e005e3",
+ "marks": "7f2129916c27d341",
+ "node": "v22.22.3",
+ "minutes": 1.7,
+ "systems": {
+  "none": {
+   "label": "no memory"
+  },
+  "recent": {
+   "label": "most recent turns",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 10,
+      "low": 10,
+      "high": 10,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 30,
+      "low": 30,
+      "high": 30,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.52,
+      "low": 0.4044,
+      "high": 0.6356,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.52,
+      "low": 0.4044,
+      "high": 0.6356,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 100,
+      "low": 100,
+      "high": 100,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "keywords": {
+   "label": "keyword search, 10 messages",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 10,
+      "low": 10,
+      "high": 10,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 30,
+      "low": 30,
+      "high": 30,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 100,
+      "low": 100,
+      "high": 100,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8167,
+      "low": 0.802,
+      "high": 0.8313,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.9867,
+      "low": 0.964,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "keywords_full": {
+   "label": "keyword search, same budget",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 10,
+      "low": 10,
+      "high": 10,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 30,
+      "low": 30,
+      "high": 30,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 100,
+      "low": 100,
+      "high": 100,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.8367,
+      "low": 0.8274,
+      "high": 0.8459,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "vectors": {
+   "label": "naive vectors",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 10,
+      "low": 10,
+      "high": 10,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 30,
+      "low": 30,
+      "high": 30,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.99,
+      "low": 0.9715,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 100,
+      "low": 100,
+      "high": 100,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.6833,
+      "low": 0.642,
+      "high": 0.7247,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.94,
+      "low": 0.9054,
+      "high": 0.9746,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "vectors_dated": {
+   "label": "vectors, dates shown",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 10,
+      "low": 10,
+      "high": 10,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 30,
+      "low": 30,
+      "high": 30,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9667,
+      "low": 0.952,
+      "high": 0.9813,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 100,
+      "low": 100,
+      "high": 100,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.6733,
+      "low": 0.6357,
+      "high": 0.7109,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.94,
+      "low": 0.9054,
+      "high": 0.9746,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "full_200k": {
+   "label": "full history, 200k window",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 10,
+      "low": 10,
+      "high": 10,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 30,
+      "low": 30,
+      "high": 30,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 100,
+      "low": 100,
+      "high": 100,
+      "lives": 5
+     },
+     "right": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "memory_layer_default": {
+   "label": "memory-layer defaults",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9833,
+      "low": 0.9687,
+      "high": 0.998,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9867,
+      "low": 0.9694,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9867,
+      "low": 0.9694,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 11,
+      "low": 11,
+      "high": 11,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 35,
+      "low": 35,
+      "high": 35,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 119,
+      "low": 119,
+      "high": 119,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "memory_layer_default:memory_text": {
+   "label": "memory-layer defaults, memory text only",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.98,
+      "low": 0.9627,
+      "high": 0.9973,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9833,
+      "low": 0.9687,
+      "high": 0.998,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9833,
+      "low": 0.9687,
+      "high": 0.998,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 11,
+      "low": 11,
+      "high": 11,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 35,
+      "low": 35,
+      "high": 35,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 119,
+      "low": 119,
+      "high": 119,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "memory_layer_default:returned_turns": {
+   "label": "memory-layer defaults, returned turns only",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.2,
+      "low": 0.2,
+      "high": 0.2,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.2,
+      "low": 0.2,
+      "high": 0.2,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.1333,
+      "low": 0.1333,
+      "high": 0.1333,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.1333,
+      "low": 0.1333,
+      "high": 0.1333,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.0667,
+      "low": 0.0667,
+      "high": 0.0667,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.0667,
+      "low": 0.0667,
+      "high": 0.0667,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 11,
+      "low": 11,
+      "high": 11,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 35,
+      "low": 35,
+      "high": 35,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 119,
+      "low": 119,
+      "high": 119,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "memory_layer_best": {
+   "label": "memory-layer best offline",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.99,
+      "low": 0.9787,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9867,
+      "low": 0.9694,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9867,
+      "low": 0.9694,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 14,
+      "low": 14,
+      "high": 14,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 44,
+      "low": 44,
+      "high": 44,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 148,
+      "low": 148,
+      "high": 148,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "memory_layer_best:memory_text": {
+   "label": "memory-layer best offline, memory text only",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9867,
+      "low": 0.9694,
+      "high": 1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9833,
+      "low": 0.9687,
+      "high": 0.998,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9833,
+      "low": 0.9687,
+      "high": 0.998,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 14,
+      "low": 14,
+      "high": 14,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 44,
+      "low": 44,
+      "high": 44,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 148,
+      "low": 148,
+      "high": 148,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.9733,
+      "low": 0.9497,
+      "high": 0.9969,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  },
+  "memory_layer_best:returned_turns": {
+   "label": "memory-layer best offline, returned turns only",
+   "afterCompaction": [
+    {
+     "rounds": 0,
+     "chatterExchanges": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.2,
+      "low": 0.2,
+      "high": 0.2,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.2,
+      "low": 0.2,
+      "high": 0.2,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 1,
+     "chatterExchanges": {
+      "mean": 1,
+      "low": 1,
+      "high": 1,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.1,
+      "low": 0.1,
+      "high": 0.1,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.1,
+      "low": 0.1,
+      "high": 0.1,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 3,
+     "chatterExchanges": {
+      "mean": 3,
+      "low": 3,
+      "high": 3,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0.0333,
+      "low": 0.0333,
+      "high": 0.0333,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0.0333,
+      "low": 0.0333,
+      "high": 0.0333,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 10,
+     "chatterExchanges": {
+      "mean": 14,
+      "low": 14,
+      "high": 14,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 30,
+     "chatterExchanges": {
+      "mean": 44,
+      "low": 44,
+      "high": 44,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    },
+    {
+     "rounds": 100,
+     "chatterExchanges": {
+      "mean": 148,
+      "low": 148,
+      "high": 148,
+      "lives": 5
+     },
+     "right": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "rightSameWords": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     },
+     "wrong": {
+      "mean": 0,
+      "low": 0,
+      "high": 0,
+      "lives": 5
+     }
+    }
+   ]
+  }
+ }
+}

@@ -195,7 +195,7 @@ async function runScenarios() {
 
   await manager.trackWorkItem('Ship the memory layer', 'objective', 'in_progress');
   await manager.trackWorkItem('Fix retrieval regressions', 'unresolved_work', 'blocked');
-  await manager.trackWorkItem('Old completed task', 'objective', 'done');
+  const completed = await manager.trackWorkItem('Old completed task', 'objective', 'done');
   await runtime.afterModelCall({
     userInput: 'Please remember that we are building a local-first AI memory layer.',
     assistantOutput: 'Understood. I will keep local-first requirements in mind.',
@@ -296,9 +296,8 @@ async function runScenarios() {
     }),
     assertResult(
       'lifecycle_maintenance',
-      maintenance.expiredWorkingMemoryIds.length > 0 ||
-        maintenance.retiredKnowledgeIds.length > 0 ||
-        maintenance.deletedWorkItemIds.length > 0,
+      // What is done goes, what is not stays. Retiring or deleting just anything is no success.
+      maintenance.deletedWorkItemIds.length === 1 && maintenance.deletedWorkItemIds[0] === completed.id,
       {
       expiredWorkingMemoryIds: maintenance.expiredWorkingMemoryIds,
       retiredKnowledgeIds: maintenance.retiredKnowledgeIds,

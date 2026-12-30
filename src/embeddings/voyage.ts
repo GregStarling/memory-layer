@@ -1,22 +1,20 @@
-import type { EmbeddingGenerator, EmbeddingVector } from '../contracts/embedding.js';
+import type {
+  EmbeddingGenerator,
+  EmbeddingVector,
+} from '../contracts/embedding.js';
 import { ProviderUnavailableError } from '../contracts/errors.js';
 import {
-  batchedGenerate,
-  createCachedEmbeddingGenerator,
-  withRetry,
-} from './resilience.js';
+  resilient,
+  type ProviderEmbeddingOptions,
+} from './provider.js';
 
-export interface VoyageEmbeddingOptions {
+export interface VoyageEmbeddingOptions extends ProviderEmbeddingOptions {
   /** Voyage API key. Defaults to VOYAGE_API_KEY env var. */
   apiKey?: string;
   /** Model to use. Defaults to 'voyage-3-lite'. */
   model?: string;
   /** API base URL. Defaults to 'https://api.voyageai.com/v1'. */
   baseUrl?: string;
-  maxRetries?: number;
-  retryDelayMs?: number;
-  batchSize?: number;
-  cacheSize?: number;
 }
 
 /**
@@ -51,7 +49,9 @@ export function createVoyageEmbeddingGenerator(
     return key;
   }
 
-  const baseGenerator: EmbeddingGenerator = async (texts: string[]): Promise<EmbeddingVector[]> => {
+  const baseGenerator: EmbeddingGenerator = async (
+    texts: string[],
+  ): Promise<EmbeddingVector[]> => {
     if (texts.length === 0) return [];
 
     const apiKey = getApiKey();
@@ -79,20 +79,8 @@ export function createVoyageEmbeddingGenerator(
       data: Array<{ embedding: number[] }>;
     };
 
-    return data.data.map(
-      (item) => new Float32Array(item.embedding),
-    );
+    return data.data.map((item) => new Float32Array(item.embedding));
   };
 
-  const cachedGenerator = createCachedEmbeddingGenerator(
-    baseGenerator,
-    options?.cacheSize ?? 256,
-  );
-
-  return async (texts: string[]): Promise<EmbeddingVector[]> =>
-    withRetry(
-      () => batchedGenerate(cachedGenerator, texts, options?.batchSize ?? 32),
-      options?.maxRetries ?? 2,
-      options?.retryDelayMs ?? 250,
-    );
+  return resilient(baseGenerator, options);
 }

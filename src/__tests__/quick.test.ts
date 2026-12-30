@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createMemory } from '../composition/quick.js';
 
+it('runs without the provider keys of the shell', () => {
+  const { OPENAI_API_KEY, ANTHROPIC_API_KEY, VOYAGE_API_KEY } = process.env;
+  expect([OPENAI_API_KEY, ANTHROPIC_API_KEY, VOYAGE_API_KEY]).toEqual(['', '', '']);
+});
+
 describe('createMemory quick factory', () => {
   afterEach(() => {
     delete process.env.OPENAI_API_KEY;

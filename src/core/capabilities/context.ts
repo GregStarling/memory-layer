@@ -1,27 +1,17 @@
+import type { ContextReceipt } from '../../contracts/belief.js';
 import type { MemoryScope } from '../../contracts/identity.js';
 import type { EventHook } from '../../contracts/observability.js';
-import type { HandoffRecord, WorkClaim } from '../../contracts/coordination.js';
-import type {
-  Association,
-  KnowledgeMemory,
-  Playbook,
-  Turn,
-  WorkItem,
-  WorkingMemory,
-} from '../../contracts/types.js';
+import type { KnowledgeMemory } from '../../contracts/types.js';
 import type { Profile } from '../../contracts/profile.js';
-import type { MemoryEventRecord, TemporalId, TemporalIdInput } from '../../contracts/temporal.js';
+import type { TemporalId, TemporalIdInput } from '../../contracts/temporal.js';
 import type { AsyncStorageAdapter } from '../../contracts/async-storage.js';
 import type { TokenEstimator } from '../tokens.js';
 import type { CircuitBreaker } from '../circuit-breaker.js';
-import type { MemoryContext } from '../context.js';
+import type { ContextAssemblyOptions, MemoryContext } from '../context.js';
 import type { SessionBootstrap } from '../formatter.js';
-import type { normalizeReplayedTemporalState } from '../temporal.js';
+import type { LogCut, PastCut, PastState, TemporalContextState } from '../temporal.js';
 import type { MemoryManagerConfig } from '../manager-config.js';
-import type {
-  ContextQueryOptions,
-  KnowledgeChangeResult,
-} from '../manager-types.js';
+import type { ContextQueryOptions, KnowledgeChangeResult } from '../manager-types.js';
 
 /**
  * The explicit context object each capability namespace factory receives
@@ -31,29 +21,19 @@ import type {
  * testable) with just a storage adapter plus the internal services it uses.
  */
 
-/** Fully-replayed temporal state as produced by the temporal fold. */
-export type ReplayedTemporalState = ReturnType<typeof normalizeReplayedTemporalState>;
-
-/** The bounded slice of temporal state used to assemble historical context. */
-export interface TemporalContextState {
-  turns: Turn[];
-  workingMemory: WorkingMemory[];
-  knowledge: KnowledgeMemory[];
-  workItems: WorkItem[];
-  workClaims: WorkClaim[];
-  handoffs: HandoffRecord[];
-  associations: Association[];
-  playbooks: Playbook[];
+/** Result of a point-in-time context replay. */
+export interface ReplayedContextResult extends Pick<PastCut, 'exact' | 'reason' | 'cutoverAt'> {
+  context: MemoryContext;
+  /** What the options of the question let see. */
+  state: TemporalContextState;
+  /** The last event that was read, null when the log was not or had none. */
+  watermarkEventId: TemporalId | null;
 }
 
-/** Result of a point-in-time context replay. */
-export interface ReplayedContextResult {
-  context: MemoryContext;
-  events: MemoryEventRecord[];
-  state: ReplayedTemporalState | null;
-  watermarkEventId: TemporalId | null;
-  exact: boolean;
-  cutoverAt: number | null;
+/** What a scope held at a cut, and how a context is made of that or of an altered copy. */
+export interface Past {
+  state: PastState;
+  contextOf(state: PastState, question?: string): Promise<MemoryContext>;
 }
 
 export interface CircuitBreakers {
@@ -85,33 +65,25 @@ export interface CapabilityContext {
     detail: Record<string, unknown>,
   ): void;
   maybeEmbedKnowledge(knowledge: KnowledgeMemory[]): Promise<void>;
-  refreshSessionStateProjection(): Promise<void>;
   getContextInternal(
     relevanceQuery?: string,
     asOf?: number,
     options?: ContextQueryOptions,
+    noting?: Pick<ContextAssemblyOptions, 'now' | 'onSearched' | 'told' | 'sessionId'>,
   ): Promise<MemoryContext>;
   buildReplayedContext(
     asOf: number,
     relevanceQuery?: string,
     options?: ContextQueryOptions,
-    replayCutoff?: { throughEventId?: TemporalId | null },
+    throughEventId?: TemporalId,
   ): Promise<ReplayedContextResult>;
-  collectKnowledgeForProfile(
-    adapter: AsyncStorageAdapter,
-    options?: ContextQueryOptions,
-    asOf?: number,
-  ): Promise<KnowledgeMemory[]>;
+  /**
+   * Reads the past under the rules, contracts and scope level of that time. With a receipt it is
+   * the past of that session, and its question is answered as it was.
+   */
+  openPast(cut: LogCut, asOf: number, receipt?: ContextReceipt): Promise<Past>;
+  collectKnowledgeForProfile(options?: ContextQueryOptions): Promise<KnowledgeMemory[]>;
   buildSessionBootstrapPayload(context: MemoryContext, profile: Profile): SessionBootstrap;
-  filterTemporalStateForContext(
-    state: TemporalContextState,
-    options?: ContextQueryOptions,
-  ): TemporalContextState;
-  collectBestEffortTemporalState(
-    asOf: number,
-    options?: ContextQueryOptions,
-  ): Promise<TemporalContextState>;
-  getTemporalCutoverAt(): Promise<number | null>;
   resolveChangeStreamCursorInternal(cursor?: TemporalIdInput): Promise<TemporalId>;
   listKnowledgeChangesInternal(options?: {
     cursor?: TemporalIdInput;
@@ -123,3 +95,7 @@ export interface CapabilityContext {
 
 /** Convenience: the manager scope reference. */
 export type { MemoryScope };
+
+/** Work items, handoffs and playbooks use the existing work text policy. */
+export const workRedactor = ({ redactText }: MemoryManagerConfig) =>
+  (text: string) => redactText ? redactText({ kind: 'work_item', text }) : text;

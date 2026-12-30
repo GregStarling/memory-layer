@@ -1,354 +1,245 @@
-import { normalizeTemporalId } from '../contracts/temporal.js';
 import type {
   ContextContract,
   ContextInvariant,
   ContextEscalationPolicy,
-  ContextGovernanceSnapshot,
 } from '../contracts/context-contract.js';
 import {
   CONTEXT_ESCALATION_CHANGE_KINDS,
   CONTEXT_ESCALATION_RULE_DECISIONS,
+  CONTEXT_INVARIANT_SEVERITIES,
 } from '../contracts/context-contract.js';
-import type { ActorRef, ContextViewPolicy } from '../contracts/coordination.js';
+import type { ActorRef } from '../contracts/coordination.js';
 import { ACTOR_KINDS, CONTEXT_VIEW_POLICIES } from '../contracts/coordination.js';
+import { normalizeScope, type MemoryScope, type ScopeLevel } from '../contracts/identity.js';
+import { VOICES, type Voice } from '../contracts/statement.js';
 
-export type ParseFailure = (message: string) => never;
+/** A request that is refused as sent. `status` is what the HTTP server answers. */
+export class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 
-interface NumberParseOptions {
-  name: string;
-  integer?: boolean;
+export function invalid(message: string): never {
+  throw new RequestError(400, message);
+}
+
+export const SCOPE_LEVELS: readonly ScopeLevel[] = ['scope', 'workspace', 'system', 'tenant'];
+const MAX_LIST_LIMIT = 100;
+
+export interface NumberRange {
   min?: number;
   max?: number;
-}
-
-function coerceNumber(
-  value: unknown,
-  options: NumberParseOptions,
-  fail: ParseFailure,
-): number | undefined {
-  if (value === undefined || value === null || value === '') {
-    return undefined;
-  }
-  const parsed =
-    typeof value === 'number'
-      ? value
-      : typeof value === 'string'
-        ? Number(value.trim())
-        : Number.NaN;
-  if (!Number.isFinite(parsed)) {
-    fail(`Invalid field: ${options.name}`);
-  }
-  if (options.integer && !Number.isInteger(parsed)) {
-    fail(`Invalid field: ${options.name}`);
-  }
-  if (options.min != null && parsed < options.min) {
-    fail(`Invalid field: ${options.name}`);
-  }
-  if (options.max != null && parsed > options.max) {
-    fail(`Invalid field: ${options.name}`);
-  }
-  return parsed;
-}
-
-export function parseOptionalFiniteNumber(
-  value: unknown,
-  options: NumberParseOptions,
-  fail: ParseFailure,
-): number | undefined {
-  return coerceNumber(value, options, fail);
-}
-
-export function parseOptionalFiniteInteger(
-  value: unknown,
-  options: NumberParseOptions,
-  fail: ParseFailure,
-): number | undefined {
-  return coerceNumber(value, { ...options, integer: true }, fail);
-}
-
-export function parseOptionalTemporalIdValue(
-  value: unknown,
-  name: string,
-  fail: ParseFailure,
-): string | undefined {
-  if (value === undefined || value === null || value === '') {
-    return undefined;
-  }
-  try {
-    return normalizeTemporalId(value as string | number | bigint);
-  } catch {
-    fail(`Invalid field: ${name}`);
-  }
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function requireString(value: unknown, name: string, fail: ParseFailure): string {
+export function requireString(value: unknown, name: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    fail(`Missing or invalid field: ${name}`);
+    invalid(`Missing or invalid field: ${name}`);
   }
   return value;
 }
 
-export function optionalString(value: unknown, name: string, fail: ParseFailure): string | undefined {
+export function optionalString(value: unknown, name: string): string | undefined {
   if (value == null) return undefined;
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    fail(`Invalid field: ${name}`);
-  }
+  if (typeof value !== 'string' || value.trim().length === 0) invalid(`Invalid field: ${name}`);
   return value;
-}
-
-export function requireStringArray(value: unknown, name: string, fail: ParseFailure): string[] {
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || item.trim().length === 0)) {
-    fail(`Invalid field: ${name}`);
-  }
-  return value.map((item) => item.trim());
 }
 
 export function requireEnum<T extends string>(
   value: unknown,
   allowed: readonly T[],
   name: string,
-  fail: ParseFailure,
 ): T {
-  if (typeof value !== 'string' || !allowed.includes(value as T)) {
-    fail(`Invalid field: ${name}`);
-  }
+  if (!allowed.includes(value as T)) invalid(`Invalid field: ${name}`);
   return value as T;
 }
 
-export function parseOptionalNonNegativeInteger(
+export function optionalEnum<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  name: string,
+): T | undefined {
+  return value == null ? undefined : requireEnum(value, allowed, name);
+}
+
+/** A number, or text that spells one. */
+export function optionalNumber(
   value: unknown,
   name: string,
-  fail: ParseFailure,
+  { min = -Infinity, max = Infinity }: NumberRange = {},
 ): number | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    fail(`Invalid field: ${name} (must be a non-negative integer)`);
+  if (value == null || value === '') return undefined;
+  const parsed =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string'
+        ? Number(value.trim())
+        : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) invalid(`Invalid field: ${name}`);
+  return parsed;
+}
+
+export function optionalInteger(
+  value: unknown,
+  name: string,
+  range?: NumberRange,
+): number | undefined {
+  const parsed = optionalNumber(value, name, range);
+  if (parsed !== undefined && !Number.isInteger(parsed)) invalid(`Invalid field: ${name}`);
+  return parsed;
+}
+
+export function optionalCount(value: unknown, name: string): number | undefined {
+  if (value == null) return undefined;
+  if (!Number.isInteger(value) || (value as number) < 0) {
+    invalid(`Invalid field: ${name} (must be a non-negative integer)`);
   }
+  return value as number;
+}
+
+/** How many results to return. */
+export function parseLimit(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const parsed = typeof value === 'string' ? Number(value.trim()) : value;
+  if (!Number.isInteger(parsed)) invalid('Invalid field: limit');
+  if ((parsed as number) > MAX_LIST_LIMIT)
+    invalid(`Invalid field: limit (maximum ${MAX_LIST_LIMIT})`);
+  return parsed as number;
+}
+
+function requireRecord(value: unknown, name: string): Record<string, unknown> {
+  if (!isRecord(value)) invalid(`Invalid field: ${name}`);
   return value;
 }
 
-export function parseContextViewPolicy(
-  value: unknown,
-  name: string,
-  fail: ParseFailure,
-): ContextViewPolicy | undefined {
-  if (value == null) return undefined;
-  return requireEnum(value, CONTEXT_VIEW_POLICIES, name, fail);
+export function parseScope(value: unknown): MemoryScope {
+  if (!isRecord(value)) invalid('Invalid scope override');
+  const scope: MemoryScope = {
+    tenant_id: requireString(value.tenant_id, 'scope.tenant_id'),
+    system_id: requireString(value.system_id, 'scope.system_id'),
+    scope_id: requireString(value.scope_id, 'scope.scope_id'),
+    workspace_id: optionalString(value.workspace_id, 'scope.workspace_id'),
+    collaboration_id: optionalString(value.collaboration_id, 'scope.collaboration_id'),
+  };
+  normalizeScope(scope);
+  return scope;
 }
 
-export function parseContextContract(
-  value: unknown,
-  name: string,
-  fail: ParseFailure,
-): ContextContract | undefined {
-  if (value == null) return undefined;
-  if (!isRecord(value)) {
-    fail(`Invalid field: ${name}`);
+export function parseContextContract(input: unknown, name: string): ContextContract | undefined {
+  if (input == null) return undefined;
+  const value = requireRecord(input, name);
+  const { knowledgeClasses } = value;
+  if (
+    knowledgeClasses != null &&
+    !(
+      Array.isArray(knowledgeClasses) &&
+      knowledgeClasses.every((item) => typeof item === 'string' && item.trim())
+    )
+  ) {
+    invalid(`Invalid field: ${name}.knowledgeClasses`);
   }
-  const scopeLevels = ['scope', 'workspace', 'system', 'tenant'] as const;
   return {
-    name: optionalString(value.name, `${name}.name`, fail),
+    name: optionalString(value.name, `${name}.name`),
     view:
       typeof value.view === 'string'
-        ? requireEnum(value.view, CONTEXT_VIEW_POLICIES, `${name}.view`, fail)
+        ? requireEnum(value.view, CONTEXT_VIEW_POLICIES, `${name}.view`)
         : undefined,
     crossScopeLevel:
       typeof value.crossScopeLevel === 'string'
-        ? requireEnum(value.crossScopeLevel, scopeLevels, `${name}.crossScopeLevel`, fail)
+        ? requireEnum(value.crossScopeLevel, SCOPE_LEVELS, `${name}.crossScopeLevel`)
         : undefined,
-    tokenBudget:
-      value.tokenBudget == null
-        ? undefined
-        : parseOptionalFiniteInteger(value.tokenBudget, { name: `${name}.tokenBudget`, min: 0 }, fail) ?? undefined,
-    maxKnowledgeItems:
-      value.maxKnowledgeItems == null
-        ? undefined
-        : parseOptionalFiniteInteger(value.maxKnowledgeItems, { name: `${name}.maxKnowledgeItems`, min: 0 }, fail) ?? undefined,
-    maxRecentSummaries:
-      value.maxRecentSummaries == null
-        ? undefined
-        : parseOptionalFiniteInteger(value.maxRecentSummaries, { name: `${name}.maxRecentSummaries`, min: 0 }, fail) ?? undefined,
-    knowledgeClasses:
-      value.knowledgeClasses == null
-        ? undefined
-        : requireStringArray(value.knowledgeClasses, `${name}.knowledgeClasses`, fail) as ContextContract['knowledgeClasses'],
-    minimumTrustScore:
-      value.minimumTrustScore == null
-        ? undefined
-        : parseOptionalFiniteNumber(value.minimumTrustScore, { name: `${name}.minimumTrustScore` }, fail) ?? undefined,
+    tokenBudget: optionalInteger(value.tokenBudget, `${name}.tokenBudget`, { min: 0 }),
+    maxKnowledgeItems: optionalInteger(value.maxKnowledgeItems, `${name}.maxKnowledgeItems`, {
+      min: 0,
+    }),
+    maxRecentSummaries: optionalInteger(value.maxRecentSummaries, `${name}.maxRecentSummaries`, {
+      min: 0,
+    }),
+    knowledgeClasses: (knowledgeClasses as string[] | null | undefined)?.map((item) =>
+      item.trim(),
+    ) as ContextContract['knowledgeClasses'],
+    minimumTrustScore: optionalNumber(value.minimumTrustScore, `${name}.minimumTrustScore`),
     includeCoordinationState:
-      value.includeCoordinationState == null
-        ? undefined
-        : Boolean(value.includeCoordinationState),
+      value.includeCoordinationState == null ? undefined : Boolean(value.includeCoordinationState),
   };
 }
 
-export function parseContextInvariant(
-  value: unknown,
-  name: string,
-  fail: ParseFailure,
-): ContextInvariant {
-  if (!isRecord(value)) {
-    fail(`Invalid field: ${name}`);
-  }
-  const scopeLevels = ['scope', 'workspace', 'system', 'tenant'] as const;
-  const severities = ['critical', 'important', 'advisory'] as const;
+export function parseContextInvariant(value: Record<string, unknown>): ContextInvariant {
   return {
-    id: requireString(value.id, `${name}.id`, fail),
-    title: requireString(value.title, `${name}.title`, fail),
-    instruction: requireString(value.instruction, `${name}.instruction`, fail),
-    severity:
-      value.severity == null
-        ? undefined
-        : requireEnum(value.severity, severities, `${name}.severity`, fail),
-    scopeLevel:
-      value.scopeLevel == null
-        ? undefined
-        : requireEnum(value.scopeLevel, scopeLevels, `${name}.scopeLevel`, fail),
+    id: requireString(value.id, 'invariant.id'),
+    title: requireString(value.title, 'invariant.title'),
+    instruction: requireString(value.instruction, 'invariant.instruction'),
+    severity: optionalEnum(value.severity, CONTEXT_INVARIANT_SEVERITIES, 'invariant.severity'),
+    scopeLevel: optionalEnum(value.scopeLevel, SCOPE_LEVELS, 'invariant.scopeLevel'),
   };
 }
 
 export function parseContextEscalationPolicy(
-  value: unknown,
+  input: unknown,
   name: string,
-  fail: ParseFailure,
 ): ContextEscalationPolicy {
-  if (!isRecord(value)) {
-    fail(`Invalid field: ${name}`);
-  }
-  const scopeLevels = ['scope', 'workspace', 'system', 'tenant'] as const;
+  const value = requireRecord(input, name);
+  const decision = (given: unknown, field: string) =>
+    requireEnum(given, CONTEXT_ESCALATION_RULE_DECISIONS, field);
+  const byChange =
+    value.byChange == null
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(requireRecord(value.byChange, `${name}.byChange`)).map(
+            ([change, given]) => {
+              const field = `${name}.byChange.${change}`;
+              return [
+                requireEnum(change, CONTEXT_ESCALATION_CHANGE_KINDS, field),
+                decision(given, field),
+              ];
+            },
+          ),
+        );
   return {
     defaultDecision:
       value.defaultDecision == null
         ? undefined
-        : requireEnum(value.defaultDecision, CONTEXT_ESCALATION_RULE_DECISIONS, `${name}.defaultDecision`, fail),
-    byChange:
-      value.byChange == null
-        ? undefined
-        : (() => {
-            if (!isRecord(value.byChange)) {
-              fail(`Invalid field: ${name}.byChange`);
-            }
-            const parsed: NonNullable<ContextEscalationPolicy['byChange']> = {};
-            for (const [key, decision] of Object.entries(value.byChange)) {
-              const changeKind = requireEnum(
-                key,
-                CONTEXT_ESCALATION_CHANGE_KINDS,
-                `${name}.byChange.${key}`,
-                fail,
-              );
-              parsed[changeKind] = requireEnum(
-                decision,
-                CONTEXT_ESCALATION_RULE_DECISIONS,
-                `${name}.byChange.${key}`,
-                fail,
-              );
-            }
-            return parsed;
-          })(),
-    maxView:
-      value.maxView == null
-        ? undefined
-        : requireEnum(value.maxView, CONTEXT_VIEW_POLICIES, `${name}.maxView`, fail),
-    maxScopeLevel:
-      value.maxScopeLevel == null
-        ? undefined
-        : requireEnum(value.maxScopeLevel, scopeLevels, `${name}.maxScopeLevel`, fail),
-    maxTokenBudget:
-      value.maxTokenBudget == null
-        ? undefined
-        : parseOptionalFiniteInteger(value.maxTokenBudget, { name: `${name}.maxTokenBudget`, min: 0 }, fail) ?? undefined,
-    minimumAllowedTrustScore:
-      value.minimumAllowedTrustScore == null
-        ? undefined
-        : parseOptionalFiniteNumber(
-            value.minimumAllowedTrustScore,
-            { name: `${name}.minimumAllowedTrustScore` },
-            fail,
-          ) ?? undefined,
+        : decision(value.defaultDecision, `${name}.defaultDecision`),
+    byChange,
+    maxView: optionalEnum(value.maxView, CONTEXT_VIEW_POLICIES, `${name}.maxView`),
+    maxScopeLevel: optionalEnum(value.maxScopeLevel, SCOPE_LEVELS, `${name}.maxScopeLevel`),
+    maxTokenBudget: optionalInteger(value.maxTokenBudget, `${name}.maxTokenBudget`, { min: 0 }),
+    minimumAllowedTrustScore: optionalNumber(
+      value.minimumAllowedTrustScore,
+      `${name}.minimumAllowedTrustScore`,
+    ),
   };
 }
 
-export function serializeContextGovernance(
-  snapshot: ContextGovernanceSnapshot,
-): Record<string, unknown> {
+export function parseActorRef(input: unknown, name: string): ActorRef | undefined {
+  if (input == null) return undefined;
+  const value = requireRecord(input, name);
   return {
-    defaultContract: snapshot.defaultContract,
-    contracts: snapshot.contracts,
-    invariants: snapshot.invariants.map((invariant) => ({
-      id: invariant.id,
-      title: invariant.title,
-      instruction: invariant.instruction,
-      severity: invariant.severity,
-      scopeLevel: invariant.scopeLevel,
-    })),
-    escalationPolicy: snapshot.escalationPolicy,
-  };
-}
-
-export function parseActorRef(
-  value: unknown,
-  name: string,
-  fail: ParseFailure,
-): ActorRef | undefined {
-  if (value == null) return undefined;
-  if (!isRecord(value)) {
-    fail(`Invalid field: ${name}`);
-  }
-  return {
-    actor_kind: requireEnum(value.actor_kind, ACTOR_KINDS, `${name}.actor_kind`, fail),
-    actor_id: requireString(value.actor_id, `${name}.actor_id`, fail),
-    system_id: value.system_id == null ? null : requireString(value.system_id, `${name}.system_id`, fail),
+    actor_kind: requireEnum(value.actor_kind, ACTOR_KINDS, `${name}.actor_kind`),
+    actor_id: requireString(value.actor_id, `${name}.actor_id`),
+    system_id: value.system_id == null ? null : requireString(value.system_id, `${name}.system_id`),
     display_name:
-      value.display_name == null ? null : requireString(value.display_name, `${name}.display_name`, fail),
+      value.display_name == null ? null : requireString(value.display_name, `${name}.display_name`),
     metadata: isRecord(value.metadata) ? value.metadata : null,
   };
 }
 
-export const MAX_LIST_LIMIT = 100;
+/** What a key or an MCP server may be configured to speak as. Only an admin key is the operator. */
+export type CallerVoice = Exclude<Voice, 'operator'>;
+export const CALLER_VOICES = VOICES.filter((voice): voice is CallerVoice => voice !== 'operator');
 
-export function parseLimit(value: unknown, fail: ParseFailure): number | undefined {
-  if (value == null) return undefined;
-  let num: number;
-  if (typeof value === 'number') {
-    num = value;
-  } else if (typeof value === 'string') {
-    num = Number(value.trim());
-  } else {
-    fail('Invalid field: limit');
-    return; // unreachable but satisfies TS
-  }
-  if (!Number.isInteger(num)) {
-    fail('Invalid field: limit');
-  }
-  if (num > MAX_LIST_LIMIT) {
-    fail(`Invalid field: limit (maximum ${MAX_LIST_LIMIT})`);
-  }
-  return num;
-}
+const SPEAKER_FIELDS = ['by', 'principal', 'principal_id', 'principalId', 'voice'];
 
-export function createParsers(fail: ParseFailure) {
-  return {
-    requireString: (v: unknown, n: string) => requireString(v, n, fail),
-    optionalString: (v: unknown, n: string) => optionalString(v, n, fail),
-    requireStringArray: (v: unknown, n: string) => requireStringArray(v, n, fail),
-    requireEnum: <T extends string>(v: unknown, a: readonly T[], n: string) =>
-      requireEnum(v, a, n, fail),
-    parseOptionalNonNegativeInteger: (v: unknown, n: string) =>
-      parseOptionalNonNegativeInteger(v, n, fail),
-    parseContextViewPolicy: (v: unknown, n = 'view') =>
-      parseContextViewPolicy(v, n, fail),
-    parseContextContract: (v: unknown, n = 'contract') =>
-      parseContextContract(v, n, fail),
-    parseContextInvariant: (v: unknown, n = 'invariant') =>
-      parseContextInvariant(v, n, fail),
-    parseContextEscalationPolicy: (v: unknown, n = 'policy') =>
-      parseContextEscalationPolicy(v, n, fail),
-    parseActorRef: (v: unknown, n = 'actor') => parseActorRef(v, n, fail),
-    parseLimit: (v: unknown) => parseLimit(v, fail),
-  };
+/** Who speaks follows from the credentials. A request that tries to say so itself is refused. */
+export function refuseSpeaker(input: Record<string, unknown>): void {
+  const field = SPEAKER_FIELDS.find((name) => name in input);
+  if (field) invalid(`Field not allowed: ${field} (the speaker comes from the credentials)`);
 }

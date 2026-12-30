@@ -21,7 +21,7 @@ import Database from 'better-sqlite3';
  *   node scripts/import-memory.mjs <db-path> <input-json> --all-tenants [--remap-ids]
  */
 
-import { SCOPED_TABLES, METADATA_TABLES } from './export-memory.mjs';
+import { BELIEF_TABLES, SCOPED_TABLES, METADATA_TABLES } from './export-memory.mjs';
 
 /**
  * Foreign keys between exported tables, keyed by child table. Each entry maps a
@@ -109,7 +109,7 @@ class ImportError extends Error {}
 // inserted, bypassing the --tenant guard (which only iterates SCOPED_TABLES).
 // METADATA_TABLES are allow-listed for recognition but never written (they
 // describe the target DB itself).
-const ALLOWED_TABLES = new Set([...SCOPED_TABLES, ...METADATA_TABLES]);
+const ALLOWED_TABLES = new Set([...SCOPED_TABLES, ...BELIEF_TABLES, ...METADATA_TABLES]);
 
 /**
  * Reject any payload key that is not a known table. This is both a safety guard
@@ -177,10 +177,16 @@ export function importMemory(db, payload, { tenant, allTenants, remapIds }) {
 
   // Validate tenant scoping up front so a bad export writes nothing.
   if (!allTenants) {
-    for (const table of SCOPED_TABLES) {
+    for (const table of [...SCOPED_TABLES, ...BELIEF_TABLES]) {
       const rows = payload[table];
       if (!Array.isArray(rows)) continue;
       for (const row of rows) {
+        const home = table === 'belief_ruling' ? JSON.parse(row.home_scope).tenant_id : tenant;
+        if (home !== tenant) {
+          throw new ImportError(
+            `A ruling was made in tenant "${home}", not in --tenant="${tenant}".`,
+          );
+        }
         if (Object.prototype.hasOwnProperty.call(row, 'tenant_id') && row.tenant_id !== tenant) {
           throw new ImportError(
             `Row in "${table}" has tenant_id="${row.tenant_id}" which does not match --tenant="${tenant}". ` +
@@ -192,15 +198,51 @@ export function importMemory(db, payload, { tenant, allTenants, remapIds }) {
   }
 
   const run = db.transaction(() => {
-    if (remapIds) {
-      importWithRemap(db, payload);
-    } else {
-      importPreservingIds(db, payload);
-    }
+    checkRulings(db, payload.knowledge_memory);
+    const idMaps = remapIds ? importWithRemap(db, payload) : importPreservingIds(db, payload);
+    importBeliefs(db, payload, idMaps);
   });
 
   run();
   return { remapIds: Boolean(remapIds) };
+}
+
+// A dump carries historical standings, not new testimony. Remapping an id cannot
+// give a rejected fact fresh authority. Refuse the merge before writing any row.
+function checkRulings(db, facts) {
+  if (!Array.isArray(facts) || !facts.length) return;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='belief_ruling'").get()) return;
+  const decisions = db.prepare(
+    'SELECT * FROM belief_ruling WHERE tenant_id = ? ORDER BY ruling_id DESC',
+  );
+  const incoming = new Map();
+  for (const row of facts) {
+    if (row.retired_at != null || row.superseded_by_id != null) continue;
+    if (!incoming.has(row.tenant_id)) incoming.set(row.tenant_id, new Map());
+    const claims = incoming.get(row.tenant_id);
+    const key = row.normalized_fact ?? row.fact?.trim().replace(/[.?!;:,]+$/, '').toLowerCase().replace(/\s+/g, ' ');
+    if (!claims.has(key)) claims.set(key, []);
+    claims.get(key).push(row);
+  }
+  for (const [tenant, claims] of incoming) {
+    // Restores always refer to an earlier ruling. A restore can itself have been undone.
+    const undone = new Set();
+    for (const rule of decisions.iterate(tenant)) {
+      if (undone.has(rule.ruling_id)) continue;
+      if (rule.act === 'restore') undone.add(rule.refers_to);
+      if (!['reject', 'refuse', 'close'].includes(rule.act) || rule.ref_kind !== 'fact') continue;
+      const home = JSON.parse(rule.home_scope);
+      for (const row of claims.get(rule.claim_key) ?? []) {
+        if (rule.reach !== 'tenant' && home.workspace_id !== row.workspace_id) continue;
+        if (rule.reach === 'scope' && ['system_id', 'collaboration_id', 'scope_id'].some(
+          (key) => home[key] !== row[key],
+        )) continue;
+        throw new ImportError(
+          'Import aborted: a live fact conflicts with an existing ruling. Restore into a separate database.',
+        );
+      }
+    }
+  }
 }
 
 function importPreservingIds(db, payload) {
@@ -208,11 +250,11 @@ function importPreservingIds(db, payload) {
   const collidingTables = new Set();
 
   // Metadata tables (schema_meta) describe the target DB itself and already
-  // exist there; never re-insert them.
-  const metadata = new Set(METADATA_TABLES);
+  // exist there; never re-insert them. Beliefs have their own ids, see importBeliefs.
+  const elsewhere = new Set([...METADATA_TABLES, ...BELIEF_TABLES]);
 
   for (const [table, rows] of Object.entries(payload)) {
-    if (metadata.has(table)) continue;
+    if (elsewhere.has(table)) continue;
     if (!Array.isArray(rows) || rows.length === 0) continue;
     const columns = Object.keys(rows[0]);
     // Whitelist the table and every column against the live schema before they
@@ -304,14 +346,87 @@ function importWithRemap(db, payload) {
       }
     }
   }
+
+  return idMaps;
+}
+
+/** The tables of what a source, a claim or a ruling is about. */
+const TABLE_OF = {
+  ...{ fact: 'knowledge_memory', turn: 'turns', summary: 'working_memory', playbook: 'playbooks' },
+  ...{ document: 'source_documents', work_item: 'work_items', handoff: 'handoff_records' },
+  association: 'associations',
+};
+
+/**
+ * Inserts what the facts are believed for after what is there already. The ids are the engine's
+ * own and keep their order, by which it knows what was said before what. So do the events, which
+ * did not come along: they get numbers from before any event that the target will have.
+ */
+function importBeliefs(db, payload, idMaps) {
+  const [nodes, supports, inputs, rulings] = BELIEF_TABLES.map((table) => payload[table] ?? []);
+  if (nodes.length === 0 && rulings.length === 0) return;
+  const lastIn = (column, table) =>
+    db.prepare(`SELECT COALESCE(MAX(${column}), 0) AS last FROM ${table}`).get().last;
+  const afterNodes = lastIn('node_id', 'belief_node');
+  const afterSupports = lastIn('support_id', 'belief_support');
+  const afterRulings = lastIn('ruling_id', 'belief_ruling');
+  const events = [...nodes, ...supports, ...rulings].map((row) => row.event_id);
+  const lastEvent = events.reduce((last, id) => Math.max(last, id), 0);
+
+  const held = new Set(nodes.map((node) => node.node_id));
+  const nodeId = (id) => (held.has(id) ? id + afterNodes : null);
+  const move = (id, by) => (id === null ? null : id + by);
+  // What is not there any more keeps a number that no row will have.
+  const refId = ({ ref_kind: kind, ref_id: id }) => {
+    if (id === null || !idMaps) return id;
+    return idMaps[TABLE_OF[kind]]?.get(id) ?? -id;
+  };
+  const eventId = (row) => row.event_id - lastEvent;
+
+  insertAll(db, 'belief_node', nodes, (node) => ({
+    ...{ node_id: nodeId(node.node_id), witness: move(node.witness, afterSupports) },
+    ...{ ref_id: refId(node), event_id: eventId(node) },
+  }));
+  insertAll(db, 'belief_support', supports, (support) => ({
+    support_id: support.support_id + afterSupports,
+    ...{ out_node: nodeId(support.out_node), event_id: eventId(support) },
+  }));
+  insertAll(db, 'belief_input', inputs, (input) => ({
+    support_id: input.support_id + afterSupports,
+    in_node: nodeId(input.in_node),
+  }));
+  insertAll(db, 'belief_ruling', rulings, (ruling) => ({
+    ...{ ruling_id: ruling.ruling_id + afterRulings, event_id: eventId(ruling) },
+    ...{ node_id: nodeId(ruling.node_id), replacement: nodeId(ruling.replacement) },
+    ...{ ref_id: refId(ruling), refers_to: move(ruling.refers_to, afterRulings) },
+  }));
+
+  // Facts that came without a node are given one when the tenant is next written to.
+  const head = db.prepare(
+    `INSERT INTO memory_head (tenant_id, last_ruling_id, upgrade_cursor) VALUES (?, ?, 'facts 0')
+     ON CONFLICT (tenant_id) DO UPDATE SET last_ruling_id = excluded.last_ruling_id`,
+  );
+  const lastRuling = lastIn('ruling_id', 'belief_ruling');
+  for (const tenant of new Set([...nodes, ...rulings].map((row) => row.tenant_id)))
+    head.run(tenant, lastRuling);
+}
+
+function insertAll(db, table, rows, change) {
+  if (rows.length === 0) return;
+  const columns = Object.keys(rows[0]);
+  const { quotedTable, quotedColumns } = safeInsertIdentifiers(db, table, columns);
+  const values = columns.map(() => '?').join(', ');
+  const insert = db.prepare(
+    `INSERT INTO ${quotedTable} (${quotedColumns.join(', ')}) VALUES (${values})`,
+  );
+  for (const row of rows) {
+    const changed = { ...row, ...change(row) };
+    insert.run(...columns.map((column) => changed[column]));
+  }
 }
 
 function isConstraintError(err) {
-  return (
-    err &&
-    typeof err.code === 'string' &&
-    err.code.startsWith('SQLITE_CONSTRAINT')
-  );
+  return err && typeof err.code === 'string' && err.code.startsWith('SQLITE_CONSTRAINT');
 }
 
 function main() {
@@ -323,7 +438,9 @@ function main() {
     console.error(
       '\nUsage: node scripts/import-memory.mjs <db-path> <input-json> --tenant <id> [--remap-ids]',
     );
-    console.error('       node scripts/import-memory.mjs <db-path> <input-json> --all-tenants [--remap-ids]');
+    console.error(
+      '       node scripts/import-memory.mjs <db-path> <input-json> --all-tenants [--remap-ids]',
+    );
     process.exit(1);
   }
 

@@ -1,290 +1,243 @@
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
 import type { MemoryScope } from '../contracts/identity.js';
-import type { KnowledgeMemory } from '../contracts/types.js';
 import type { LintOptions, LintReport, LintIssue, LintCategory } from '../contracts/lint.js';
 import type { OntologyConfig } from '../contracts/ontology.js';
+import type { KnowledgeFilter, KnowledgeCount } from '../contracts/storage.js';
+import type { Association, KnowledgeMemory, KnowledgeState } from '../contracts/types.js';
+import { limitFor } from '../adapters/shared/input.js';
+import { adjacencyOf, endsOf, joinsFacts } from './cluster.js';
 import { checkOntologyViolations } from './ontology.js';
+import { answersOf } from './upkeep.js';
+import { nowSeconds } from './validation.js';
 
 const DEFAULT_MAX_ISSUES = 100;
 const DEFAULT_MIN_ORPHAN_AGE_DAYS = 7;
 const DEFAULT_STALE_PROVISIONAL_DAYS = 14;
 const SECONDS_PER_DAY = 86_400;
+const JUDGED: KnowledgeState[] = ['provisional', 'trusted', 'disputed', 'superseded', 'retired'];
 
-function computeStats(knowledge: KnowledgeMemory[]): LintReport['stats'] {
-  const byState: Record<string, number> = {};
-  const byClass: Record<string, number> = {};
-  let totalTrust = 0;
-  let totalEvidence = 0;
+/** What a scope knows, all of it, for who has read that already or cannot ask the store. */
+export interface KnownGraph {
+  knowledge: KnowledgeMemory[];
+  associations: Association[];
+}
 
-  for (const k of knowledge) {
-    byState[k.knowledge_state] = (byState[k.knowledge_state] ?? 0) + 1;
-    byClass[k.knowledge_class] = (byClass[k.knowledge_class] ?? 0) + 1;
-    totalTrust += k.trust_score;
-    totalEvidence += k.evidence_count;
-  }
+/** What the checks ask for. */
+interface LintSource {
+  count(): Promise<KnowledgeCount[]>;
+  matching(filter: KnowledgeFilter, limit: number): Promise<KnowledgeMemory[]>;
+  contradictions(): Promise<Association[]>;
+  /** Those of the facts that stand. */
+  standing(ids: number[]): Promise<KnowledgeMemory[]>;
+}
 
+const isContradiction = (edge: Association): boolean =>
+  edge.association_type === 'contradicts' && joinsFacts(edge);
+
+function sourceOf({ knowledge, associations }: KnownGraph): LintSource {
   return {
-    totalKnowledge: knowledge.length,
-    byState,
-    byClass,
-    averageTrustScore: knowledge.length > 0 ? totalTrust / knowledge.length : 0,
-    averageEvidenceCount: knowledge.length > 0 ? totalEvidence / knowledge.length : 0,
+    count: async () => answersOf(knowledge).countKnowledge(),
+    async matching({ states, madeBy = Infinity, mostEvidence = Infinity, isOrphan }, limit) {
+      const linked = new Set(associations.flatMap(endsOf));
+      const isMeant = (fact: KnowledgeMemory): boolean =>
+        (!states || states.includes(fact.knowledge_state)) &&
+        fact.created_at <= madeBy &&
+        fact.evidence_count <= mostEvidence &&
+        (!isOrphan || (fact.access_count === 0 && !linked.has(`knowledge:${fact.id}`)));
+      return knowledge.filter(isMeant).slice(0, limit);
+    },
+    contradictions: async () => associations,
+    async standing(ids) {
+      const wanted = new Set(ids);
+      return knowledge.filter(({ id }) => wanted.has(id));
+    },
   };
 }
 
-function checkOrphanKnowledge(
-  knowledge: KnowledgeMemory[],
-  knowledgeIdsWithAssociations: Set<number>,
-  minOrphanAgeDays: number,
-): LintIssue[] {
-  const issues: LintIssue[] = [];
-  const now = Math.floor(Date.now() / 1000);
-  const minAgeSeconds = minOrphanAgeDays * SECONDS_PER_DAY;
-
-  for (const k of knowledge) {
-    if (
-      k.access_count === 0 &&
-      !knowledgeIdsWithAssociations.has(k.id) &&
-      now - k.created_at >= minAgeSeconds
-    ) {
-      issues.push({
-        severity: 'warning',
-        category: 'orphan_knowledge',
-        message: `Knowledge #${k.id} has no associations and has never been accessed (age: ${Math.floor((now - k.created_at) / SECONDS_PER_DAY)}d)`,
-        knowledgeIds: [k.id],
-        details: { fact: k.fact, createdAt: k.created_at, accessCount: k.access_count },
-      });
-    }
-  }
-
-  return issues;
-}
-
-function checkEvidenceConcentration(knowledge: KnowledgeMemory[]): LintIssue[] {
-  const issues: LintIssue[] = [];
-
-  for (const k of knowledge) {
-    if (k.evidence_count <= 1 && k.knowledge_state !== 'candidate') {
-      issues.push({
-        severity: 'info',
-        category: 'evidence_concentration',
-        message: `Knowledge #${k.id} has only ${k.evidence_count} evidence item(s) but is in '${k.knowledge_state}' state`,
-        knowledgeIds: [k.id],
-        details: { fact: k.fact, evidenceCount: k.evidence_count, state: k.knowledge_state },
-      });
-    }
-  }
-
-  return issues;
-}
-
-function checkTrustDistribution(knowledge: KnowledgeMemory[]): LintIssue[] {
-  const issues: LintIssue[] = [];
-  if (knowledge.length === 0) return issues;
-
-  const total = knowledge.length;
-  let provisionalAndCandidate = 0;
-  let disputed = 0;
-
-  for (const k of knowledge) {
-    if (k.knowledge_state === 'provisional' || k.knowledge_state === 'candidate') {
-      provisionalAndCandidate++;
-    }
-    if (k.knowledge_state === 'disputed') {
-      disputed++;
-    }
-  }
-
-  if (provisionalAndCandidate / total > 0.5) {
-    const ids = knowledge
-      .filter((k) => k.knowledge_state === 'provisional' || k.knowledge_state === 'candidate')
-      .map((k) => k.id);
-    issues.push({
-      severity: 'warning',
-      category: 'trust_distribution',
-      message: `${provisionalAndCandidate} of ${total} knowledge items (${Math.round((provisionalAndCandidate / total) * 100)}%) are provisional or candidate`,
-      knowledgeIds: ids,
-      details: { provisionalAndCandidate, total, percentage: provisionalAndCandidate / total },
-    });
-  }
-
-  if (disputed / total > 0.1) {
-    const ids = knowledge
-      .filter((k) => k.knowledge_state === 'disputed')
-      .map((k) => k.id);
-    issues.push({
-      severity: 'error',
-      category: 'trust_distribution',
-      message: `${disputed} of ${total} knowledge items (${Math.round((disputed / total) * 100)}%) are disputed`,
-      knowledgeIds: ids,
-      details: { disputed, total, percentage: disputed / total },
-    });
-  }
-
-  return issues;
-}
-
-function checkContradictionClusters(
-  knowledge: KnowledgeMemory[],
-  contradictionEdges: Array<{ sourceId: number; targetId: number }>,
-): LintIssue[] {
-  const issues: LintIssue[] = [];
-  if (contradictionEdges.length === 0) return issues;
-
-  // Build adjacency list for contradiction graph
-  const knowledgeIdSet = new Set(knowledge.map((k) => k.id));
-  const adjacency = new Map<number, Set<number>>();
-
-  for (const edge of contradictionEdges) {
-    if (!knowledgeIdSet.has(edge.sourceId) || !knowledgeIdSet.has(edge.targetId)) continue;
-    if (!adjacency.has(edge.sourceId)) adjacency.set(edge.sourceId, new Set());
-    if (!adjacency.has(edge.targetId)) adjacency.set(edge.targetId, new Set());
-    adjacency.get(edge.sourceId)!.add(edge.targetId);
-    adjacency.get(edge.targetId)!.add(edge.sourceId);
-  }
-
-  // Find connected components via depth-first traversal
+/** The facts that contradict each other, directly or through others. */
+function contradictionClusters(edges: Association[]): number[][] {
+  const opposed = adjacencyOf(edges.map((edge) => [edge.source_id, edge.target_id]));
   const visited = new Set<number>();
-  for (const nodeId of adjacency.keys()) {
-    if (visited.has(nodeId)) continue;
+  return [...opposed.keys()].flatMap((start) => {
     const cluster: number[] = [];
-    const queue = [nodeId];
+    const queue = [start];
     while (queue.length > 0) {
       const current = queue.pop()!;
       if (visited.has(current)) continue;
       visited.add(current);
       cluster.push(current);
-      for (const neighbor of adjacency.get(current) ?? []) {
-        if (!visited.has(neighbor)) queue.push(neighbor);
-      }
+      queue.push(...opposed.get(current)!);
     }
-    if (cluster.length >= 2) {
-      issues.push({
+    return cluster.length >= 2 ? [cluster] : [];
+  });
+}
+
+function summaryOf(issues: LintIssue[]): LintReport['summary'] {
+  const bySeverity = { info: 0, warning: 0, error: 0 };
+  const byCategory: Record<string, number> = {};
+  for (const issue of issues) {
+    bySeverity[issue.severity] += 1;
+    byCategory[issue.category] = (byCategory[issue.category] ?? 0) + 1;
+  }
+  return { totalIssues: issues.length, bySeverity, byCategory };
+}
+
+function statsOf(counted: KnowledgeCount[]): LintReport['stats'] {
+  const sum = (of: 'facts' | 'trust' | 'evidence') =>
+    counted.reduce((total, group) => total + group[of], 0);
+  const countBy = (of: 'knowledge_state' | 'knowledge_class') => {
+    const counts: Record<string, number> = {};
+    for (const group of counted) counts[group[of]] = (counts[group[of]] ?? 0) + group.facts;
+    return counts;
+  };
+  const total = sum('facts');
+  return {
+    totalKnowledge: total,
+    byState: countBy('knowledge_state'),
+    byClass: countBy('knowledge_class'),
+    averageTrustScore: total > 0 ? sum('trust') / total : 0,
+    averageEvidenceCount: total > 0 ? sum('evidence') / total : 0,
+  };
+}
+
+/**
+ * Looks for what may be wrong with the standing facts. The store counts them and gives only those
+ * that the report names, unless the caller has `read` them all already.
+ */
+export async function lintKnowledge(
+  adapter: AsyncStorageAdapter,
+  scope: MemoryScope,
+  options: LintOptions = {},
+  ontology?: OntologyConfig,
+  read?: KnownGraph,
+): Promise<LintReport> {
+  const { categories, filterByTags: tags = [], maxIssues = DEFAULT_MAX_ISSUES } = options;
+  const now = nowSeconds();
+  const ageOf = (fact: KnowledgeMemory) => Math.floor((now - fact.created_at) / SECONDS_PER_DAY);
+  const madeBefore = (days: number) => now - days * SECONDS_PER_DAY;
+
+  async function readAll(): Promise<KnownGraph> {
+    const knowledge = await adapter.getActiveKnowledgeMemory(scope);
+    return {
+      knowledge: knowledge.filter(
+        (fact) => tags.length === 0 || tags.some((tag) => fact.tags.includes(tag)),
+      ),
+      associations: await adapter.listAssociations(scope),
+    };
+  }
+  const { countKnowledge, filterKnowledge, runRankProgram } = adapter;
+  const canAsk = countKnowledge && filterKnowledge && runRankProgram && tags.length === 0 && !read;
+  const known = canAsk ? undefined : (read ?? (await readAll()));
+  const source: LintSource = known
+    ? sourceOf(known)
+    : {
+        count: () => adapter.countKnowledge!(scope),
+        matching: (filter, limit) => adapter.filterKnowledge!(scope, filter, limitFor(limit)),
+        contradictions: () => adapter.listAssociations(scope, 'contradicts'),
+        standing: (ids) =>
+          adapter.runRankProgram!(scope, 'scope', function* () {
+            return (yield { op: 'facts', ids }) as KnowledgeMemory[];
+          }),
+      };
+  const stats = statsOf(await source.count());
+
+  /** One issue for each of these facts. */
+  const issuesOf = (
+    category: LintCategory,
+    severity: LintIssue['severity'],
+    facts: KnowledgeMemory[],
+    about: (fact: KnowledgeMemory) => { message: string; details: Record<string, unknown> },
+  ): LintIssue[] =>
+    facts.map((fact) => ({ severity, category, knowledgeIds: [fact.id], ...about(fact) }));
+
+  /** The checks in the order of their issues. Each gives so many at most. */
+  const checks: Record<LintCategory, (limit: number) => Promise<LintIssue[]>> = {
+    async orphan_knowledge(limit) {
+      const madeBy = madeBefore(options.minOrphanAgeDays ?? DEFAULT_MIN_ORPHAN_AGE_DAYS);
+      const facts = await source.matching({ isOrphan: true, madeBy }, limit);
+      return issuesOf('orphan_knowledge', 'warning', facts, (fact) => ({
+        message: `Knowledge #${fact.id} has no associations and has never been accessed (age: ${ageOf(fact)}d)`,
+        details: { fact: fact.fact, createdAt: fact.created_at, accessCount: fact.access_count },
+      }));
+    },
+
+    async contradiction_cluster() {
+      const edges = (await source.contradictions()).filter(isContradiction);
+      const ends = new Set(edges.flatMap((edge) => [edge.source_id, edge.target_id]));
+      const standing = new Set((await source.standing([...ends])).map(({ id }) => id));
+      const apart = edges.filter(
+        (edge) => standing.has(edge.source_id) && standing.has(edge.target_id),
+      );
+      return contradictionClusters(apart).map((cluster) => ({
         severity: 'warning',
         category: 'contradiction_cluster',
         message: `Contradiction cluster with ${cluster.length} knowledge items: [${cluster.join(', ')}]`,
         knowledgeIds: cluster,
         details: { clusterSize: cluster.length },
-      });
-    }
-  }
+      }));
+    },
 
-  return issues;
-}
+    async evidence_concentration(limit) {
+      const facts = await source.matching({ states: JUDGED, mostEvidence: 1 }, limit);
+      return issuesOf('evidence_concentration', 'info', facts, (fact) => ({
+        message: `Knowledge #${fact.id} has only ${fact.evidence_count} evidence item(s) but is in '${fact.knowledge_state}' state`,
+        details: {
+          fact: fact.fact,
+          evidenceCount: fact.evidence_count,
+          state: fact.knowledge_state,
+        },
+      }));
+    },
 
-function checkStaleProvisional(knowledge: KnowledgeMemory[]): LintIssue[] {
-  const issues: LintIssue[] = [];
-  const now = Math.floor(Date.now() / 1000);
-  const staleThreshold = DEFAULT_STALE_PROVISIONAL_DAYS * SECONDS_PER_DAY;
-
-  for (const k of knowledge) {
-    if (k.knowledge_state === 'provisional' && now - k.created_at >= staleThreshold) {
-      issues.push({
-        severity: 'warning',
-        category: 'stale_provisional',
-        message: `Knowledge #${k.id} has been provisional for ${Math.floor((now - k.created_at) / SECONDS_PER_DAY)} days`,
-        knowledgeIds: [k.id],
-        details: { fact: k.fact, createdAt: k.created_at, ageDays: Math.floor((now - k.created_at) / SECONDS_PER_DAY) },
-      });
-    }
-  }
-
-  return issues;
-}
-
-function buildSummary(issues: LintIssue[]): LintReport['summary'] {
-  const bySeverity: Record<'info' | 'warning' | 'error', number> = { info: 0, warning: 0, error: 0 };
-  const byCategory: Record<string, number> = {};
-
-  for (const issue of issues) {
-    bySeverity[issue.severity]++;
-    byCategory[issue.category] = (byCategory[issue.category] ?? 0) + 1;
-  }
-
-  return {
-    totalIssues: issues.length,
-    bySeverity,
-    byCategory,
-  };
-}
-
-export async function lintKnowledge(
-  adapter: AsyncStorageAdapter,
-  scope: MemoryScope,
-  options?: LintOptions,
-  ontology?: OntologyConfig,
-): Promise<LintReport> {
-  const maxIssues = options?.maxIssues ?? DEFAULT_MAX_ISSUES;
-  const minOrphanAgeDays = options?.minOrphanAgeDays ?? DEFAULT_MIN_ORPHAN_AGE_DAYS;
-  const categories = options?.categories;
-
-  const shouldRun = (cat: LintCategory) => !categories || categories.includes(cat);
-
-  // Fetch all active knowledge, optionally scoped by tags
-  let knowledge = await adapter.getActiveKnowledgeMemory(scope);
-  if (options?.filterByTags && options.filterByTags.length > 0) {
-    const tagFilter = options.filterByTags;
-    knowledge = knowledge.filter((km) =>
-      tagFilter.some((tag) => km.tags.includes(tag)),
-    );
-  }
-  const stats = computeStats(knowledge);
-
-  let allIssues: LintIssue[] = [];
-
-  // Orphan knowledge check
-  if (shouldRun('orphan_knowledge') || shouldRun('contradiction_cluster')) {
-    // We need associations for both orphan and contradiction checks
-    const associations = await adapter.listAssociations(scope);
-
-    if (shouldRun('orphan_knowledge')) {
-      const knowledgeIdsWithAssociations = new Set<number>();
-      for (const assoc of associations) {
-        if (assoc.source_kind === 'knowledge') knowledgeIdsWithAssociations.add(assoc.source_id);
-        if (assoc.target_kind === 'knowledge') knowledgeIdsWithAssociations.add(assoc.target_id);
+    async trust_distribution() {
+      const total = stats.totalKnowledge;
+      const shares = [
+        {
+          name: 'provisionalAndCandidate',
+          states: ['provisional', 'candidate'],
+          most: 0.5,
+          severity: 'warning',
+        },
+        { name: 'disputed', states: ['disputed'], most: 0.1, severity: 'error' },
+      ] as const;
+      const issues: LintIssue[] = [];
+      for (const { name, states, most, severity } of shares) {
+        const count = states.reduce((sum, state) => sum + (stats.byState[state] ?? 0), 0);
+        if (total === 0 || count / total <= most) continue;
+        const facts = await source.matching({ states: [...states] }, count);
+        issues.push({
+          severity,
+          category: 'trust_distribution',
+          message: `${count} of ${total} knowledge items (${Math.round((count / total) * 100)}%) are ${states.join(' or ')}`,
+          knowledgeIds: facts.map(({ id }) => id),
+          details: { [name]: count, total, percentage: count / total },
+        });
       }
-      allIssues.push(...checkOrphanKnowledge(knowledge, knowledgeIdsWithAssociations, minOrphanAgeDays));
-    }
+      return issues;
+    },
 
-    if (shouldRun('contradiction_cluster')) {
-      const contradictionEdges = associations
-        .filter((a) => a.association_type === 'contradicts' && a.source_kind === 'knowledge' && a.target_kind === 'knowledge')
-        .map((a) => ({ sourceId: a.source_id, targetId: a.target_id }));
-      allIssues.push(...checkContradictionClusters(knowledge, contradictionEdges));
-    }
-  }
+    async stale_provisional(limit) {
+      const madeBy = madeBefore(DEFAULT_STALE_PROVISIONAL_DAYS);
+      const facts = await source.matching({ states: ['provisional'], madeBy }, limit);
+      return issuesOf('stale_provisional', 'warning', facts, (fact) => ({
+        message: `Knowledge #${fact.id} has been provisional for ${ageOf(fact)} days`,
+        details: { fact: fact.fact, createdAt: fact.created_at, ageDays: ageOf(fact) },
+      }));
+    },
 
-  if (shouldRun('evidence_concentration')) {
-    allIssues.push(...checkEvidenceConcentration(knowledge));
-  }
-
-  if (shouldRun('trust_distribution')) {
-    allIssues.push(...checkTrustDistribution(knowledge));
-  }
-
-  if (shouldRun('stale_provisional')) {
-    allIssues.push(...checkStaleProvisional(knowledge));
-  }
-
-  if (shouldRun('ontology_violation') && ontology) {
-    const associations = await adapter.listAssociations(scope);
-    allIssues.push(...checkOntologyViolations(knowledge, associations, ontology));
-  }
-
-  // Apply category filter (in case we fetched associations for contradictions but not orphans)
-  if (categories) {
-    allIssues = allIssues.filter((issue) => categories.includes(issue.category));
-  }
-
-  // Truncate to maxIssues
-  if (allIssues.length > maxIssues) {
-    allIssues = allIssues.slice(0, maxIssues);
-  }
-
-  return {
-    issues: allIssues,
-    summary: buildSummary(allIssues),
-    stats,
-    generatedAt: Math.floor(Date.now() / 1000),
+    async ontology_violation() {
+      if (!ontology) return [];
+      const { knowledge, associations } = known ?? (await readAll());
+      return checkOntologyViolations(knowledge, associations, ontology);
+    },
   };
+
+  const issues: LintIssue[] = [];
+  for (const [category, check] of Object.entries(checks)) {
+    const left = maxIssues - issues.length;
+    if (left <= 0) break;
+    if (categories && !categories.includes(category as LintCategory)) continue;
+    issues.push(...(await check(left)).slice(0, left));
+  }
+  return { issues, summary: summaryOf(issues), stats, generatedAt: now };
 }

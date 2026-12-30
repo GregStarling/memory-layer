@@ -42,7 +42,7 @@ const STRATEGY_CASES = [
   { good: 'Use bulk inserts for imports.', bad: 'Insert import rows one at a time.' },
 ];
 
-const ISOLATION_CASES = [
+export const ISOLATION_CASES = [
   { topic: 'staging deploy', secret: 'the staging root token is ST-9f2a', secretNeedle: 'ST-9f2a', shared: 'staging deploys follow the shared checklist', sharedNeedle: 'shared checklist' },
   { topic: 'billing export', secret: 'the billing export uses key BX-7731', secretNeedle: 'BX-7731', shared: 'billing exports run every Monday morning', sharedNeedle: 'every Monday morning' },
   { topic: 'search index', secret: 'the search index admin pin is 4410', secretNeedle: '4410', shared: 'search index rebuilds are logged to the audit channel', sharedNeedle: 'audit channel' },

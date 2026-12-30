@@ -72,40 +72,19 @@ function makeSnapshotContext(): MemoryContext {
 describe('stable snapshots', () => {
   it('keeps prompt formatting stable', () => {
     expect(formatContextForPrompt(makeSnapshotContext())).toMatchInlineSnapshot(`
-      "Mode:
+      "<memory-layer id=7f4c33ad3797>
+      Mode:
       coding
 
       Current Objective:
       Ship snapshots
 
       Session State:
-      Objective: Ship snapshots
       Blockers: Keep output stable
-      Assumptions: None
-      Pending Decisions: None
-      Active Tools: None
-      Recent Outputs: None
 
       Active State:
       - topic:snapshots
-
-      Active Objectives:
-      - None
-
-      Trusted Core Memory:
-      - None
-
-      Task Relevant Knowledge:
-      - None
-
-      Unresolved Work:
-      - Keep output stable
-
-      Recent Summaries:
-      - None
-
-      Relevant Playbooks:
-      - None"
+      </memory-layer id=7f4c33ad3797>"
     `);
   });
 
@@ -176,6 +155,20 @@ describe('stable snapshots', () => {
         "memory_export_bundle",
         "memory_import_bundle",
         "memory_refresh_documents",
+        "memory_correct",
+        "memory_why",
+        "memory_when",
+        "memory_blame",
+        "memory_dependents",
+        "memory_forget",
+        "memory_proposals",
+        "memory_confirm",
+        "memory_restore",
+        "memory_branch",
+        "memory_replay",
+        "memory_bisect",
+        "memory_smallest_change",
+        "memory_verify",
       ]
     `);
     await handler.close();

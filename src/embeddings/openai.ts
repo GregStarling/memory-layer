@@ -1,22 +1,20 @@
-import type { EmbeddingGenerator, EmbeddingVector } from '../contracts/embedding.js';
+import type {
+  EmbeddingGenerator,
+  EmbeddingVector,
+} from '../contracts/embedding.js';
 import { ProviderUnavailableError } from '../contracts/errors.js';
 import {
-  batchedGenerate,
-  createCachedEmbeddingGenerator,
-  withRetry,
-} from './resilience.js';
+  resilient,
+  type ProviderEmbeddingOptions,
+} from './provider.js';
 
-export interface OpenAIEmbeddingOptions {
+export interface OpenAIEmbeddingOptions extends ProviderEmbeddingOptions {
   /** API key. Defaults to OPENAI_API_KEY env var. */
   apiKey?: string;
   /** Model to use. Defaults to 'text-embedding-3-small'. */
   model?: string;
   /** Optional dimensions override (for models that support it). */
   dimensions?: number;
-  maxRetries?: number;
-  retryDelayMs?: number;
-  batchSize?: number;
-  cacheSize?: number;
 }
 
 /**
@@ -58,10 +56,12 @@ export function createOpenAIEmbeddingGenerator(
     return clientPromise;
   }
 
-  const baseGenerator: EmbeddingGenerator = async (texts: string[]): Promise<EmbeddingVector[]> => {
+  const baseGenerator: EmbeddingGenerator = async (
+    texts: string[],
+  ): Promise<EmbeddingVector[]> => {
     if (texts.length === 0) return [];
 
-    const client = await getClient() as {
+    const client = (await getClient()) as {
       embeddings: {
         create(params: {
           model: string;
@@ -84,15 +84,5 @@ export function createOpenAIEmbeddingGenerator(
     );
   };
 
-  const cachedGenerator = createCachedEmbeddingGenerator(
-    baseGenerator,
-    options?.cacheSize ?? 256,
-  );
-
-  return async (texts: string[]): Promise<EmbeddingVector[]> =>
-    withRetry(
-      () => batchedGenerate(cachedGenerator, texts, options?.batchSize ?? 32),
-      options?.maxRetries ?? 2,
-      options?.retryDelayMs ?? 250,
-    );
+  return resilient(baseGenerator, options);
 }

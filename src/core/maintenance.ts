@@ -1,13 +1,22 @@
+import { evenBeforeUpgrade, runBeliefs } from '../adapters/shared/beliefs.js';
+import { byCreatedAtThenId } from '../adapters/shared/ordering.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import type { MaintenancePolicy } from '../contracts/policy.js';
 import type { AsyncStorageAdapter } from '../contracts/async-storage.js';
-import { nowSeconds } from './validation.js';
+import type { BeliefProgram } from '../contracts/belief.js';
 import {
-  evaluateKnowledgeLifecycle,
-  getDueReverificationKnowledge,
-  isTrustedCoreKnowledge,
-  resolveMaintenancePolicy,
-} from './knowledge-lifecycle.js';
+  KNOWLEDGE_CLASSES,
+  type Association,
+  type KnowledgeMemory,
+  type KnowledgeState,
+  type PaginatedResult,
+} from '../contracts/types.js';
+import { settle } from './belief/commit.js';
+import { foundedAmong, guessesAmong } from './belief/extract.js';
+import { endsOf, groupBy } from './cluster.js';
+import { nowSeconds } from './validation.js';
+import { cadenceOf, idleKinds, isOver, resolveMaintenancePolicy } from './knowledge-lifecycle.js';
+import { createUpkeep, takingTurns } from './upkeep.js';
 
 export interface MaintenanceReport {
   expiredWorkingMemoryIds: number[];
@@ -23,6 +32,81 @@ export interface MaintenanceReport {
   expiredHandoffIds: number[];
 }
 
+/** The order in which facts go when there are too many. The others stay. */
+const FIRST_TO_GO: KnowledgeState[] = ['disputed', 'candidate', 'provisional'];
+
+const firstToGo = (a: KnowledgeMemory, b: KnowledgeMemory): number => {
+  const rank = (fact: KnowledgeMemory) => FIRST_TO_GO.indexOf(fact.knowledge_state);
+  return (
+    rank(a) - rank(b) || a.access_count - b.access_count || a.last_accessed_at - b.last_accessed_at
+  );
+};
+
+/** Of the facts that give a value for the same slot all but one: the trusted, or else the latest. */
+function duplicatesIn(active: KnowledgeMemory[]): KnowledgeMemory[] {
+  const slotOf = ({ slot_key: slot, is_negated: no }: KnowledgeMemory) =>
+    slot && !no ? [slot] : [];
+  const bySlot = groupBy(active, slotOf);
+  const isTrusted = (item: KnowledgeMemory) => Number(item.knowledge_state === 'trusted');
+  return [...bySlot.values()].flatMap((group) =>
+    group
+      .sort((a, b) => isTrusted(b) - isTrusted(a) || b.created_at - a.created_at || b.id - a.id)
+      .slice(1),
+  );
+}
+
+/** What a store calls each kind of thing that an association can lead to. */
+const HELD_AS = {
+  knowledge: 'KnowledgeMemory',
+  work_item: 'WorkItem',
+  playbook: 'Playbook',
+  working_memory: 'WorkingMemory',
+} as const;
+
+/** Those of the associations of which one end is gone. */
+async function brokenAmong(
+  adapter: AsyncStorageAdapter,
+  associations: Association[],
+): Promise<Association[]> {
+  const ends = [...new Set(associations.flatMap(endsOf))].map((end) => end.split(':'));
+  const known = new Set<string>();
+  for (const [kind, name] of Object.entries(HELD_AS)) {
+    const ids = ends.filter(([held]) => held === kind).map(([, id]) => Number(id));
+    if (ids.length === 0) continue;
+    const findAll = adapter[`getExisting${name}Ids` as const];
+    const found = await findAll?.call(adapter, ids);
+    for (const id of found ?? ids) {
+      if (found || (await adapter[`get${name}ById` as const](id))) known.add(`${kind}:${id}`);
+    }
+  }
+  return associations.filter((association) => !endsOf(association).every((end) => known.has(end)));
+}
+
+/** So many associations are looked at in one go. */
+const LINKS_AT_ONCE = 5_000;
+
+async function* brokenIn(
+  adapter: AsyncStorageAdapter,
+  scope: MemoryScope,
+): AsyncGenerator<Association[]> {
+  if (!adapter.listBrokenAssociations) {
+    yield brokenAmong(adapter, await adapter.listAssociations(scope));
+    return;
+  }
+  for (let cursor: number | null = 0; cursor !== null; ) {
+    const page: PaginatedResult<Association> = await adapter.listBrokenAssociations(scope, {
+      cursor,
+      limit: LINKS_AT_ONCE,
+    });
+    yield page.items;
+    cursor = page.nextCursor;
+  }
+}
+
+/**
+ * Asks the store for what there is to do, and does it some facts at a time. Whoever else uses the
+ * store has a turn in between, so nothing is retired or deleted that is no longer as it was found.
+ */
 export async function runMaintenance(
   adapter: AsyncStorageAdapter,
   scope: MemoryScope,
@@ -30,215 +114,119 @@ export async function runMaintenance(
 ): Promise<MaintenanceReport> {
   const resolved = resolveMaintenancePolicy(policy);
   const now = nowSeconds();
-  const expiredWorkingMemoryIds: number[] = [];
-  const retiredKnowledgeIds: number[] = [];
-  const deletedWorkItemIds: number[] = [];
-  const deletedAssociationIds: number[] = [];
-  const reverifiedKnowledgeIds: number[] = [];
-  const demotedKnowledgeIds: number[] = [];
-  const expiredCandidateIds: number[] = [];
+  const rested = takingTurns();
+  const upkeep = createUpkeep(adapter, scope);
+  const report: MaintenanceReport = {
+    expiredWorkingMemoryIds: [],
+    retiredKnowledgeIds: [],
+    deletedWorkItemIds: [],
+    deletedAssociationIds: [],
+    reverifiedKnowledgeIds: [],
+    demotedKnowledgeIds: [],
+    expiredCandidateIds: [],
+    // Reads compute the effective status without writing; this is where it is persisted, with
+    // one event for each claim and handoff (Phase 2.5).
+    expiredWorkClaimIds: await adapter.expireStaleClaims(scope, now),
+    expiredHandoffIds: await adapter.expireStaleHandoffs(scope, now),
+  };
 
-  // Phase 2.5 reaper: transition stale (expired-lease) work claims and handoffs
-  // to expired durably, emitting exactly one work_claim.expired / handoff.expired
-  // event per row. Reads compute effective status without writing; this is where
-  // expiry is persisted.
-  const expiredWorkClaimIds = await adapter.expireStaleClaims(scope, now);
-  const expiredHandoffIds = await adapter.expireStaleHandoffs(scope, now);
-
-  const staleWorkingMemory = await adapter.getWorkingMemoryByTimeRange(scope, {
-    end_at: now - resolved.workingMemoryTtlSeconds,
-  });
-  for (const item of staleWorkingMemory) {
-    if (item.expires_at === null || item.expires_at > now) {
-      await adapter.expireWorkingMemory(item.id);
-      expiredWorkingMemoryIds.push(item.id);
-    }
+  const olderThan = now - resolved.workingMemoryTtlSeconds;
+  const summaries = await adapter.getActiveWorkingMemory(scope);
+  for (const { id, created_at: createdAt } of summaries.sort(byCreatedAtThenId)) {
+    if (createdAt > olderThan) break;
+    await adapter.expireWorkingMemory(id);
+    report.expiredWorkingMemoryIds.push(id);
+    await rested();
   }
 
-  const activeKnowledge = await adapter.getActiveKnowledgeMemory(scope);
-  const dueReverification = getDueReverificationKnowledge(activeKnowledge, resolved, now);
-  for (const item of dueReverification) {
-    await adapter.updateKnowledgeMemory(item.id, {
-      next_reverification_at: item.next_reverification_at ?? now,
-    });
-  }
+  const believe = <T>(program: BeliefProgram<T>) =>
+    evenBeforeUpgrade(adapter, (store) => runBeliefs(store, program, scope));
+  await believe(() => settle(scope));
 
-  for (const item of activeKnowledge) {
-    const decision = evaluateKnowledgeLifecycle(item, resolved, now);
-    if (decision.demote) {
-      await adapter.updateKnowledgeMemory(item.id, {
-        knowledge_state: 'provisional',
-        verification_status: 'unverified',
-        verification_notes: 'maintenance_demoted_pending_reconfirmation',
-        trust_score: Math.min(item.trust_score, 0.55),
-        next_reverification_at: decision.nextReverificationAt,
-      });
-      demotedKnowledgeIds.push(item.id);
-      continue;
-    }
-    if (decision.retire) {
-      await adapter.retireKnowledgeMemory(item.id, now);
-      retiredKnowledgeIds.push(item.id);
-      continue;
-    }
-    if (decision.nextReverificationAt !== item.next_reverification_at) {
-      await adapter.updateKnowledgeMemory(item.id, {
-        next_reverification_at: decision.nextReverificationAt,
-      });
-    }
+  async function retire(facts: KnowledgeMemory[]): Promise<void> {
+    if (facts.length > 0) report.retiredKnowledgeIds.push(...(await upkeep.retire(facts, now)));
   }
+  /** Those of the facts in one of the states that a program picks. */
+  async function among(
+    pick: typeof guessesAmong,
+    facts: KnowledgeMemory[],
+    ...states: KnowledgeState[]
+  ): Promise<Set<number>> {
+    const ids = facts.filter((item) => states.includes(item.knowledge_state)).map(({ id }) => id);
+    return new Set(ids.length > 0 ? await believe(() => pick(ids)) : []);
+  }
+  /** What follows from facts that stay goes when they fall, not when it is old. */
+  const foundedIn = (facts: KnowledgeMemory[]) =>
+    among(foundedAmong, facts, 'candidate', 'provisional');
 
-  if (activeKnowledge.length > resolved.maxActiveKnowledgeItems) {
-    const overflow = [...activeKnowledge]
-      .filter((item) => !isTrustedCoreKnowledge(item))
-      .sort((a, b) => a.access_count - b.access_count || a.last_accessed_at - b.last_accessed_at)
-      .slice(0, activeKnowledge.length - resolved.maxActiveKnowledgeItems);
-    for (const item of overflow) {
-      if (item.retired_at === null) {
-        await adapter.retireKnowledgeMemory(item.id, now);
-        retiredKnowledgeIds.push(item.id);
-      }
-    }
+  for await (const facts of upkeep.idle(idleKinds(resolved, now))) {
+    const guesses = await among(guessesAmong, facts, 'candidate');
+    // Nobody was shown a guess, so it has no more time than what is provisional.
+    const held = (item: KnowledgeMemory): KnowledgeMemory =>
+      guesses.has(item.id) ? { ...item, knowledge_state: 'provisional' } : item;
+    const old = facts.filter((item) => isOver(held(item), resolved, now));
+    const founded = await foundedIn(old);
+    await retire(old.filter(({ id }) => !founded.has(id)));
   }
 
   if (resolved.consolidateKnowledge) {
-    const bySlot = new Map<string, typeof activeKnowledge>();
-    for (const item of activeKnowledge) {
-      if (!item.slot_key) continue;
-      bySlot.set(item.slot_key, [...(bySlot.get(item.slot_key) ?? []), item]);
+    await retire(duplicatesIn(await adapter.getActiveKnowledgeMemory(scope)));
+  }
+
+  const counts = await upkeep.answer('countKnowledge');
+  let tooMany =
+    counts.reduce((sum, { facts }) => sum + facts, 0) - resolved.maxActiveKnowledgeItems;
+  if (tooMany > 0) {
+    const kinds = FIRST_TO_GO.flatMap((state) =>
+      KNOWLEDGE_CLASSES.map((held) => ({
+        knowledge_state: state,
+        knowledge_class: held,
+        isGuess: state === 'candidate',
+        before: Number.MAX_SAFE_INTEGER,
+        maxReads: Number.MAX_SAFE_INTEGER,
+      })),
+    );
+    const unsure: KnowledgeMemory[] = [];
+    for await (const facts of upkeep.idle(kinds)) {
+      const founded = await foundedIn(facts);
+      const guesses = await among(guessesAmong, facts, 'candidate');
+      const mayGo = ({ id, knowledge_state: state }: KnowledgeMemory): boolean =>
+        !founded.has(id) && (state !== 'candidate' || guesses.has(id));
+      unsure.push(...facts.filter(mayGo));
+      // However many there are of these, they take no room from what people said.
+      tooMany -= founded.size;
     }
-    for (const group of bySlot.values()) {
-      if (group.length < 2) continue;
-      const [winner, ...duplicates] = [...group].sort(
-        (a, b) =>
-          b.confidence_score - a.confidence_score ||
-          b.access_count - a.access_count ||
-          b.last_accessed_at - a.last_accessed_at,
-      );
-      void winner;
-      for (const duplicate of duplicates) {
-        if (duplicate.retired_at === null) {
-          await adapter.retireKnowledgeMemory(duplicate.id, now);
-          retiredKnowledgeIds.push(duplicate.id);
-        }
-      }
+    const going = unsure.sort(firstToGo).slice(0, Math.max(0, tooMany));
+    while (going.length > 0) {
+      await retire(going.splice(0, 250));
+      await rested();
     }
   }
 
-  const completedWorkItems = (
-    await adapter.getWorkItemsByTimeRange(scope, {
-      end_at: now - resolved.completedWorkItemTtlSeconds,
-    })
-  ).filter((item) => item.status === 'done');
-  for (const item of completedWorkItems) {
-    await adapter.deleteWorkItem(item.id);
-    deletedWorkItemIds.push(item.id);
+  // What is due keeps its date until it is looked at.
+  await upkeep.date(cadenceOf(resolved), now);
+
+  const finished = await adapter.getWorkItemsByTimeRange(scope, {
+    end_at: now - resolved.completedWorkItemTtlSeconds,
+    status: 'done',
+  });
+  for (const { id } of finished) {
+    // Somebody may have taken it up again.
+    if ((await adapter.getWorkItemById(id))?.status !== 'done') continue;
+    await adapter.deleteWorkItem(id);
+    report.deletedWorkItemIds.push(id);
+    await rested();
   }
 
-  const candidateMaxAgeDays = 30;
-  const candidateOlderThan = now - candidateMaxAgeDays * 24 * 60 * 60;
-  const deletedCandidateIds = await adapter.deleteExpiredKnowledgeCandidates(scope, candidateOlderThan);
-  expiredCandidateIds.push(...deletedCandidateIds);
+  const aMonthAgo = now - 30 * 24 * 60 * 60;
+  report.expiredCandidateIds = await adapter.deleteExpiredKnowledgeCandidates(scope, aMonthAgo);
 
-  const associations = await adapter.listAssociations(scope);
-  const existenceCache = new Map<string, boolean>();
-
-  async function primeExistenceCache(
-    kind: 'knowledge' | 'work_item' | 'playbook' | 'working_memory',
-    ids: number[],
-  ): Promise<void> {
-    const uniqueIds = [...new Set(ids)];
-    if (uniqueIds.length === 0) {
-      return;
+  for await (const associations of brokenIn(adapter, scope)) {
+    for (const { id } of associations) {
+      await adapter.deleteAssociation(id);
+      report.deletedAssociationIds.push(id);
     }
-
-    const existingIds =
-      kind === 'knowledge'
-        ? await adapter.getExistingKnowledgeMemoryIds?.(uniqueIds)
-        : kind === 'work_item'
-          ? await adapter.getExistingWorkItemIds?.(uniqueIds)
-          : kind === 'playbook'
-            ? await adapter.getExistingPlaybookIds?.(uniqueIds)
-            : await adapter.getExistingWorkingMemoryIds?.(uniqueIds);
-    if (!existingIds) {
-      return;
-    }
-
-    const existingSet = new Set(existingIds);
-    for (const id of uniqueIds) {
-      existenceCache.set(`${kind}:${id}`, existingSet.has(id));
-    }
+    await rested();
   }
-
-  async function entityExists(
-    kind: 'knowledge' | 'work_item' | 'playbook' | 'working_memory',
-    id: number,
-  ): Promise<boolean> {
-    const cacheKey = `${kind}:${id}`;
-    if (existenceCache.has(cacheKey)) {
-      return existenceCache.get(cacheKey)!;
-    }
-    const exists =
-      kind === 'knowledge'
-        ? (await adapter.getKnowledgeMemoryById(id)) != null
-        : kind === 'work_item'
-          ? (await adapter.getWorkItemById(id)) != null
-          : kind === 'playbook'
-            ? (await adapter.getPlaybookById(id)) != null
-            : (await adapter.getWorkingMemoryById(id)) != null;
-    existenceCache.set(cacheKey, exists);
-    return exists;
-  }
-
-  const idsByKind = {
-    knowledge: new Set<number>(),
-    work_item: new Set<number>(),
-    playbook: new Set<number>(),
-    working_memory: new Set<number>(),
-  };
-  for (const association of associations) {
-    idsByKind[association.source_kind].add(association.source_id);
-    idsByKind[association.target_kind].add(association.target_id);
-  }
-  await Promise.all([
-    primeExistenceCache('knowledge', [...idsByKind.knowledge]),
-    primeExistenceCache('work_item', [...idsByKind.work_item]),
-    primeExistenceCache('playbook', [...idsByKind.playbook]),
-    primeExistenceCache('working_memory', [...idsByKind.working_memory]),
-  ]);
-
-  for (const association of associations) {
-    const sourceExists =
-      association.source_kind === 'knowledge'
-        ? await entityExists('knowledge', association.source_id)
-        : association.source_kind === 'work_item'
-          ? await entityExists('work_item', association.source_id)
-          : association.source_kind === 'playbook'
-            ? await entityExists('playbook', association.source_id)
-            : await entityExists('working_memory', association.source_id);
-    const targetExists =
-      association.target_kind === 'knowledge'
-        ? await entityExists('knowledge', association.target_id)
-        : association.target_kind === 'work_item'
-          ? await entityExists('work_item', association.target_id)
-          : association.target_kind === 'playbook'
-            ? await entityExists('playbook', association.target_id)
-            : await entityExists('working_memory', association.target_id);
-    if (!sourceExists || !targetExists) {
-      await adapter.deleteAssociation(association.id);
-      deletedAssociationIds.push(association.id);
-    }
-  }
-
-  return {
-    expiredWorkingMemoryIds,
-    retiredKnowledgeIds,
-    deletedWorkItemIds,
-    deletedAssociationIds,
-    reverifiedKnowledgeIds,
-    demotedKnowledgeIds,
-    expiredCandidateIds,
-    expiredWorkClaimIds,
-    expiredHandoffIds,
-  };
+  return report;
 }

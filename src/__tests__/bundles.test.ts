@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSQLiteAdapter } from '../adapters/sqlite/index.js';
+import { ValidationError } from '../contracts/errors.js';
 import type { StorageAdapter } from '../contracts/storage.js';
 import type { MemoryScope } from '../contracts/identity.js';
 import { exportBundle, importBundle } from '../core/bundles.js';
@@ -128,6 +129,15 @@ describe('bundles', () => {
   });
 
   describe('importBundle', () => {
+    it.each([undefined, null, 42, '', ' '])('refuses a fact that is %o and stores nothing', (fact) => {
+      const { bundle } = exportBundle(adapter, 'one', { scope: s });
+      const facts = [{ fact, fact_type: 'entity', source: 'manual', confidence: 'high' }];
+      expect(() =>
+        importBundle(adapter, { ...bundle, facts } as never, { targetScope: s, conflictResolution: 'skip' }),
+      ).toThrow(ValidationError);
+      expect(adapter.getActiveKnowledgeMemory(s)).toEqual([]);
+    });
+
     it('imports all facts and playbooks into target scope', () => {
       // Create facts in source scope
       adapter.insertKnowledgeMemory({
@@ -321,8 +331,8 @@ describe('bundles', () => {
       const facts = adapter.getActiveKnowledgeMemory(targetScope);
       const mergedFact = facts.find((f) => f.normalized_fact === 'merge target');
       expect(mergedFact).toBeTruthy();
-      // Trust should be the max of both
-      expect(mergedFact!.trust_score).toBe(0.8);
+      // The sender's score is the sender's word.
+      expect(mergedFact!.trust_score).toBe(0.5);
     });
 
     it('skips duplicate playbooks by title', () => {

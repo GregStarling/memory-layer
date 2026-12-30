@@ -16,45 +16,61 @@ export interface MemoryScope {
   scope_id: string;
 }
 
-export interface NormalizedMemoryScope {
-  tenant_id: string;
-  system_id: string;
-  workspace_id: string;
-  collaboration_id: string;
-  scope_id: string;
-}
+export interface NormalizedMemoryScope extends Required<MemoryScope> {}
 
 export interface ScopeQuery {
   scope: MemoryScope;
   level: ScopeLevel;
 }
 
-function assertScopeValue(value: string | undefined, name: keyof MemoryScope): string {
-  if (!value || value.trim().length === 0) {
-    throw new ValidationError(`Memory validation: '${name}' must not be empty`);
-  }
-  return value.trim();
-}
-
 export function normalizeScope(scope: MemoryScope): NormalizedMemoryScope {
-  const workspaceId = scope.workspace_id?.trim() || DEFAULT_WORKSPACE_ID;
+  function name(key: keyof MemoryScope, fallback?: string) {
+    const value = scope[key]?.trim() || fallback;
+    if (value === undefined)
+      throw new ValidationError(`Memory validation: '${key}' must not be empty`);
+    // UTF-8 drivers otherwise merge distinct unpaired surrogates into the same replacement character.
+    if (/\p{Cs}/u.test(value)) throw new ValidationError(key + ' must be valid Unicode');
+    return value;
+  }
   return {
-    tenant_id: assertScopeValue(scope.tenant_id, 'tenant_id'),
-    system_id: assertScopeValue(scope.system_id, 'system_id'),
-    workspace_id: workspaceId,
-    collaboration_id: scope.collaboration_id?.trim() || '',
-    scope_id: assertScopeValue(scope.scope_id, 'scope_id'),
+    tenant_id: name('tenant_id'),
+    system_id: name('system_id'),
+    workspace_id: name('workspace_id', DEFAULT_WORKSPACE_ID),
+    collaboration_id: name('collaboration_id', ''),
+    scope_id: name('scope_id'),
   };
 }
 
+/**
+ * The names in a scope with outer whitespace other than spaces, tabs and line breaks, written
+ * so that it shows. `normalizeScope` drops it, so `"A\u00a0"` and `"A"` are one name.
+ */
+export function oddlySpacedNames(scope: MemoryScope): string[] {
+  const names = [
+    scope.tenant_id,
+    scope.system_id,
+    scope.workspace_id ?? '',
+    scope.collaboration_id ?? '',
+    scope.scope_id,
+  ];
+  return names
+    .filter((name) => name.trim() !== name.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, ''))
+    .map((name) =>
+      JSON.stringify(name).replace(
+        /[^ -~]/g,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+      ),
+    );
+}
+
 export function scopeValues(scope: MemoryScope): [string, string, string, string, string] {
-  const normalized = normalizeScope(scope);
+  const ids = normalizeScope(scope);
   return [
-    normalized.tenant_id,
-    normalized.system_id,
-    normalized.workspace_id,
-    normalized.collaboration_id,
-    normalized.scope_id,
+    ids.tenant_id,
+    ids.system_id,
+    ids.workspace_id,
+    ids.collaboration_id,
+    ids.scope_id,
   ];
 }
 

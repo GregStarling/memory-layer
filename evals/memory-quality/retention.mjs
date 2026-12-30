@@ -24,7 +24,7 @@ async function addNoise(memory, count) {
   }
 }
 
-const CONSTRAINT_CASES = [
+export const CONSTRAINT_CASES = [
   { fact: 'The system must remain local-first by default.', needle: 'local-first', query: 'local-first default persistence' },
   { fact: 'Customer data must be encrypted at rest.', needle: 'encrypted at rest', query: 'encrypted at rest customer data' },
   { fact: 'The application must never log secrets.', needle: 'never log secrets', query: 'never log secrets logging' },
@@ -47,7 +47,7 @@ const CONSTRAINT_CASES = [
   { fact: 'Unbounded time-range queries must be rejected.', needle: 'unbounded time-range', query: 'reject unbounded time-range queries' },
 ];
 
-const PREFERENCE_CASES = [
+export const PREFERENCE_CASES = [
   { fact: 'The user prefers TypeScript for implementation work.', needle: 'TypeScript', query: 'prefers TypeScript language' },
   { fact: 'The user prefers dark mode in the IDE.', needle: 'dark mode', query: 'prefers dark mode IDE' },
   { fact: 'The user prefers terse responses.', needle: 'terse responses', query: 'prefers terse responses' },
@@ -70,7 +70,7 @@ const PREFERENCE_CASES = [
   { fact: 'The user prefers feature flags for rollout.', needle: 'feature flags for rollout', query: 'prefers feature flags for rollout' },
 ];
 
-const IDENTITY_CASES = [
+export const IDENTITY_CASES = [
   { fact: 'The assistant identity is Memory Layer.', needle: 'Memory Layer', query: 'assistant identity Memory Layer' },
   { fact: 'The user name is Alice.', needle: 'name is Alice', query: 'user name Alice' },
   { fact: 'The project codename is Atlas.', needle: 'codename is Atlas', query: 'project codename Atlas' },
@@ -93,7 +93,7 @@ const IDENTITY_CASES = [
   { fact: 'The release train is named Voyager.', needle: 'named Voyager', query: 'release train Voyager' },
 ];
 
-const PROCEDURE_CASES = [
+export const PROCEDURE_CASES = [
   { fact: 'Procedure: run tests before shipping changes.', needle: 'run tests before shipping', query: 'run tests before shipping procedure' },
   { fact: 'Procedure: rotate credentials quarterly.', needle: 'rotate credentials quarterly', query: 'rotate credentials quarterly' },
   { fact: 'Procedure: tag releases with semver.', needle: 'tag releases with semver', query: 'tag releases with semver' },

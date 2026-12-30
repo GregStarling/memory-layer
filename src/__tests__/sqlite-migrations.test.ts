@@ -105,11 +105,11 @@ describe('SQLite migrations (plan 0.3)', () => {
     db.close();
   });
 
-  it('is stamped at v22 for the visibility_class persistence/filtering (Phase 3.6/P6)', () => {
-    const db = new Database(join(dir, 'v22.db'));
+  it('is stamped at v25 for the word index', () => {
+    const db = new Database(join(dir, 'v25.db'));
     createSQLiteSchema(db);
-    expect(CURRENT_SCHEMA_VERSION).toBe(22);
-    expect(schemaVersion(db)).toBe(22);
+    expect(CURRENT_SCHEMA_VERSION).toBe(25);
+    expect(schemaVersion(db)).toBe(25);
     db.close();
   });
 
@@ -137,8 +137,8 @@ describe('SQLite migrations (plan 0.3)', () => {
 
   it('createSQLiteSchema alone (no embedding adapter) produces the v21 model/dimensions columns (item 6)', () => {
     // Regression: v21 must be a REAL migration in schema.ts, not a bare version
-    // stamp. Before the fix, the columns lived only in ensureEmbeddingSchema
-    // (run when the embedding adapter is constructed), so a plain
+    // stamp. Before the fix, the columns were added only when the embedding
+    // adapter was constructed, so a plain
     // createSQLiteSchema stamped v21 without the columns — and the Phase 0
     // downgrade guard then blocked reopening with 4.2.x for no real change.
     const db = new Database(join(dir, 'plain-v21.db'));
@@ -202,8 +202,6 @@ describe('SQLite migrations (plan 0.3)', () => {
   });
 
   it('the embedding adapter path also carries the model/dimensions columns (2.4)', () => {
-    // The defensive ensureEmbeddingSchema still yields the same shape when the
-    // embedding adapter is constructed on a fresh database.
     const path = join(dir, 'adapter-embeddings.db');
     const adapter = createSQLiteAdapterWithEmbeddings(path);
     const raw = adapter as unknown as { close(): void };
@@ -406,10 +404,11 @@ describe('SQLite migrations (plan 0.3)', () => {
   });
 
   it('rethrows a real ALTER failure instead of swallowing it', () => {
-    // A locked/disk error surfaces as a non-"duplicate column"/"no such table"
-    // message; the probe filter must not swallow it. We simulate by making exec
-    // throw a disk-full-like error on the first ALTER probe.
+    // Simulated by a file that lacks a column, and an exec that throws a
+    // disk-full-like error when it is added.
     const db = new Database(join(dir, 'realfail.db'));
+    createSQLiteSchema(db);
+    db.exec('DROP INDEX idx_km_without_reason; ALTER TABLE knowledge_memory DROP COLUMN retired_reason; UPDATE schema_meta SET schema_version = 22');
     const realExec = db.exec.bind(db);
     (db as unknown as { exec: (sql: string) => Database.Database }).exec = (sql: string) => {
       if (/ALTER TABLE knowledge_memory ADD COLUMN/i.test(sql)) {

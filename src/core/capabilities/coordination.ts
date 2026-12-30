@@ -1,9 +1,16 @@
-import { normalizeScope } from '../../contracts/identity.js';
-import { ScopeMismatchError } from '../../contracts/errors.js';
-import type { ActorRef, HandoffRecord, WorkClaim, WorkItemPatch } from '../../contracts/coordination.js';
+import { normalizeScope, type NormalizedMemoryScope } from '../../contracts/identity.js';
+import { ResourceNotFoundError, ScopeMismatchError } from '../../contracts/errors.js';
+import type {
+  ActorRef,
+  HandoffRecord,
+  WorkClaim,
+  WorkItemPatch,
+} from '../../contracts/coordination.js';
 import type { WorkItem } from '../../contracts/types.js';
 import { entityMatchesScope } from '../manager-support.js';
-import type { CapabilityContext } from './context.js';
+import { redactContent } from '../playbook.js';
+import { readable } from '../readable.js';
+import { workRedactor, type CapabilityContext } from './context.js';
 
 /**
  * Coordination namespace (Phase 6.2): multi-agent work items, leases/claims,
@@ -55,127 +62,107 @@ export interface CoordinationCapability {
   }): Promise<HandoffRecord[]>;
 }
 
-export type CoordinationContext = Pick<
-  CapabilityContext,
-  'asyncAdapter' | 'config' | 'refreshSessionStateProjection'
->;
+export type CoordinationContext = Pick<CapabilityContext, 'asyncAdapter' | 'config'>;
 
 export function createCoordinationCapability(ctx: CoordinationContext): CoordinationCapability {
-  const { asyncAdapter, config, refreshSessionStateProjection } = ctx;
+  const { asyncAdapter: adapter, config } = ctx;
+  const { scope, sessionId } = config;
+  const reads = readable(adapter, config);
+
+  /** A record that is not there is left to the store to answer for. */
+  function assertOwn(record: NormalizedMemoryScope | null, name: string): void {
+    if (record && !entityMatchesScope(record, scope)) {
+      throw new ScopeMismatchError(`${name} does not belong to the current scope`);
+    }
+  }
+
+  async function ownWorkItem(id: number): Promise<WorkItem> {
+    const workItem = await adapter.getWorkItemById(id);
+    if (!workItem) throw new ResourceNotFoundError(`Work item ${id} does not exist`);
+    assertOwn(workItem, `Work item ${id}`);
+    return workItem;
+  }
+
+  const redact = workRedactor(config);
+
+  type HandoffAction = 'acceptHandoff' | 'rejectHandoff' | 'cancelHandoff';
+  function handle(action: HandoffAction): CoordinationCapability[HandoffAction] {
+    return async (id, actor, reason) => {
+      assertOwn(await adapter.getHandoffById(id), `Handoff ${id}`);
+      return adapter[action](id, actor, reason && redact(reason));
+    };
+  }
 
   return {
     async trackWorkItem(title, kind = 'objective', status = 'open', detail, options) {
-      const workItem = await asyncAdapter.insertWorkItem({
-        ...config.scope,
-        session_id: config.sessionId,
+      return adapter.insertWorkItem({
+        ...scope,
+        session_id: sessionId,
         visibility_class: options?.visibilityClass ?? 'private',
-        title: config.redactText ? config.redactText({ kind: 'work_item', text: title }) : title,
+        title: redact(title),
         kind,
         status,
-        detail:
-          detail && config.redactText
-            ? config.redactText({ kind: 'work_item', text: detail })
-            : detail,
+        detail: detail && redact(detail),
       });
-      await refreshSessionStateProjection();
-      return workItem;
     },
 
     async updateWorkItem(id, patch, options) {
-      const existing = await asyncAdapter.getWorkItemById(id);
-      if (!existing) {
-        return null;
-      }
-      if (!entityMatchesScope(existing, config.scope)) {
-        throw new ScopeMismatchError(`Work item ${id} does not belong to the current scope`);
-      }
-      const workItem = await asyncAdapter.updateWorkItem(id, patch, options);
-      await refreshSessionStateProjection();
-      return workItem;
+      const existing = await adapter.getWorkItemById(id);
+      if (!existing) return null;
+      assertOwn(existing, `Work item ${id}`);
+      return adapter.updateWorkItem(id, redactContent(patch, redact), options);
     },
 
     async claimWorkItem(input) {
-      const workItem = await asyncAdapter.getWorkItemById(input.workItemId);
-      if (workItem && !entityMatchesScope(workItem, config.scope)) {
-        throw new ScopeMismatchError(`Work item ${input.workItemId} does not belong to the current scope`);
-      }
-      return asyncAdapter.claimWorkItem({
-        ...normalizeScope(config.scope),
+      const workItem = await ownWorkItem(input.workItemId);
+      return adapter.claimWorkItem({
+        ...normalizeScope(scope),
         work_item_id: input.workItemId,
         actor: input.actor,
-        session_id: config.sessionId,
+        session_id: sessionId,
         lease_seconds: input.leaseSeconds,
-        visibility_class: workItem?.visibility_class ?? 'private',
+        visibility_class: workItem.visibility_class,
       });
     },
 
     async renewWorkClaim(claimId, actor, leaseSeconds) {
-      const claim = await asyncAdapter.getWorkClaimById(claimId);
-      if (claim && !entityMatchesScope(claim, config.scope)) {
-        throw new ScopeMismatchError(`Work claim ${claimId} does not belong to the current scope`);
-      }
-      return asyncAdapter.renewWorkClaim(claimId, actor, leaseSeconds);
+      assertOwn(await adapter.getWorkClaimById(claimId), `Work claim ${claimId}`);
+      return adapter.renewWorkClaim(claimId, actor, leaseSeconds);
     },
 
     async releaseWorkClaim(claimId, actor, reason) {
-      const claim = await asyncAdapter.getWorkClaimById(claimId);
-      if (claim && !entityMatchesScope(claim, config.scope)) {
-        throw new ScopeMismatchError(`Work claim ${claimId} does not belong to the current scope`);
-      }
-      return asyncAdapter.releaseWorkClaim(claimId, actor, reason);
+      assertOwn(await adapter.getWorkClaimById(claimId), `Work claim ${claimId}`);
+      return adapter.releaseWorkClaim(claimId, actor, reason && redact(reason));
     },
 
     async listWorkClaims(options) {
-      return asyncAdapter.listWorkClaims(config.scope, {
+      return adapter.listWorkClaims(scope, {
         actor: options?.actor,
         sessionId: options?.sessionId,
       });
     },
 
     async handoffWorkItem(input) {
-      const workItem = await asyncAdapter.getWorkItemById(input.workItemId);
-      if (workItem && !entityMatchesScope(workItem, config.scope)) {
-        throw new ScopeMismatchError(`Work item ${input.workItemId} does not belong to the current scope`);
-      }
-      return asyncAdapter.createHandoff({
-        ...normalizeScope(config.scope),
+      const workItem = await ownWorkItem(input.workItemId);
+      return adapter.createHandoff({
+        ...normalizeScope(scope),
         work_item_id: input.workItemId,
         from_actor: input.fromActor,
         to_actor: input.toActor,
-        session_id: config.sessionId,
-        summary: input.summary,
+        session_id: sessionId,
+        summary: redact(input.summary),
         context_bundle_ref: input.contextBundleRef ?? null,
         expires_at: input.expiresAt ?? null,
-        visibility_class: workItem?.visibility_class ?? 'private',
+        visibility_class: workItem.visibility_class,
       });
     },
 
-    async acceptHandoff(handoffId, actor, reason) {
-      const handoff = await asyncAdapter.getHandoffById(handoffId);
-      if (handoff && !entityMatchesScope(handoff, config.scope)) {
-        throw new ScopeMismatchError(`Handoff ${handoffId} does not belong to the current scope`);
-      }
-      return asyncAdapter.acceptHandoff(handoffId, actor, reason);
-    },
-
-    async rejectHandoff(handoffId, actor, reason) {
-      const handoff = await asyncAdapter.getHandoffById(handoffId);
-      if (handoff && !entityMatchesScope(handoff, config.scope)) {
-        throw new ScopeMismatchError(`Handoff ${handoffId} does not belong to the current scope`);
-      }
-      return asyncAdapter.rejectHandoff(handoffId, actor, reason);
-    },
-
-    async cancelHandoff(handoffId, actor, reason) {
-      const handoff = await asyncAdapter.getHandoffById(handoffId);
-      if (handoff && !entityMatchesScope(handoff, config.scope)) {
-        throw new ScopeMismatchError(`Handoff ${handoffId} does not belong to the current scope`);
-      }
-      return asyncAdapter.cancelHandoff(handoffId, actor, reason);
-    },
+    acceptHandoff: handle('acceptHandoff'),
+    rejectHandoff: handle('rejectHandoff'),
+    cancelHandoff: handle('cancelHandoff'),
 
     async listPendingHandoffs(options) {
-      return asyncAdapter.listHandoffs(config.scope, {
+      return reads.listHandoffs(scope, {
         actor: options?.actor,
         direction: options?.direction,
         statuses: ['pending'],
