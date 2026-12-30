@@ -205,7 +205,15 @@ describe.skipIf(!POSTGRES_ENABLED)('the indexes of a Postgres schema', () => {
   );
 
   it('find the same in any text', { timeout: 3_600_000 }, () =>
-    check(property(asSQLite, 6, genText)),
+    check({
+      ...property(asSQLite, 6, genText),
+      // A missing source must not leave an extra row in the ranking corpus.
+      examples: [[
+        { op: 'fact', as: 'f6', scope: 'A', text: 'a' },
+        { op: 'fact', as: 'f7', scope: 'A', text: 'bravo' },
+        { op: 'fact', as: 'f8', scope: 'A', text: 'a', summary: 'm2' },
+      ]],
+    }),
   );
 
   it.each([

@@ -147,17 +147,20 @@ export function createWordIndex(
   /**
    * The words of a source that are other forms of the given ones to Postgres. They begin like the
    * stem but for its last letters: "hoping" has the stem "hope", and "flies" has "fli".
+   * Appending a lone e to a final a, o or u is not an inflection. Removing accents
+   * can produce exactly this collision when two words have no separator.
    */
   async function otherForms(words: string[], { clause, params }: Condition): Promise<string[]> {
     const { rows } = await query(
       `SELECT DISTINCT known.word FROM (
-         SELECT stem, regexp_replace(stem[1], '(ie|[iyel])$', '') COLLATE "C" AS start
+         SELECT word, stem, regexp_replace(stem[1], '(ie|[iyel])$', '') COLLATE "C" AS start
          FROM unnest($${params.length + 1}::text[]) AS asked (word),
            ts_lexize('english_stem', asked.word) AS stem
          WHERE stem[1] ~ '..' OFFSET 0
        ) AS asked JOIN ${clause}
          AND known.word COLLATE "C" >= start AND known.word COLLATE "C" < start || '{'
          AND ts_lexize('english_stem', known.word) = stem
+         AND NOT (asked.word ~ '[aou]$' AND known.word = asked.word || 'e')
        WHERE known.word <> ALL ($${params.length + 1})`,
       [...params, [...new Set(words)].slice(0, MOST_WORDS)],
     );

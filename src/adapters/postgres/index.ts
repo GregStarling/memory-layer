@@ -224,18 +224,16 @@ export function createPostgresAdapter(
   pool: PgPool,
   options?: PostgresAdapterOptions,
 ): AsyncStorageAdapter {
-  const rootPool = pool;
-  const opened = (): Transaction | undefined => transactions.getStore()?.get(pool);
-  const scopedQuery = ((text: string, values?: unknown[]) => {
-    const client = opened()?.client ?? rootPool;
-    return options?.keepPlans ? client.query(named(text, values)) : client.query(text, values);
-  }) as PgPool['query'];
-  pool = new Proxy(rootPool, {
-    get(target, prop, receiver) {
-      if (prop === 'query') return scopedQuery;
-      return Reflect.get(target, prop, receiver);
-    },
-  }) as PgPool;
+  // Each adapter has its own query function, even when two share one pool.
+  // Use that identity to find the transaction belonging to this adapter.
+  const opened = () => transactions.getStore()?.get(query);
+  const query: PgClient['query'] = (text, values) => {
+    const client = opened()?.client ?? pool;
+    if (options?.keepPlans && typeof text === 'string') {
+      return client.query(named(text, values));
+    }
+    return client.query(text, values);
+  };
   const within =
     <T>(body: () => Promise<T>) =>
     (client: PgClient): Promise<T> => {
@@ -245,7 +243,7 @@ export function createPostgresAdapter(
         locked: new Set<string>(),
         marks: new Map(),
       };
-      return transactions.run(new Map(transactions.getStore()).set(pool, own), body);
+      return transactions.run(new Map(transactions.getStore()).set(query, own), body);
     };
 
   let version = 0;
@@ -253,7 +251,7 @@ export function createPostgresAdapter(
   /** Whether the schema is this new. Asked until it is, because another process may migrate it. */
   async function hasVersion(wanted: 23 | 24): Promise<boolean> {
     if (version < wanted) {
-      const { rows } = await pool.query('SELECT MAX(version) AS version FROM schema_version');
+      const { rows } = await query('SELECT MAX(version) AS version FROM schema_version');
       version = Number(rows[0]?.version ?? 0);
     }
     return version >= wanted;
@@ -263,7 +261,7 @@ export function createPostgresAdapter(
   async function atomic<T>(body: () => Promise<T>, retries?: number): Promise<T> {
     const outer = opened();
     if (!outer) {
-      return runTransaction(rootPool, within(body), retries).catch((error) => {
+      return runTransaction(pool, within(body), retries).catch((error) => {
         throw refusal(error);
       });
     }
@@ -289,13 +287,13 @@ export function createPostgresAdapter(
   const atOnce = <T>(body: () => Promise<T>): Promise<T> =>
     opened()
       ? body()
-      : runTransaction(rootPool, within(body), 0, 'ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      : runTransaction(pool, within(body), 0, 'ISOLATION LEVEL REPEATABLE READ READ ONLY');
 
   let indexed = false;
   /** Whether the indexes for ranking and words are there. The upgrade makes this one last. */
   async function isIndexed(): Promise<boolean> {
     if (!indexed) {
-      const { rows } = await pool.query(
+      const { rows } = await query(
         `SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('idx_km_rank') AND indisvalid`,
       );
       indexed = rows.length > 0;
@@ -309,7 +307,7 @@ export function createPostgresAdapter(
     for (const tenant of tenants.sort()) {
       if (locked.has(tenant) || !(await isMigrated())) continue;
       // Creates the row or locks it. The update itself never happens.
-      await pool.query(
+      await query(
         `INSERT INTO memory_head (tenant_id) VALUES ($1)
          ON CONFLICT (tenant_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id WHERE FALSE`,
         [tenant],
@@ -339,11 +337,11 @@ export function createPostgresAdapter(
     try {
       if (!(await hasVersion(24))) return;
       const waits = `FROM memory_head WHERE tenant_id = $1 AND upgrade_cursor IS NOT NULL`;
-      const { rows: waiting } = await pool.query(`SELECT 1 ${waits}`, [tenant]);
+      const { rows: waiting } = await query(`SELECT 1 ${waits}`, [tenant]);
       if (!waiting[0]) return void upToDate.add(tenant);
       const hasMore = await atomic(async () => {
         // Another writer who holds the tenant will do the next step.
-        const { rows } = await pool.query(`SELECT 1 ${waits} FOR UPDATE SKIP LOCKED`, [tenant]);
+        const { rows } = await query(`SELECT 1 ${waits} FOR UPDATE SKIP LOCKED`, [tenant]);
         return !rows[0] || (await beliefs.adoptNext(tenant, FACTS_PER_WRITE));
       });
       if (!hasMore) upToDate.add(tenant);
@@ -365,7 +363,7 @@ export function createPostgresAdapter(
     const events = inputs.map((input) => eventRow(input, marks?.get(input.tenant_id) ?? null));
     for (const event of events) event.created_at = Math.floor(event.created_at);
     const given = `FROM jsonb_populate_recordset(NULL::memory_event_log, $1) AS given`;
-    const { rows } = await pool.query(
+    const { rows } = await query(
       (await hasVersion(24))
         ? `INSERT INTO memory_event_log AS event (${EVENT_COLUMNS}, before_event_id)
            SELECT ${EVENT_COLUMNS.replace(
@@ -386,7 +384,7 @@ export function createPostgresAdapter(
     const last = records.at(-1);
     if (last && !(await isMigrated())) {
       // From version 23 on the heads say this, one for each tenant.
-      await pool.query(
+      await query(
         `INSERT INTO projection_watermarks AS held
            (projection_name, last_event_id, updated_at, cutover_at)
          VALUES ('temporal', $1, $2, $3)
@@ -401,14 +399,14 @@ export function createPostgresAdapter(
   }
 
   const { answer, prepare } = createTableStore({
-    query: (text, values) => pool.query(text, values),
+    query,
     log: insertMemoryEvents,
     lockHeads,
     hasVersion,
     indexWords,
     logger: options?.logger,
   });
-  const read = <T>(operation: () => Operation<T>): Promise<T> => runAsync(operation(), answer);
+  const read = <T>(op: () => Operation<T>) => runAsync(op(), answer);
 
   async function write<T>(operation: () => Operation<T>): Promise<T> {
     let tenants: string[] = [];
@@ -422,11 +420,11 @@ export function createPostgresAdapter(
   }
 
   /** A write of facts, whose own nodes come with the next program or the next other write. */
-  const writeFacts = <T>(operation: () => Operation<T>): Promise<T> =>
-    atomic(() => read(operation));
+  const writeFacts = <T>(op: () => Operation<T>) =>
+    atomic(() => read(op));
 
-  const words = createWordIndex((text, values) => pool.query(text, values), isIndexed);
-  const ranks = createRankReader((text, values) => pool.query(text, values));
+  const words = createWordIndex(query, isIndexed);
+  const ranks = createRankReader(query);
 
   /** Adds the texts just stored to the word index, and some that others stored before. */
   async function indexWords(stored: MemoryScope[]): Promise<void> {
@@ -490,7 +488,7 @@ export function createPostgresAdapter(
   ): Promise<SearchResult<Playbook>[]> {
     const asked = tokenizeSearch(question);
     if (asked.length === 0) return [];
-    const { rows } = await pool.query(
+    const { rows } = await query(
       `SELECT *, to_tsvector('english', concat_ws(' ', title, description, instructions))
          @@ to_tsquery('english', $${params.length + 1}) AS alike
        FROM playbooks WHERE ${clause}`,
@@ -508,7 +506,7 @@ export function createPostgresAdapter(
     own = lastUpTo('$1', '$2::bigint'),
   ): Promise<ResolvedCut> {
     // That event, and those after it to the first that begins another change.
-    const { rows } = await pool.query(
+    const { rows } = await query(
       `WITH asked AS MATERIALIZED (
          SELECT event_id, entity_kind, causation_id, recorded_at FROM memory_event_log
          WHERE event_id = ${own}
@@ -532,7 +530,7 @@ export function createPostgresAdapter(
   }
 
   const beliefs = createBeliefStore({
-    query: (text, values) => pool.query(text, values),
+    query,
     log: insertMemoryEvents,
     readFacts: (tenant, ids) => read(() => factsBy(ids, { tenant, lock: false })),
     insertFacts: (rows) => read(() => insertFacts(rows)),
@@ -596,13 +594,13 @@ export function createPostgresAdapter(
     insertTurns: (inputs) => write(() => WRITES.insertTurns(inputs, true)),
     archiveTurn: (id, at, log) => write(() => WRITES.archiveTurn(id, at, log, true)),
 
-    async searchTurns(scope, queryText, searchOptions) {
-      const { limit, activeOnly } = resolveSearchOptions(searchOptions);
+    async searchTurns(scope, text, opts) {
+      const { limit, activeOnly } = resolveSearchOptions(opts);
       const wanted = activeOnly ? `status = 'active'` : 'TRUE';
       return searched(
         'turn',
         scope,
-        queryText,
+        text,
         { limit, mayBeFew: activeOnly },
         () => wanted,
         TURNS,
@@ -635,12 +633,12 @@ export function createPostgresAdapter(
       if (await isMigrated()) await write(() => WRITES.markWorkingMemoryExtracted(id, at));
     },
 
-    async searchKnowledge(scope, queryText, searchOptions) {
-      return searchFacts(scope, queryText, searchOptions);
+    async searchKnowledge(scope, text, opts) {
+      return searchFacts(scope, text, opts);
     },
 
-    async searchKnowledgeCrossScope(scope, level, queryText, searchOptions) {
-      return searchFacts(scope, queryText, searchOptions, level);
+    async searchKnowledgeCrossScope(scope, level, text, opts) {
+      return searchFacts(scope, text, opts, level);
     },
 
     async retireKnowledgeMemory(id, retiredAt = nowSeconds(), { reason = 'caller' } = {}) {
@@ -679,7 +677,7 @@ export function createPostgresAdapter(
     async getTemporalWatermark(projectionName = 'temporal', scope) {
       const stored = await read(() => readWatermark(projectionName));
       if (projectionName !== 'temporal' || !(await isMigrated())) return stored;
-      const { rows } = await pool.query(
+      const { rows } = await query(
         `SELECT event_id, GREATEST(created_at, recorded_at) AS updated_at, cutover_at
          FROM memory_head JOIN memory_event_log ON event_id = last_event_id
          ${scope ? 'WHERE memory_head.tenant_id = $1' : ''}
@@ -710,7 +708,7 @@ export function createPostgresAdapter(
         sql: string,
         params: unknown[] = [],
       ): Promise<Array<number | null>> => {
-        const { rows } = await pool.query(sql, params);
+        const { rows } = await query(sql, params);
         return Object.values(rows[0] ?? {}).map((value) =>
           value === null ? null : Number(value),
         );
@@ -727,7 +725,7 @@ export function createPostgresAdapter(
         if (!passed) {
           await atomic(async () => {
             await lockHeads([tenant]);
-            await pool.query(
+            await query(
               'DELETE FROM memory_head WHERE tenant_id = $1 AND last_event_id = 0',
               [tenant],
             );
@@ -773,7 +771,7 @@ export function createPostgresAdapter(
 
     async listEntitiesAt(scope, kind, cut, page) {
       const limit = boundedLimit(page?.limit ?? 100);
-      const { rows } = await pool.query(
+      const { rows } = await query(
         (await hasVersion(24)) ? ENTITIES_AT : ENTITIES_AT_BEFORE_24,
         [...scopeValues(scope), kind, normalizeTemporalId(cut), page?.cursor ?? null, limit + 1],
       );
@@ -809,7 +807,7 @@ export function createPostgresAdapter(
     },
 
     async sign(scope, texts) {
-      const ask = async (sql: string) => (await pool.query(sql)).rows[0];
+      const ask = async (sql: string) => (await query(sql)).rows[0];
       const found = await ask(`SELECT to_regclass('store_secret') AS name`);
       if (!found.name) return null;
       const row = await ask('SELECT secret FROM store_secret');
@@ -823,7 +821,7 @@ export function createPostgresAdapter(
 
     async close() {
       if (options?.ownsPool !== false) {
-        await rootPool.end();
+        await pool.end();
       }
     },
   };

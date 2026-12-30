@@ -12,6 +12,8 @@ Back up your data and read the [upgrade guide](docs/UPGRADING.md). SQLite upgrad
 
 ### Fixed
 
+- Refuse the entire fact batch if a source summary is missing or belongs to another tenant.
+- Avoid false PostgreSQL word matches caused by a trailing vowel after accent removal.
 - Keep a correction as a proposal when a higher authority has rejected its replacement in another scope.
 - Reject invalid turn token estimates before writing a turn or recording an event.
 - Reject malformed scope names before database encoding can merge distinct tenant identities.

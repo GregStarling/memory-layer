@@ -1,5 +1,5 @@
 import { ConflictError, ResourceNotFoundError } from '../../../contracts/errors.js';
-import type { MemoryScope, ScopeLevel } from '../../../contracts/identity.js';
+import type { MemoryScope as Scope, ScopeLevel } from '../../../contracts/identity.js';
 import { UPDATABLE_KNOWLEDGE, type KnowledgePatch } from '../../../contracts/storage.js';
 import type {
   KnowledgeCandidate as Candidate,
@@ -129,23 +129,18 @@ const AUDITS: Table<Audit> = {
 };
 
 /** Which facts a search may show, as `matchesKnowledgeSearchOptions` has it. */
-export const shownTo = (options: Required<SearchOptions>): Test[] => [
-  ...(options.activeOnly ? IS_STANDING : []),
-  ...(options.includeProvisional ? [] : [['knowledge_state', '<>', 'provisional'] as const]),
-  ...(options.includeDisputed ? [] : [['knowledge_state', '<>', 'disputed'] as const]),
-  ...(options.minimumTrustScore > 0
-    ? [['trust_score', '>=', options.minimumTrustScore] as const]
-    : []),
-  ...(
-    [
-      ['knowledge_state', 'in', options.knowledgeStates],
-      ['knowledge_class', 'in', options.knowledgeClasses],
-      ['tags', 'has', options.tags],
-    ] as const
-  ).filter(([, , wanted]) => wanted.length > 0),
-];
+export function shownTo(opts: Required<SearchOptions>): Test[] {
+  const tests: Test[] = opts.activeOnly ? [...IS_STANDING] : [];
+  if (!opts.includeProvisional) tests.push(['knowledge_state', '<>', 'provisional']);
+  if (!opts.includeDisputed) tests.push(['knowledge_state', '<>', 'disputed']);
+  if (opts.minimumTrustScore > 0) tests.push(['trust_score', '>=', opts.minimumTrustScore]);
+  if (opts.knowledgeStates.length) tests.push(['knowledge_state', 'in', opts.knowledgeStates]);
+  if (opts.knowledgeClasses.length) tests.push(['knowledge_class', 'in', opts.knowledgeClasses]);
+  if (opts.tags.length) tests.push(['tags', 'has', opts.tags]);
+  return tests;
+}
 
-const seen = (scope: MemoryScope, level: ScopeLevel, tests: readonly Test[] = []) =>
+const seen = (scope: Scope, level: ScopeLevel, tests: readonly Test[] = []) =>
   select(FACTS, { scope, level, tests: [...IS_STANDING, ...tests] });
 
 const evidenceBy = (field: keyof Evidence) => (id: number) =>
@@ -159,21 +154,21 @@ export const knowledgeReads = {
   getExistingKnowledgeMemoryIds: (ids: number[]) => existing(FACTS, ids),
 
   /** The last used first, and of those used in the same second the newest. */
-  getActiveKnowledgeMemory: (scope: MemoryScope) =>
+  getActiveKnowledgeMemory: (scope: Scope) =>
     select(FACTS, { scope, tests: IS_STANDING }, { by: 'last_accessed_at', newest: true }),
 
-  getActiveKnowledgeMemoryPaginated: (scope: MemoryScope, options?: PaginationOptions) =>
+  getActiveKnowledgeMemoryPaginated: (scope: Scope, options?: PaginationOptions) =>
     page(FACTS, { scope, tests: IS_STANDING }, options),
 
-  getActiveKnowledgeCrossScope: (scope: MemoryScope, level: ScopeLevel) => seen(scope, level),
+  getActiveKnowledgeCrossScope: (scope: Scope, level: ScopeLevel) => seen(scope, level),
 
-  getKnowledgeSince: (scope: MemoryScope, level: ScopeLevel, since: number) =>
+  getKnowledgeSince: (scope: Scope, level: ScopeLevel, since: number) =>
     seen(scope, level, [['created_at', '>=', since]]),
 
-  getKnowledgeByTimeRange: (scope: MemoryScope, range: TimeRange) =>
+  getKnowledgeByTimeRange: (scope: Scope, range: TimeRange) =>
     select(FACTS, { scope, tests: createdIn(range) }),
 
-  findRetiredWithoutReason: (scope: MemoryScope, turnIds: number[]) =>
+  findRetiredWithoutReason: (scope: Scope, turnIds: number[]) =>
     select(
       FACTS,
       {
@@ -191,17 +186,17 @@ export const knowledgeReads = {
   getKnowledgeCandidateById: (id: number) => find(CANDIDATES, { id }),
 
   listKnowledgeCandidates: (
-    scope: MemoryScope,
+    scope: Scope,
     { state }: { state?: Array<Candidate['state']> } = {},
   ) => select(CANDIDATES, { scope, tests: state && [['state', 'in', state]] }, { newest: true }),
 
   listKnowledgeEvidenceForKnowledge: evidenceBy('knowledge_memory_id'),
   listKnowledgeEvidenceForCandidate: evidenceBy('knowledge_candidate_id'),
 
-  getRecentKnowledgeMemoryAudits: (scope: MemoryScope, limit?: number) =>
+  getRecentKnowledgeMemoryAudits: (scope: Scope, limit?: number) =>
     auditsOf({ scope }, limit),
 
-  getKnowledgeMemoryAuditsForKnowledge: (scope: MemoryScope, factId: number, limit?: number) =>
+  getKnowledgeMemoryAuditsForKnowledge: (scope: Scope, factId: number, limit?: number) =>
     auditsOf(
       {
         scope,
@@ -224,6 +219,16 @@ export function* insertFacts(inputs: NewFact[]): Operation<Fact[]> {
     const { id: _, ...row } = factRow(input, 0, dateOf(input.created_at));
     return row;
   });
+  // A missing source must not leave a fact in the search index. Check each tenant
+  // once, before writing anything, including on stores without a foreign key.
+  const linked = rows.filter((row) => row.source_working_memory_id != null);
+  for (const tenant of new Set(linked.map((row) => row.tenant_id))) {
+    const local = linked.filter((row) => row.tenant_id === tenant);
+    const ids = new Set(local.map((row) => row.source_working_memory_id!));
+    const tests: Test[] = [['tenant_id', '=', tenant], ['id', 'in', [...ids]]];
+    const found = yield* select(SUMMARIES, { tests }, { by: null, only: 'id', lock: true });
+    if (found.length !== ids.size) throw new ResourceNotFoundError('Missing source working memory');
+  }
   const isDated = inputs.map((input) => input.created_at != null);
   return yield* addAll(FACTS, rows, 'knowledge.created', isDated);
 }
@@ -265,9 +270,7 @@ export const retireFact = (
     { type: 'knowledge.retired', at },
   );
 
-function* insertKnowledgeCandidates(
-  inputs: NewCandidate[],
-): Operation<Candidate[]> {
+function storeCandidates(inputs: NewCandidate[]) {
   const rows = inputs.map((input) => {
     validateNewKnowledgeCandidate(input);
     return {
@@ -282,10 +285,10 @@ function* insertKnowledgeCandidates(
       created_at: dateOf(input.created_at),
     };
   });
-  return yield* addAll(CANDIDATES, rows, 'knowledge_candidate.created');
+  return addAll(CANDIDATES, rows, 'knowledge_candidate.created');
 }
 
-function insertKnowledgeEvidenceBatch(inputs: NewEvidence[]) {
+function storeEvidence(inputs: NewEvidence[]) {
   const rows = inputs.map((input) => {
     validateNewKnowledgeEvidence(input);
     return {
@@ -296,9 +299,8 @@ function insertKnowledgeEvidenceBatch(inputs: NewEvidence[]) {
   return insertAll(EVIDENCE, rows);
 }
 
-function* insertKnowledgeMemories(inputs: NewMemory[]): Operation<Fact[]> {
-  return yield* insertFacts(inputs.map((input) => ({ ...input, retired_reason: null })));
-}
+const storeFacts = (rows: NewMemory[]) =>
+  insertFacts(rows.map((row) => ({ ...row, retired_reason: null })));
 
 function* touchKnowledgeMemories(ids: number[]): Operation<void> {
   const at = nowSeconds();
@@ -310,9 +312,9 @@ function* touchKnowledgeMemories(ids: number[]): Operation<void> {
 }
 
 export const knowledgeWrites = {
-  insertKnowledgeMemories,
+  insertKnowledgeMemories: storeFacts,
   *insertKnowledgeMemory(input: NewMemory) {
-    return (yield* insertKnowledgeMemories([input]))[0];
+    return (yield* storeFacts([input]))[0];
   },
 
   *updateKnowledgeMemory(id: number, input: KnowledgePatch): Operation<Fact | null> {
@@ -359,9 +361,9 @@ export const knowledgeWrites = {
     );
   },
 
-  insertKnowledgeCandidates,
+  insertKnowledgeCandidates: storeCandidates,
   *insertKnowledgeCandidate(input: NewCandidate) {
-    return (yield* insertKnowledgeCandidates([input]))[0];
+    return (yield* storeCandidates([input]))[0];
   },
 
   *promoteKnowledgeCandidate(id: number, input: NewMemory) {
@@ -369,7 +371,7 @@ export const knowledgeWrites = {
     if (!row) throw new ResourceNotFoundError('Candidate not found in scope');
     if (row.promoted_knowledge_id !== null || row.state !== 'candidate')
       throw new ConflictError('Knowledge candidate already promoted');
-    const [fact] = yield* insertKnowledgeMemories([input]);
+    const [fact] = yield* storeFacts([input]);
     const patch = { promoted_knowledge_id: fact.id, state: 'provisional' } as const;
     yield* change(CANDIDATES, row, patch, {
       type: 'knowledge_candidate.promoted', refs: { knowledge_memory_id: fact.id }, at: nowSeconds(),
@@ -377,7 +379,7 @@ export const knowledgeWrites = {
     return fact;
   },
 
-  *deleteExpiredKnowledgeCandidates(scope: MemoryScope, olderThan: number): Operation<number[]> {
+  *deleteExpiredKnowledgeCandidates(scope: Scope, olderThan: number): Operation<number[]> {
     const tests: Test[] = [
       ['promoted_knowledge_id', 'null'],
       ['created_at', '<', olderThan],
@@ -396,13 +398,13 @@ export const knowledgeWrites = {
     return ids;
   },
 
-  insertKnowledgeEvidenceBatch,
+  insertKnowledgeEvidenceBatch: storeEvidence,
 };
 
 /** Single rows that no event tells of. */
 export const unloggedKnowledgeWrites = {
   *insertKnowledgeEvidence(input: NewEvidence) {
-    return (yield* insertKnowledgeEvidenceBatch([input]))[0];
+    return (yield* storeEvidence([input]))[0];
   },
 
   *insertKnowledgeMemoryAudit(input: NewAudit) {

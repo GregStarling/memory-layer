@@ -12,7 +12,7 @@ import { BeliefMap } from '../../core/belief/map-store.js';
 import { ask, run as runSync } from '../../core/belief/program.js';
 import type { Program } from '../../core/belief/program.js';
 import { decide } from '../../core/belief/rule.js';
-import { createRng } from '../property/kit.js';
+import { createRng, firstSeed } from '../property/kit.js';
 import type { Rng } from '../property/kit.js';
 import { makeBarrier, POSTGRES_TEST_URL, setupPgConcurrency } from './concurrency-harness.js';
 import type { PgConcurrencyEnv } from './concurrency-harness.js';
@@ -160,7 +160,8 @@ describe.skipIf(!POSTGRES_TEST_URL)('two corrections at once', { timeout: 300_00
   }
 
   it('leave what one after the other would leave, in 300 rounds', async () => {
-    const seed = Number(process.env.PROPERTY_SEED ?? Math.floor(Math.random() * 1e9));
+    const seed = process.env.PROPERTY_SEED ? firstSeed('two corrections at once') : Math.floor(Math.random() * 1e9);
+    expect(Number.isSafeInteger(seed)).toBe(true);
     const { wrong, ordered } = await race(300, seed, on);
     expect(wrong).toEqual([]);
     expect(ordered, `seed ${seed}`).toBeGreaterThan(50);

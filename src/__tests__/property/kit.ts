@@ -718,7 +718,7 @@ const readNumber = (name: string): number | undefined => {
 /** Read once, before any test stops the clock. Days are far enough apart never to share a case. */
 const TODAY = Math.imul(Math.floor(Date.now() / 86_400_000), 1_000_003);
 if (process.env.PROPERTY_SEED === 'today') console.log(`PROPERTY_SEED=today: each property starts at the hash of its name plus ${TODAY}.`);
-function firstSeed(name: string): number {
+export function firstSeed(name: string): number {
   if (process.env.PROPERTY_SEED === 'today') return (hashText(name) + TODAY) >>> 0;
   return readNumber('PROPERTY_SEED') ?? hashText(name) >>> 0;
 }

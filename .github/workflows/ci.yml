@@ -39,7 +39,9 @@ jobs:
       # Database work per operation is counted, not timed, so unlike the next benchmark step this one can fail.
       - run: node benchmarks/scale/gate.mjs
         if: ${{ matrix.node-version != 20 }}
-      - run: npm run test:coverage
+      # The hosted runner instruments thousands of generated histories per test.
+      # Give those without their own deadline room for coverage overhead.
+      - run: npm run test:coverage -- --testTimeout=30000
       # The test suite includes the laws, job models, code budget and small correction tests.
       - run: npm run gate:promises
       - run: node evals/experience/report.mjs --check
@@ -108,7 +110,7 @@ jobs:
       # single source of truth for what executes here — and reports (not yet
       # enforces) src/adapters/postgres/** coverage; ratchet thresholds in
       # after the first measured run.
-      - run: npm run test:postgres:coverage
+      - run: npm run test:postgres:coverage -- --testTimeout=30000
 
   platform-proof:
     runs-on: ubuntu-latest

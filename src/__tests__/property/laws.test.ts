@@ -24,7 +24,7 @@ import { createSQLiteAdapter, createSQLiteAdapterWithEmbeddings } from '../../ad
 import { wrapSyncAdapter } from '../../adapters/sync-to-async.js';
 import { runExperienceCommand } from '../../cli/experience.js';
 import type { AsyncStorageAdapter } from '../../contracts/async-storage.js';
-import { ValidationError } from '../../contracts/errors.js';
+import { ResourceNotFoundError, ValidationError } from '../../contracts/errors.js';
 import type { NewLivedDecision } from '../../contracts/experience.js';
 import type { MemoryScope } from '../../contracts/identity.js';
 import type { StorageAdapter } from '../../contracts/storage.js';
@@ -149,6 +149,24 @@ describe.each(STORES)('storage contract: $name', ({ name, get, enabled, runs }) 
   };
   holds('E-L3 C-L1 R2 P-L4 XC10', 'an operation that fails leaves nothing behind', { max: 14, dangling: 0.05 },
     leavesNothing, 1, [auditOfSummary('A'), HALF_A_BATCH]);
+
+  law('E-L3 C-L1 R2 P-L4 XC10', 'a missing or foreign summary leaves no part of a fact batch', {
+    examples: [0, 1], runs: 6, generate: (rng) => rng.int(8),
+    test: (position) => withClock(() => withSession(get(), ['A', 'F'], async (session) => {
+      for (const op of auditOfSummary('F').slice(0, 2)) await session.apply(op);
+      const { store, labels } = session;
+      const foreign = labels.id('summary', 'm1');
+      expect(await store.getWorkingMemoryById(foreign)).toBeTruthy();
+      const source = position % 2 ? foreign : foreign + 100_000;
+      const batch = Array.from({ length: position + 2 }, (_, i) => ({
+        ...SCOPES.A, fact: `fact ${i}`, fact_type: 'reference' as const, source: 'manual' as const, confidence: 'high' as const,
+        source_working_memory_id: i === position ? source : undefined,
+      }));
+      await expect((async () => store.insertKnowledgeMemories(batch))()).rejects.toBeInstanceOf(ResourceNotFoundError);
+      expect(await store.getActiveKnowledgeMemory(SCOPES.A)).toEqual([]);
+      expect((await store.listMemoryEvents(SCOPES.A)).events).toEqual([]);
+    })),
+  }, enabled);
 
   // 8c81a6f 0.1: an expired or released claim kept the item unclaimable. 0.2: a second actor took a live claim.
   // The model: an item has at most one holder, until its lease ends, it is released or a handoff is accepted.

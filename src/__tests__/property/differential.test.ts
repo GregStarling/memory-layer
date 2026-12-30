@@ -45,7 +45,10 @@ describe.each(PAIRS)('$name', ({ name, pair, breaks, enabled }) => {
       check({ name: `${name}: ${title}`, runs, examples, ...overHistories(options), test: (history) => compare(pair(), history, breaks) }));
   };
   agree('agree on histories of plain words', 24, { max: 20 }, [EVERYTHING]);
-  agree('agree on histories of odd text', 12, { max: 14, text: genText });
+  agree('agree on histories of odd text', 12, { max: 14, text: genText }, [
+    [{ op: 'turn', as: 't1', scope: 'A', session: 's1', role: 'user', text: 'tangoe' }],
+    [{ op: 'turn', as: 't1', scope: 'A', session: 's1', role: 'user', text: '--tangoe\u0301' }],
+  ]);
   // Every scope differs from A in one field only. The two of EVERYTHING differ in the tenant.
   agree('agree on scopes that are nearly the same', 6, { max: 14, scopes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] });
 
